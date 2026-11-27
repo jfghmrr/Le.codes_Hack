@@ -34,11 +34,13 @@ export type RouteRequest = {
   notes: string[]
 }
 
-export type RouteSegment = { object_id: string; from: Pose; to: Pose }
-export type RouteInstruction = { object_id: string; name: string; first: number; last: number; text: string }
+/** `temporary`: the planner parks the object aside here and moves it on in a later step. */
+export type RouteStep = { object_id: string; waypoints: Pose[]; temporary: boolean }
+export type RouteSegment = { object_id: string; step: number; temporary: boolean; from: Pose; to: Pose }
+export type RouteInstruction = { object_id: string; name: string; first: number; last: number; text: string; temporary: boolean }
 export type RoutePlan = {
   /** Planner order; waypoints in world coordinates, exactly as returned. */
-  steps: { object_id: string; waypoints: Pose[] }[]
+  steps: RouteStep[]
   segments: RouteSegment[]
   instructions: RouteInstruction[]
   notes: string[]
@@ -150,39 +152,49 @@ export function interpretResult(request: RouteRequest, result: PlanResult): Rout
     return message ? { ok: false, status: result.status, message } : invalid
   }
   const goalIds = Object.keys(request.goals)
-  if (!Array.isArray(result.ordered_steps) || result.ordered_steps.length !== goalIds.length) return invalid
-  const seen = new Set<string>()
-  const steps: RoutePlan["steps"] = []
+  // Each moving object ends at its goal once; before that it may be parked aside (`temporary`) to free the way.
+  if (!Array.isArray(result.ordered_steps) || result.ordered_steps.length < goalIds.length || result.ordered_steps.length > goalIds.length * 3) return invalid
+  const current: Record<string, Pose> = { ...request.starts }
+  const finished = new Set<string>()
+  const steps: RouteStep[] = []
   for (const step of result.ordered_steps) {
     const id = step?.object_id, points = step?.waypoints
-    if (typeof id !== "string" || !request.goals[id] || seen.has(id) || !Array.isArray(points) || points.length < 2 || points.length > 2000) return invalid
+    const temporary = (step as { temporary?: unknown })?.temporary === true
+    if (typeof id !== "string" || !request.goals[id] || finished.has(id) || !Array.isArray(points) || points.length < 2 || points.length > 2000) return invalid
     const inside = points.every(point => finitePose(point) && point.yaw_deg >= 0 && point.yaw_deg < 360 &&
       point.x >= -POSITION_TOLERANCE_M && point.x <= request.width + POSITION_TOLERANCE_M &&
       point.z >= -POSITION_TOLERANCE_M && point.z <= request.depth + POSITION_TOLERANCE_M)
-    if (!inside || !near(points[0], request.starts[id]) || !near(points[points.length - 1], request.goals[id])) return invalid
-    seen.add(id)
-    steps.push({ object_id: id, waypoints: points.map(point => ({ x: point.x + request.offset.x, z: point.z + request.offset.z, yaw_deg: point.yaw_deg })) })
+    const end = points[points.length - 1]
+    if (!inside || !near(points[0], current[id]) || (!temporary && !near(end, request.goals[id]))) return invalid
+    current[id] = end
+    if (!temporary) finished.add(id)
+    steps.push({ object_id: id, temporary,
+      waypoints: points.map(point => ({ x: point.x + request.offset.x, z: point.z + request.offset.z, yaw_deg: point.yaw_deg })) })
   }
+  if (finished.size !== goalIds.length) return invalid
   const segments: RouteSegment[] = []
-  for (const step of steps) {
+  steps.forEach((step, index) => {
     for (let i = 1; i < step.waypoints.length; i++) {
       const from = step.waypoints[i - 1], to = step.waypoints[i]
       if (Math.hypot(to.x - from.x, to.z - from.z) < 1e-6 && Math.abs(angularDifference(from.yaw_deg, to.yaw_deg)) < 1e-6) continue
-      segments.push({ object_id: step.object_id, from, to })
+      segments.push({ object_id: step.object_id, step: index, temporary: step.temporary, from, to })
     }
-  }
-  return { ok: true, plan: { steps, segments, instructions: instructionsFor(segments, request.names), notes: request.notes,
+  })
+  const notes = steps.some(step => step.temporary)
+    ? [...request.notes, "Чтобы освободить проход, один предмет придётся временно отставить в сторону."] : request.notes
+  return { ok: true, plan: { steps, segments, instructions: instructionsFor(segments, request.names), notes,
     expanded: Number.isFinite(result.expanded) ? result.expanded : 0 } }
 }
 
-type Run = { object_id: string; first: number; last: number; distance: number; turn: number; dx: number; dz: number; kind: "move" | "turn" | "both" }
+type Run = { object_id: string; step: number; temporary: boolean; first: number; last: number; distance: number; turn: number
+  dx: number; dz: number; kind: "move" | "turn" | "both" }
 
 const turnText = (degrees: number) =>
   `поверните на ${Math.round(Math.abs(degrees))}° ${degrees > 0 ? "против часовой стрелки" : "по часовой стрелке"}`
 
 /**
- * Groups consecutive segments of one object that go the same way (a straight run, a turn in one direction) into
- * one instruction; a segment that moves and turns at once stays on its own. Turn direction is as seen from above.
+ * Groups consecutive segments of one planner step that go the same way (a straight run, a turn in one direction)
+ * into one instruction; a segment that moves and turns at once stays on its own. Turn direction is as seen from above.
  */
 export function instructionsFor(segments: RouteSegment[], names: Record<string, string>): RouteInstruction[] {
   const runs: Run[] = []
@@ -191,7 +203,7 @@ export function instructionsFor(segments: RouteSegment[], names: Record<string, 
     const distance = Math.hypot(dx, dz), turn = angularDifference(segment.from.yaw_deg, segment.to.yaw_deg)
     const kind: Run["kind"] = distance > 1e-4 && Math.abs(turn) > 0.01 ? "both" : distance > 1e-4 ? "move" : "turn"
     const last = runs[runs.length - 1]
-    const continues = last && last.object_id === segment.object_id && last.kind === kind && kind !== "both" &&
+    const continues = last && last.step === segment.step && last.kind === kind && kind !== "both" &&
       (kind === "move" ? (last.dx * dx + last.dz * dz) / (Math.hypot(last.dx, last.dz) * distance) > 0.999 : Math.sign(last.turn) === Math.sign(turn))
     if (continues) {
       last.last = index
@@ -199,13 +211,15 @@ export function instructionsFor(segments: RouteSegment[], names: Record<string, 
       last.turn += turn
       last.dx += dx
       last.dz += dz
-    } else runs.push({ object_id: segment.object_id, first: index, last: index, distance, turn, dx, dz, kind })
+    } else runs.push({ object_id: segment.object_id, step: segment.step, temporary: segment.temporary, first: index, last: index,
+      distance, turn, dx, dz, kind })
   })
   return runs.map(run => {
     const move = `Сдвиньте на ${formatCm(run.distance)}`
     const text = run.kind === "move" ? move : run.kind === "turn"
       ? turnText(run.turn).replace(/^п/, "П") : `${move} и ${turnText(run.turn)}`
-    return { object_id: run.object_id, name: names[run.object_id] ?? run.object_id, first: run.first, last: run.last, text }
+    return { object_id: run.object_id, name: names[run.object_id] ?? run.object_id, first: run.first, last: run.last, text,
+      temporary: run.temporary }
   })
 }
 

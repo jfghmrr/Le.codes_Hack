@@ -18,12 +18,9 @@ function arrow(batch: Batch, material: Material, tip: PointXZ, dx: number, dz: n
   batch.triangle(material, tip, { x: base.x - uz * side, z: base.z + ux * side }, { x: base.x + uz * side, z: base.z - ux * side }, y)
 }
 
-export type RouteGuide = { root: Node; paths: Map<string, Node> }
-
 /** `objects` gives each moving object's size: the path is drawn just above it, the ghost matches it. */
-export function routeGuide(plan: RoutePlan, objects: Map<string, SceneObject>, palette: Palette): RouteGuide {
+export function routeGuide(plan: RoutePlan, objects: Map<string, SceneObject>, palette: Palette): Node {
   const root = new Node()
-  const paths = new Map<string, Node>()
   for (const step of plan.steps) {
     const object = objects.get(step.object_id)
     const y = (object?.dimensions.height_m ?? 0.5) + 0.05
@@ -40,13 +37,11 @@ export function routeGuide(plan: RoutePlan, objects: Map<string, SceneObject>, p
         nextArrow += ARROW_EVERY_M
       }
       travelled += length
-      const last = step.waypoints.length - 1
-      if (i === last) arrow(batch, palette.route, to, dx, dz, y + 0.006)
+      if (i === step.waypoints.length - 1) arrow(batch, palette.route, to, dx, dz, y + 0.006)
     }
-    const path = batch.empty ? new Node() : batch.build(new Node(), { priority: 7 })
-    root.add(path)
-    paths.set(step.object_id, path)
-    if (object) {
+    if (!batch.empty) root.add(batch.build(new Node(), { priority: 7 }))
+    // a parking spot is not a goal: only final places get a ghost
+    if (object && !step.temporary) {
       const goal = step.waypoints[step.waypoints.length - 1]
       const ghost = ghostBox(object, palette)
       ghost.position = [goal.x, 0, goal.z]
@@ -54,5 +49,5 @@ export function routeGuide(plan: RoutePlan, objects: Map<string, SceneObject>, p
       root.add(ghost)
     }
   }
-  return { root, paths }
+  return root
 }

@@ -8,7 +8,7 @@
  */
 import type { Pose, SceneObject, SceneRoom } from "./scene/types"
 import { buildFurniture, buildShell, createPalette, estimateRing, footprintRing, selectionCage, type Palette, type Shell } from "./editor-meshes"
-import { routeGuide, type RouteGuide } from "./scene-guide"
+import { routeGuide } from "./scene-guide"
 import type { RoutePlan } from "./planner"
 import { color } from "./ui"
 
@@ -48,7 +48,7 @@ export class Stage {
   private readonly palette: Palette
   private shell: Shell | null = null
   private readonly views = new Map<string, View>()
-  private guide: RouteGuide | null = null
+  private guide: Node | null = null
   private bounds = { min_x: 0, min_z: 0, width: 4, depth: 4, height: 2.7 }
   private polygon: { x: number; z: number }[] = []
   private mode: ViewMode = "3d"
@@ -216,11 +216,11 @@ export class Stage {
   showRoute(plan: RoutePlan, objects: Map<string, SceneObject>) {
     this.clearRoute()
     this.guide = routeGuide(plan, objects, this.palette)
-    this.scene.add(this.guide.root)
+    this.scene.add(this.guide)
   }
 
   clearRoute() {
-    this.guide?.root.destroy()
+    this.guide?.destroy()
     this.guide = null
   }
 

@@ -60,8 +60,8 @@ async function launch(input: EditorInput, working: SceneDocument | null) {
 type Route = {
   plan: RoutePlan
   base: SceneObject[]
-  /** Segment index range of each planner step. */
-  ranges: { object_id: string; first: number; last: number; start: Pose; goal: Pose }[]
+  /** Segment index range of each planner step, in planner order (an object parked aside has two). */
+  ranges: { object_id: string; first: number; last: number; start: Pose; end: Pose }[]
   segment: number
   t: number
   playing: boolean
@@ -473,11 +473,10 @@ class Editor implements EditorController {
       return current && current.physical_kind === "existing"
         ? [{ ...current, position: { ...start.position }, yaw_deg: start.yaw_deg }] : []
     })
-    let index = 0
-    const ranges = plan.steps.map(step => {
-      const first = index
-      while (index < plan.segments.length && plan.segments[index].object_id === step.object_id) index++
-      return { object_id: step.object_id, first, last: index - 1, start: step.waypoints[0], goal: step.waypoints[step.waypoints.length - 1] }
+    const ranges = plan.steps.map((step, index) => {
+      const segments = plan.segments.map((segment, i) => segment.step === index ? i : -1).filter(i => i >= 0)
+      return { object_id: step.object_id, first: segments[0] ?? Infinity, last: segments[segments.length - 1] ?? -1,
+        start: step.waypoints[0], end: step.waypoints[step.waypoints.length - 1] }
     })
     this.route = { plan, base, ranges, segment: 0, t: 0, playing: false, loop: null }
     this.stage.showRoute(plan, new Map(base.map(object => [object.object_id, object])))
@@ -485,17 +484,20 @@ class Editor implements EditorController {
     this.updatePlanView()
   }
 
-  /** Puts every moving object where the playback is: finished steps at their goal, later ones at their start. */
+  /**
+   * Puts every moving object where the playback is. Steps run in planner order: an object stands at the start
+   * of its first step, follows the step in progress and stays at the end of the last step it finished.
+   */
   private applyPlayback() {
     const route = this.route
     if (!route) return
+    const poses = new Map<string, Pose>()
     for (const range of route.ranges) {
-      let pose: Pose
-      if (route.segment > range.last) pose = range.goal
-      else if (route.segment < range.first || range.last < range.first) pose = range.start
-      else pose = poseAt(route.plan.segments[route.segment], route.t)
-      this.stage.setPose(range.object_id, pose)
+      if (route.segment > range.last) poses.set(range.object_id, range.end)
+      else if (route.segment >= range.first) poses.set(range.object_id, poseAt(route.plan.segments[route.segment], route.t))
+      else if (!poses.has(range.object_id)) poses.set(range.object_id, range.start)
     }
+    for (const [id, pose] of poses) this.stage.setPose(id, pose)
   }
 
   private currentInstruction(): number {

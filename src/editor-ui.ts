@@ -360,7 +360,7 @@ function planPanel(ctl: EditorController) {
       text(() => {
         const p = plan(), step = current()
         if (!p || !step) return ""
-        return p.done ? "Готово: предметы на новых местах" : `Шаг ${p.current + 1} из ${p.instructions.length} · ${step.name}`
+        return p.done ? "Готово: предметы на новых местах" : `Шаг ${p.current + 1} из ${p.instructions.length} · ${step.name}${step.temporary ? ", временно в сторону" : ""}`
       }, 15, color.accentPressed, "600").named("plan-step"),
       text(() => plan()?.done ? "Повторите, чтобы посмотреть ещё раз." : current()?.text ?? "", 15, color.textPrimary).named("plan-text"),
       UIRow(
