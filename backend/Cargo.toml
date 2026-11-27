@@ -1,14 +1,26 @@
 [package]
 name = "movelogic-backend"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 
 [dependencies]
 axum = { version = "0.8", features = ["multipart"] }
-serde = { version = "1", features = ["derive"] }
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "sync"] }
-tower-http = { version = "0.6", features = ["cors"] }
-sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "tls-rustls-ring-webpki", "postgres", "migrate", "macros"] }
+base64 = "0.22"
+hex = "0.4"
+hmac = "0.12"
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
+kamadak-exif = "0.6.2"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "multipart", "json"] }
+serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-uuid = { version = "1", features = ["v4"] }
+sha2 = "0.10"
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "tls-rustls-ring-webpki", "postgres", "migrate", "macros", "json", "uuid", "time"] }
+time = { version = "0.3", features = ["formatting"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "sync", "fs", "io-util", "time", "signal"] }
+tower-http = { version = "0.6", features = ["cors", "catch-panic"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter", "std"] }
+uuid = { version = "1", features = ["v4", "serde"] }
+
+[dev-dependencies]
+tempfile = "3"
