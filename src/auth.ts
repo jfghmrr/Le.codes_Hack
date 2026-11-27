@@ -87,11 +87,11 @@ export function welcomeScreen(enter: () => void) {
     label("Сфотографируйте комнату, переставьте мебель в 3D и узнайте, как её перенести.", 16, muted),
   ).style({ gap: space.sm })
   const actions = UIColumn(
-    PrimaryButton("Войти по почте", "welcome-email", () => signIn("code"), "mail"),
-    SecondaryButton("Войти с паролем", "welcome-password", () => signIn("password"), "key"),
-    TextButton("Попробовать без входа", "welcome-continue", enter),
-    caption("Без входа пространства хранятся в гостевой сессии этого устройства. Если позже войдёте по коду из письма, " +
-      "они перейдут в аккаунт.").style({ textAlign: "center" }),
+    PrimaryButton("Продолжить без входа", "welcome-continue", enter, "right"),
+    SecondaryButton("Войти по почте", "welcome-email", () => signIn("code"), "mail"),
+    TextButton("Войти с паролем", "welcome-password", () => signIn("password")),
+    caption("Пространства сохраняются в гостевой сессии. При входе по почте они перейдут в аккаунт.")
+      .style({ textAlign: "center" }),
   ).style({ gap: space.xs })
   return UIScreen(UIScrollable(UIColumn(
     Brand(),

@@ -1,0 +1,28 @@
+{
+  "name": "live-photo-v2",
+  "width": 390,
+  "height": 844,
+  "timeout": 22000,
+  "clients": {"phone": {}},
+  "steps": [
+    {"client": "phone", "tap": "welcome-continue", "expect": {"screen": "spaces"}},
+    {"client": "phone", "tap": "open-scan", "expect": {"screen": "scan"}},
+    {"client": "phone", "tap": "scan-pick", "pick": "room.jpg", "expect": {"text": "1 из 8"}},
+    {"client": "phone", "tap": "scan-send", "expect": {"screen": "review", "text": "Диван"}},
+    {"client": "phone", "tap": "review-confirm", "expect": {"node": "editor-panel"}},
+    {"client": "phone", "tap": "object-o0", "expect": {"node": "nudge-right"}},
+    {"client": "phone", "tap": "nudge-right", "expect": {"text": "Сдвинуто на 10 см"}},
+    {"client": "phone", "tap": "plan", "expect": {"node": "plan-play"}},
+    {"client": "phone", "tap": "plan-play", "expect": {"text": "Готово: предметы на новых местах"}},
+    {"client": "phone", "tap": "plan-close", "expect": {"node": "editor-save"}},
+    {"client": "phone", "tap": "editor-save", "expect": {"node": "save-title"}},
+    {"client": "phone", "tap": "save-confirm", "expect": {"text": "Сохранено как"}},
+    {"client": "phone", "tap": "editor-back", "expect": {"screen": "spaces", "text": "Моя комната"}},
+    {"restart": "phone"},
+    {"client": "phone", "expect": {"screen": "spaces", "text": "Моя комната"}},
+    {"client": "phone", "tap": "Моя комната", "expect": {"text": "Вариант от"}},
+    {"client": "phone", "tap": "Открыть", "expect": {"node": "editor-panel"}},
+    {"client": "phone", "tap": "view-compare", "expect": {"text": "Исходная расстановка"}},
+    {"client": "phone", "tap": "compare-after", "expect": {"text": "Ваш вариант"}}
+  ]
+}

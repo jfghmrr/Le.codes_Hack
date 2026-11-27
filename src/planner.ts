@@ -6,7 +6,7 @@
  */
 import type { PlanResult, PlanStatus, PlannerRect, Pose, SceneDocument, SceneObject, SceneRoom } from "./scene/types"
 import { errorMessage, planMove, planSequence, type PlanMoveInput, type PlanSequenceInput } from "./api/rust"
-import { isAxisAlignedRectangle, roomBounds } from "./scene/geometry"
+import { DEFAULT_MARGIN_M, footprintFor, isAxisAlignedRectangle, placeFootprint, polygonsOverlap, roomBounds } from "./scene/geometry"
 import { angularDifference, findObject, formatCm, samePose, usableStatus } from "./editor-model"
 import { normalizeYaw } from "./room"
 
@@ -15,6 +15,7 @@ const MAX_SEQUENCE_OBJECTS = 12
 const MAX_OBSTACLES = 30
 const POSITION_TOLERANCE_M = 0.001
 const YAW_TOLERANCE_DEG = 0.01
+const MAX_CHECKED_POSES = 25000
 
 export type RouteBlockCode = "not_rectangular" | "room_unconfirmed" | "unconfirmed" | "locked_moved" | "no_moves"
   | "too_many_moves" | "too_many_objects" | "check"
@@ -101,7 +102,8 @@ export function prepareRoute(source: SceneDocument, edited: SceneDocument): { ok
   const local = (object: SceneObject): Pose => ({
     x: object.position.x - bounds.min_x, z: object.position.z - bounds.min_z, yaw_deg: normalizeYaw(object.yaw_deg),
   })
-  const starts: Record<string, Pose> = {}, goals: Record<string, Pose> = {}, names: Record<string, string> = {}
+  const starts: Record<string, Pose> = Object.create(null), goals: Record<string, Pose> = Object.create(null)
+  const names: Record<string, string> = Object.create(null)
   for (const { start, current } of kept) {
     starts[start.object_id] = local(start)
     names[start.object_id] = current.name
@@ -143,6 +145,44 @@ const finitePose = (pose: Pose | undefined): pose is Pose => !!pose && [pose.x, 
 const near = (a: Pose, b: Pose) => Math.hypot(a.x - b.x, a.z - b.z) <= POSITION_TOLERANCE_M &&
   Math.abs(angularDifference(a.yaw_deg, b.yaw_deg)) <= YAW_TOLERANCE_DEG
 
+/** Recheck the moving footprint against the current positions of the other objects before showing playback. */
+function clearPlayback(request: RouteRequest, steps: RouteStep[]): boolean {
+  const rects = new Map(request.sequence?.objects.map(item => [item.object_id, item.rect]))
+  if (request.move) rects.set(request.move.object_id, request.move.object)
+  const positions = new Map(Object.entries(request.starts))
+  const fixed = request.move?.obstacles ?? []
+  const footprint = (rect: PlannerRect) => footprintFor({ ...rect, height_m: 0 })
+  let remaining = MAX_CHECKED_POSES
+  for (const step of steps) {
+    const object = rects.get(step.object_id)
+    if (!object) return false
+    const shape = footprint(object)
+    const obstacles = fixed.map(rect => placeFootprint(footprint(rect), rect.pose))
+    for (const [id, rect] of rects) if (id !== step.object_id)
+      obstacles.push(placeFootprint(footprint(rect), positions.get(id) ?? rect.pose))
+    const local = (point: Pose) => ({ ...point, x: point.x - request.offset.x, z: point.z - request.offset.z })
+    for (let i = 1; i < step.waypoints.length; i++) {
+      const from = local(step.waypoints[i - 1]), to = local(step.waypoints[i])
+      const dx = to.x - from.x, dz = to.z - from.z, angle = angularDifference(from.yaw_deg, to.yaw_deg)
+      const travel = Math.hypot(dx, dz) + Math.hypot(object.width_m, object.depth_m) / 2 * Math.abs(angle) * Math.PI / 180
+      const samples = Math.max(1, Math.ceil(travel / 0.035 - 1e-9))
+      remaining -= samples + 1
+      if (remaining < 0) return false
+      // Any point on the footprint moves at most this extra allowance between a sample and its nearest neighbor.
+      const margin = DEFAULT_MARGIN_M + travel / (2 * samples)
+      for (let sample = 0; sample <= samples; sample++) {
+        const t = sample / samples
+        const placed = placeFootprint(shape, { x: from.x + dx * t, z: from.z + dz * t, yaw_deg: from.yaw_deg + angle * t })
+        if (placed.some(({ x, z }) => x < margin - 1e-9 || z < margin - 1e-9 ||
+          x > request.width - margin + 1e-9 || z > request.depth - margin + 1e-9) ||
+          obstacles.some(other => polygonsOverlap(placed, other, margin))) return false
+      }
+    }
+    positions.set(step.object_id, local(step.waypoints[step.waypoints.length - 1]))
+  }
+  return true
+}
+
 /** Interprets the planner's answer. A found route must start at the source places and end at the goals. */
 export function interpretResult(request: RouteRequest, result: PlanResult): RouteOutcome {
   const invalid: RouteOutcome = { ok: false, status: "invalid_response", message: "Ответ планировщика не совпал с запросом. Маршрут не показан." }
@@ -171,7 +211,7 @@ export function interpretResult(request: RouteRequest, result: PlanResult): Rout
     steps.push({ object_id: id, temporary,
       waypoints: points.map(point => ({ x: point.x + request.offset.x, z: point.z + request.offset.z, yaw_deg: point.yaw_deg })) })
   }
-  if (finished.size !== goalIds.length) return invalid
+  if (finished.size !== goalIds.length || !clearPlayback(request, steps)) return invalid
   const segments: RouteSegment[] = []
   steps.forEach((step, index) => {
     for (let i = 1; i < step.waypoints.length; i++) {
@@ -250,16 +290,4 @@ export function segmentDuration(segment: RouteSegment): number {
   const distance = Math.hypot(segment.to.x - segment.from.x, segment.to.z - segment.from.z)
   const turn = Math.abs(angularDifference(segment.from.yaw_deg, segment.to.yaw_deg))
   return Math.max(200, distance / 0.45 * 1000, turn / 90 * 1000)
-}
-
-// ---- Pre-v2 settings, still read by home.ts and recognition.ts until they move to src/api/rust.ts ----------------
-
-const originKey = "movelogic.prototype.api-origin"
-export const apiOrigin = () => localStorage.getItem(originKey) ?? ""
-export function setApiOrigin(input: string): boolean {
-  const url = input.trim().replace(/\/$/, "")
-  if (url && !/^https:\/\/[a-z0-9.-]+(?::[0-9]+)?$/i.test(url) &&
-      !/^http:\/\/(localhost|127\.0\.0\.1):[0-9]+$/.test(url)) return false
-  localStorage.setItem(originKey, url)
-  return true
 }

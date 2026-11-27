@@ -1,0 +1,15 @@
+{
+  "name": "ideas-live",
+  "timeout": 18000,
+  "steps": [
+    {"tap": "welcome-continue"},
+    {"tap": "open-editor", "expect": {"node": "editor-panel"}},
+    {"tap": "open-recommendations", "expect": {"screen": "recommendations"}},
+    {"tap": "recommend-center", "expect": {"node": "recommendation-0"}},
+    {"tap": "recommendation-0", "expect": {"node": "recommendation-apply", "text": "Планировщик подтвердил маршрут"}},
+    {"tap": "recommendation-apply", "expect": {"node": "editor-panel", "text": "Рекомендация применена к варианту"}},
+    {"tap": "plan", "expect": {"node": "plan-play"}},
+    {"tap": "plan-close", "expect": {"node": "undo"}},
+    {"tap": "undo", "expect": {"text": "Отменено"}}
+  ]
+}

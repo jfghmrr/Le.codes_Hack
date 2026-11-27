@@ -2,6 +2,13 @@
 
 Written 2026-11-27 at about 20:00 Moscow time, when the LeCodes48 contest stage starts. It is the full operating manual for the next agent (Codex, ChatGPT or Claude). Read it together with [AGENTS.md](../AGENTS.md), [contracts/README.md](../contracts/README.md), [ARCHITECTURE.md](ARCHITECTURE.md), [LOGIC.md](LOGIC.md) and [CHANGES.md](CHANGES.md).
 
+## Contest integration update, 2026-11-27
+
+- Work locally on `codex/contest-integration`. Merge `76d7e1f` combines `movelogic-v2` at `5f8480b` and `wip/app-integration` at `ec1500f`. All five component branches were already ancestors of the integration ref. `b4aa1d0` is an ancestor of both and is dated 19:34:47 MSK. Sections 1–5 below record the earlier handoff. The contest track and evaluation PDFs have now been checked, and the integration and local P0 scenario have been reproduced.
+- LeCodes 2.14.3 compiles the combined app. The integrated client calls v2; the old v1 recognition code and legacy editor entry point were removed. The two live tests in `prep/labs/e2e/` run against the real Rust API. Guest photo upload, CV, review, plan playback, saving a variant, session restart and comparison work locally. `CHANGES.md` records the results and the scope of the synthetic benchmark.
+- Route playback now checks swept footprints independently on the client. Recommendations are deterministic candidates validated by Rust and previewed before applying. They do not use an external model. Identical uploaded frames reuse neural inference for their overlays.
+- The target device is the owner's iPhone with LeCodes Viewer. The owner chose local verification for this round. A LAN dev build can exercise capture and native 3D with the demo; the complete iPhone scenario still needs an HTTPS Rust endpoint. No project secrets, LeCodes deployment or publication were changed. This checkout has no manifest for the shared LeCodes project. Real-room accuracy remains unverified without consented, measured rooms.
+
 ## 1. Situation
 
 - **Contest.** LeCodes48, track "Product". Contest stage 2026-11-27 20:00 → **2026-11-29 19:59 MSK**. What counts is the version published in LeStore by the deadline, plus (regulation 8.2) a link to it, project name, team, short idea, main scenario description, launch instructions if needed, a **screen recording of the main scenario**, and the list of external services and test accounts. External services must work for the whole judging period (regulation 6.6, 8.3). Full regulation: `/Volumes/smokkkkiiii/Projects/Le codes/reference/regulation.txt` on the dev Mac and https://lk.le.codes/storage/docs/regulation.pdf. The full contest task is published at the start in the team's account; nobody has read it yet; check it first.
@@ -139,7 +146,6 @@ ai-engine/.venv/bin/python -I prep/labs/e2e/backend_e2e.py PHOTO.jpg
 | Server host + domain (+ SSH access) | deployment, phone testing against real backend, judging |
 | Phone with the LeCodes viewer | camera, AR, native 3D and gesture checks |
 | Tape-measured rooms with consent | honest real accuracy, scale tuning |
-| Figma edit access or a fresh Framelink token | design pass |
-| Official contest task text | scope check |
+| Figma write access, only if edits are requested | design edits; read access was verified through the official connector |
 | LeCodes project owner setting secrets; approval to publish | release |
 | Kaggle API token (optional) | fine-tuning extra classes |

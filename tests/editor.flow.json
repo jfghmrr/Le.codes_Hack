@@ -59,7 +59,7 @@
     {"tap": "object-new_chair_1", "expect": {"text": "Новый, из каталога"}},
     {"tap": "remove-object", "expect": {"text": "«Стул» удалён", "notNode": "object-new_chair_1"}},
     {"tap": "undo", "expect": {"node": "object-new_chair_1"}},
-    {"tap": "editor-save", "expect": {"text": "Демо-комната не сохраняется"}},
+    {"expect": {"text": "Демо · не сохраняется", "notNode": "editor-save"}},
     {"tap": "editor-back", "expect": {"screen": "spaces"}}
   ]
 }

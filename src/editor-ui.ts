@@ -77,6 +77,7 @@ export type EditorController = {
   toggleCompare(): void
   showSide(side: "before" | "after"): void
   requestPlan(): void
+  openRecommendations(): void
   resolveBlock(): void
   closePlan(): void
   togglePlay(): void
@@ -104,6 +105,7 @@ const icons = {
   zoomIn: assetIcon("lucide:zoom-in"), zoomOut: assetIcon("lucide:zoom-out"),
   check: assetIcon("lucide:check"), alert: assetIcon("lucide:circle-alert"), info: assetIcon("lucide:info"),
   share: assetIcon("lucide:share-2"), save: assetIcon("lucide:bookmark"),
+  ideas: assetIcon("lucide:lightbulb"),
 } as const
 type Glyph = keyof typeof icons
 
@@ -174,7 +176,7 @@ function subtitle(ctl: EditorController): string {
 
 export function topBar(ctl: EditorController) {
   const canPublish = () => !ctl.local && !ctl.readOnly && ctl.signedIn.value && !!ctl.saved.value && !ctl.dirty.value
-  const canSave = () => !ctl.readOnly && !canPublish()
+  const canSave = () => !ctl.local && !ctl.readOnly && !canPublish()
   const segment = (view: ViewMode, label: string) =>
     UIButton(text(label, 14, () => ctl.view.value === view ? color.accentPressed : color.textPrimary, "600")).named(`view-${view}`)
       .onClick(() => ctl.setView(view)).style({ width: 44, height: 44, borderRadius: radius.control, justifyContent: "center", alignItems: "center",
@@ -304,6 +306,8 @@ function editPanel(ctl: EditorController) {
         () => ctl.selected.value === object.object_id, () => ctl.select(object.object_id), () => marker(object)))).style({ gap: space.xs }),
       editable() ? action("open-catalog", "plus", "Добавить", () => ctl.openCatalog("add")) : null,
     ),
+    editable() ? action("open-recommendations", "ideas", "Рекомендации", () => ctl.openRecommendations())
+      .style({ alignSelf: "flex-start" }) : null,
     UIColumn(
       text("Размеры комнаты — оценка. Проверьте их и подтвердите.", 13, color.warning),
       action("confirm-room", "check", "Комната верна", () => ctl.confirmRoom()),

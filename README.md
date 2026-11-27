@@ -4,7 +4,7 @@
 
 ## Локальный запуск
 
-Понадобятся LeCodes CLI 2.14.5, Rust stable, `uv`, Python 3.12 и PostgreSQL 16 или новее.
+Локальная проверка выполнена с LeCodes CLI 2.14.3, Rust stable, `uv`, Python 3.12 и PostgreSQL 17. Поддерживается PostgreSQL 16 или новее.
 
 1. Веса моделей (около 235 МБ, с проверкой контрольных сумм, докачка при обрыве):
    `uv sync --directory ai-engine --locked && ai-engine/.venv/bin/python -I ai-engine/fetch_models.py`
@@ -24,11 +24,21 @@ lecodes dev --entry main.ts
 ~~~sh
 lecodes compile --entry main.ts -o /tmp/movelogic.js
 lecodes test --entry main.ts
+lecodes test --dir tests-unit --entry tests-unit/main.ts
 MOVELOGIC_TEST_DATABASE_URL=postgres:///movelogic_test cargo test --locked --manifest-path backend/Cargo.toml
 ai-engine/.venv/bin/python -m pytest ai-engine/tests
 ai-engine/.venv/bin/python -I ai-engine/bench/synthetic_bench.py 20 1000
 ~~~
 
 Сквозная проверка серверной части на реальном фото (воркер и API запущены, переменные из `.env` экспортированы): `ai-engine/.venv/bin/python -I prep/labs/e2e/backend_e2e.py ФОТО.jpg`. Она проверяет токен, загрузку, очередь, распознавание, подписанное превью, идемпотентность и изоляцию владельцев. Headless-тесты LeCodes не проверяют камеру, AR и нативный рендер: их проверяют на устройстве.
+
+Для проверки полного сценария запустите те же серверы с настроенным `.env` и выполните из корня репозитория.
+
+~~~sh
+case_dir=$(mktemp -d)
+cp prep/labs/e2e/photo-app.flow.json "$case_dir/"
+curl -fsSL 'https://images.unsplash.com/photo-1555041469-a586c61ea9bc?w=640' -o "$case_dir/room.jpg"
+lecodes test "$case_dir/photo-app.flow.json" prep/labs/e2e/recommendations.flow.json --entry main.ts --no-flows --wait-network
+~~~
 
 [Передача дел и что осталось сделать](docs/HANDOFF.md) · [Инструкции для агентов](AGENTS.md) · [Состояние прототипа](STATUS.md) · [Архитектура](docs/ARCHITECTURE.md) · [Логика и правила](docs/LOGIC.md) · [История изменений](docs/CHANGES.md) · [Контракты v2](contracts/README.md) · [Происхождение наработок](prep/provenance.md)

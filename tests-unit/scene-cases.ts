@@ -4,6 +4,8 @@ import { DEFAULT_MARGIN_M, fits, footprintFor, insideRoom, isAxisAlignedRectangl
   placeFootprint, polygonArea, roomBounds, worldFootprint } from "../src/scene/geometry"
 import { confirmScene, legacyScenes, proposalToDraft, rescale, setRoomRectangle } from "../src/scene/convert"
 import { demoScene } from "../src/scene/demo"
+import { interpretResult, prepareRoute } from "../src/planner"
+import { layoutCandidates } from "../src/recommendations"
 import type { PointXZ, SceneDocument, SceneObject, SceneProposal, SceneRoom } from "../src/scene/types"
 import type { Suite } from "./suite"
 
@@ -415,4 +417,25 @@ export function runSceneCases(s: Suite) {
   s.group("demo", () => demoCases(s))
   s.group("convert", () => convertCases(s))
   s.group("legacy", () => legacyCases(s))
+  s.group("playback", () => {
+    const source = demoScene(), edited = demoScene()
+    edited.rooms[0].objects[0].position.x = 1.75
+    const prepared = prepareRoute(source, edited)
+    if (!s.check("prepare a direct route", prepared.ok) || prepared.ok === false) return
+    const start = { x: 1.5, z: 0.75, yaw_deg: 0 }, goal = { x: 1.75, z: 0.75, yaw_deg: 0 }
+    const route = (points: typeof start[]) => interpretResult(prepared.request, { status: "found", expanded: 0,
+      ordered_steps: [{ object_id: "sofa", waypoints: points }] })
+    s.check("direct route passes playback check", route([start, goal]).ok)
+    s.check("a route crossing the table is rejected", !route([start, { x: 1.5, z: 3.2, yaw_deg: 0 }, goal]).ok)
+  })
+  s.group("recommendations", () => {
+    const source = demoScene(), current = demoScene()
+    const candidates = layoutCandidates(source, current, "center")
+    s.check("center has suggestions", candidates.length > 0 && candidates.length <= 4)
+    s.check("recommendation keeps the fixed cabinet", candidates.every(candidate =>
+      candidate.doc.rooms[0].objects.find(object => object.object_id === "cabinet")?.position.x === 4.62))
+    s.equal("recommendation leaves current scene intact", current, source)
+    current.rooms[0].geometry_status = "estimated"
+    s.equal("no recommendations with unconfirmed room", layoutCandidates(source, current, "center"), [])
+  })
 }

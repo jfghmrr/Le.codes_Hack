@@ -15,7 +15,7 @@ import { addFromCatalog, cloneScene, confirmGeometry, confirmRoomGeometry, findO
   usableStatus, withRoom, type EditOutcome, type Issue } from "./editor-model"
 import { poseAt, prepareRoute, requestRoute, segmentDuration, type RoutePlan } from "./planner"
 import type { CatalogGroup, CatalogItem } from "./catalog"
-import { demo, legacyScene, type Furniture, type Room } from "./room"
+import { recommendationsScreen } from "./recommendations"
 
 /** v2 entry point used by review, spaces and gallery screens. `space_id` null = unsaved demo or read-only view. */
 export type EditorInput = {
@@ -27,28 +27,11 @@ export type EditorInput = {
 }
 
 export async function openSceneEditor(input: EditorInput): Promise<void> {
-  await launch(input, null)
-}
-
-/** @deprecated Pre-v2 entry kept only while home.ts and review.ts still call it; opens the room without saving. */
-export async function openEditor(initial: Furniture[] = demo.objects, room: Room = demo, _existingId?: string) {
-  let source: SceneDocument, working: SceneDocument | null
-  try {
-    source = legacyScene(room, room.objects)
-    working = initial === room.objects ? null : legacyScene(room, initial)
-  } catch {
-    toast("Не удалось открыть сцену")
-    return
-  }
-  await launch({ space_id: null, title: room.title, source, variant: null, read_only: false }, working)
-}
-
-async function launch(input: EditorInput, working: SceneDocument | null) {
   if (!Scene.supported) { toast("3D-редактор недоступен на этом устройстве"); return }
   if (!input.source?.rooms?.length) { toast("В сцене нет комнаты"); return }
   let editor: Editor
   try {
-    editor = new Editor(input, working)
+    editor = new Editor(input)
   } catch (error) {
     console.log("editor: open failed", error instanceof Error ? error.message : String(error))
     toast("Не удалось открыть сцену")
@@ -132,16 +115,17 @@ class Editor implements EditorController {
   private pendingSize: { id: string; dimensions: SceneObject["dimensions"] } | null = null
   private refuseTimer: number | null = null
   private route: Route | null = null
+  private recommendation: { doc: SceneDocument; plan: RoutePlan } | null = null
   private planToken = 0
   private conflictTitle = ""
 
-  constructor(private readonly input: EditorInput, working: SceneDocument | null) {
+  constructor(private readonly input: EditorInput) {
     this.title = input.title || "Комната"
     this.readOnly = input.read_only
     this.source = cloneScene(input.source)
     this.local = input.space_id === null && !input.read_only
     this.demo = this.local && this.source.reconstruction.level === "demo"
-    const start = cloneScene(working ?? input.variant?.scene ?? input.source)
+    const start = cloneScene(input.variant?.scene ?? input.source)
     this.doc = signal(start)
     this.saved = signal<SaveInfo>(input.variant ? { variant_id: input.variant.variant_id, revision: input.variant.revision, title: input.variant.title } : null)
     this.savedDoc = signal(input.variant ? cloneScene(input.variant.scene) : this.source)
@@ -184,7 +168,11 @@ class Editor implements EditorController {
   // ---- Layout --------------------------------------------------------------------------------------------------
 
   private buildWidgets() {
-    const panelHeight = () => Math.round(Math.min(430, Math.max(280, device.height * 0.42)))
+    const panelHeight = () => {
+      const compact = this.mode.value === "edit" && !this.selected.value && !this.block.value
+      return Math.round(compact ? Math.min(290, Math.max(250, device.height * 0.3))
+        : Math.min(430, Math.max(280, device.height * 0.42)))
+    }
     const barBottom = signal(0)
     const side = (height: () => number) => ({
       left: () => this.wide.value ? undefined : 12, right: () => this.wide.value ? 16 : 12, bottom: "safe-bottom" as const, pb: 8,
@@ -246,6 +234,7 @@ class Editor implements EditorController {
   }
 
   private afterChange() {
+    this.recommendation = null
     this.closePlan(false)
     this.block.value = null
     this.history.value = { undo: this.undoStack.canUndo, redo: this.undoStack.canRedo }
@@ -437,9 +426,25 @@ class Editor implements EditorController {
 
   // ---- Route ---------------------------------------------------------------------------------------------------
 
+  openRecommendations() {
+    if (!this.editable()) return
+    const current = this.doc.value
+    void Router.push(recommendationsScreen(this.source, current, (result, plan) => {
+      if (this.doc.value !== current || !this.editable()) return false
+      this.apply(result.rooms[0], { text: "Рекомендация применена к варианту", tone: "success" })
+      this.recommendation = { doc: this.doc.value, plan }
+      return true
+    }))
+  }
+
   requestPlan() {
     if (!this.editable()) return
     this.block.value = null
+    if (this.recommendation?.doc === this.doc.value) {
+      this.mode.value = "plan"
+      this.startRoute(this.recommendation.plan)
+      return
+    }
     const prepared = prepareRoute(this.source, this.doc.value)
     if (prepared.ok === false) { this.block.value = prepared.block; this.notice.value = { text: "", tone: "info" }; return }
     const token = ++this.planToken

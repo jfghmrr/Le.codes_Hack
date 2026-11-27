@@ -1,6 +1,6 @@
 # MoveLogic architecture
 
-Status as of 2026-11-27. Parts marked *in progress* exist as interfaces or branches but are not merged and verified yet. See [LOGIC.md](LOGIC.md) for rules and workflows, [CHANGES.md](CHANGES.md) for history, [contracts/README.md](../contracts/README.md) for the data contracts.
+Contest integration, 2026-11-27. See [LOGIC.md](LOGIC.md) for rules and workflows, [CHANGES.md](CHANGES.md) for verification, [contracts/README.md](../contracts/README.md) for the data contracts.
 
 ## Components
 
@@ -17,11 +17,11 @@ Rust API (Axum, Tokio, SQLx)  ── internal HTTP + worker key ──►  Pytho
 
 | Component | Location | Responsibility | State |
 |---|---|---|---|
-| App | `main.ts`, `src/**` | UI, capture, review, 3D/2D editor, local transforms and collision preview, plan playback, calls to both backends | v1 prototype in place; v2 screens *in progress* |
-| LeCodes backend | `src/server/*.server.ts`, `src/server/db.ts` | identity (guest session, email code, password), spaces with immutable source scene, variants with revisions, gallery, profiles, API tokens | signatures fixed; implementation *in progress* |
-| Shared scene core | `src/scene/*` | v2 types, domain validation, footprint geometry and SAT, proposal → scene conversion, demo scene | types fixed; implementation *in progress* |
-| Rust API | `backend/` | auth by token, scan upload/validation, durable jobs, previews, retention, proposal validation, planner | v1 planner verified; v2 *in progress* |
-| CV worker | `ai-engine/movelogic_cv/` | decode + EXIF intrinsics, quality flags, masks, depth, per-photo geometry, multi-photo registration and fusion, SceneProposal | implemented, synthetic tests pass, real-photo check pending model download |
+| App | `main.ts`, `src/**` | UI, capture, review, 3D/2D editor, collision preview, recommendations, plan playback, calls to both backends | v2 integrated; live local app flow passed |
+| LeCodes backend | `src/server/*.server.ts` | identity, spaces with immutable source scene, variants with revisions, gallery, profiles, API tokens | guest and token flows verified locally; hosted sign-in delivery pending |
+| Shared scene core | `src/scene/*` | v2 validation, footprint geometry and SAT, proposal conversion, demo scene | integrated and tested |
+| Rust API | `backend/` | auth by token, scan upload and validation, durable jobs, previews, retention, proposal validation, planner | real local photo flow and PostgreSQL integration tests passed |
+| CV worker | `ai-engine/movelogic_cv/` | decode and EXIF, masks, depth, per-photo geometry, registration, fusion | both pinned models ran on a real photo locally; accuracy on measured rooms remains open |
 | Contracts | `contracts/` | JSON Schemas, conventions, golden fixtures shared by TS, Rust and Python | v2 committed |
 
 ## Decisions
@@ -47,10 +47,10 @@ Rust API (Axum, Tokio, SQLx)  ── internal HTTP + worker key ──►  Pytho
 
 ## Storage and retention
 
-- Platform DB (LeCodes): users, spaces (source scene JSON), variants, publications, likes, favorites, comments, reports. *in progress*
-- PostgreSQL (Rust): scan jobs and results. Original photos on a private volume are deleted when a job ends; previews and results expire after 7 days. *in progress*
+- Platform DB (LeCodes): users, spaces (source scene JSON), variants, publications, likes, favorites, comments, reports.
+- PostgreSQL (Rust): scan jobs and results. Original photos on a private volume are deleted when a job ends; previews and results expire after 7 days.
 - Model weights: `MOVELOGIC_MODEL_DIR` (default `~/.cache/movelogic-models`), outside Git.
 
 ## Deployment
 
-`compose.yaml` describes PostgreSQL, the Rust API and the worker on one host. A public deployment needs a host with HTTPS and a stable domain, which has not been provided yet; the LeCodes project is linked as `MoveLogic` (`ixw8nzig`) but nothing has been pushed or published.
+`compose.yaml` describes PostgreSQL, the Rust API and the worker on one host. Public deployment needs a host with HTTPS and a stable domain. The earlier handoff identifies the shared LeCodes project as `MoveLogic` (`ixw8nzig`); this checkout is configured for local tests.

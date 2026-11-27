@@ -64,6 +64,11 @@ Times are Moscow time. The LeCodes48 contest stage starts on 2026-11-27 at 20:00
 - Added `AGENTS.md` and `docs/HANDOFF.md` (state, evidence, remaining work, commands, pitfalls, blockers); refreshed STATUS and README.
 - The approved one-time author rewrite of this session's earlier commits to `coder-smookki <medved3loy@yandex.ru>` (dates kept) and the force-push of `movelogic-v2` happen with this handoff; commit IDs quoted above refer to the rewritten history.
 
-### In progress
+## 2026-11-27 (contest)
 
-- Nothing is running. Next steps: docs/HANDOFF.md §5.
+- Integrated `5f8480b` with `ec1500f` in `76d7e1f` and confirmed that all five component refs were already included. The work branch is local. The user provided the official Product task and evaluation PDFs; the scope is one complete independent workflow using LeCodes.
+- Reproduced the integration baseline on macOS arm64 with LeCodes CLI 2.14.3, Rust 1.100, PostgreSQL 17 and Python 3.12.13: compile, 10 app flows, 2 TypeScript suites, 61 Rust unit tests, 12 PostgreSQL integration tests, 17 Python tests and four schema meta-validations with the three golden fixtures. Clippy passed with `-D warnings`.
+- Cleared obsolete v1 client paths, promoted guest entry and reduced the mobile editor panel when no object is selected. Added route geometry verification and algorithmic recommendations with before/after preview, explicit application and undo. Inspected the Figma editor and assistant references in read-only mode.
+- The duplicate-frame optimization passed a regression check showing one set of inference calls per distinct upload while preserving overlays. Python suite: 18 passed. Synthetic geometry reproduced the handoff summary on 20 rooms, including 98.3% registered frames and a 7.9 cm median footprint error under synthetic conditions. There is no ground-truth accuracy claim for real photos.
+- With both pinned models on CPU, the backend smoke script reached a signed preview on an open single-photo sample in 2.14 s, and in 2.25 s when sending the same photo twice. These are individual runs. Unauthenticated upload was 401, foreign access and a tampered preview were 404, and an identical request reused its scan ID. The separate live LeCodes flows exercise scan, route, save, restart, comparison and planner-verified recommendations.
+- iPhone with Viewer selected for native QA. Local dev build available on the LAN; external HTTPS, a full native end-to-end run, release recording and publication are pending.

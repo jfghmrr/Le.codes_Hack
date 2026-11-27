@@ -23,10 +23,15 @@ Welcome → guest or sign-in → My spaces → new scan → 1–8 photos → upl
 - Registration: photos are related by rotation about the vertical, floor translation and scale; accepted with ≥ 15 inliers, ≥ 20 % inlier ratio, ≥ 0.25 m spread and < 0.2 m residual. Unregistered photos keep their observations but do not move objects.
 - Fusion: one observation per photo per object; chair and sofa labels may merge (armchairs); observed extents are lower bounds across photos.
 - Levels: L0 detections only, L1 one photo with geometry, L2 two or more registered photos.
+- Byte-identical frames share segmentation and depth inference within a job. Each frame keeps its own ID, quality flags and overlays. Duplicate frames remain excluded from registration.
 
 ## Geometry status and planning
 
 `unknown`, `prior`, `estimated`, `partial` are drafts; `measured` (sensor) and `user_confirmed` (the person) are usable by the physical planner. Confirming the review marks the room and existing objects `user_confirmed`. Virtual (catalog) objects are excluded from physical moves. Planner statuses are distinct: `search_budget_exhausted` is a time limit, not proof that a move is impossible.
+
+Before playback, the client independently checks the swept rectangles against walls and the current pose of each obstacle, following the order of the plan, including temporary parking. The check uses a conservative clearance margin between samples and has a bounded sample count. A failed verification suppresses playback.
+
+Recommendations offer moves toward the walls or closer to a known window. Candidates use confirmed dimensions, leave fixed furniture in place and require a route accepted by Rust and the playback validator. The user compares the two plans and explicitly applies a proposal. It updates the editable variant, with undo, while the source stays immutable. The verified route is reused until the next edit.
 
 ## Identity, ownership and tokens
 
