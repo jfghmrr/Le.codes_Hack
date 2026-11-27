@@ -3,7 +3,8 @@
   "clients": {
     "guest": {},
     "member": {},
-    "owner": {}
+    "owner": {},
+    "late": {}
   },
   "fixtures": {
     "auth.server.ts#me": { "json": { "ok": true, "result": null } },
@@ -139,6 +140,18 @@
     { "client": "owner", "tap": "publish-confirm", "expect": { "text": "Выберите тип комнаты" } },
     { "client": "owner", "tap": "publish-room-living" },
     { "client": "owner", "tap": "publish-confirm", "expect": { "screen": "publication", "toast": "Опубликовано в галерее" } },
-    { "client": "owner", "tap": "publication-back", "expect": { "screen": "space-detail", "node": "tabbar" } }
+    { "client": "owner", "tap": "publication-back", "expect": { "screen": "space-detail", "node": "tabbar" } },
+
+    { "client": "late", "tap": "welcome-continue", "expect": { "screen": "spaces" } },
+    { "client": "late", "tap": "tab-gallery", "expect": { "node": "publication-p1" } },
+    { "client": "late", "tap": "publication-p1", "expect": { "screen": "publication", "node": "comment-signin" } },
+    { "client": "late", "tap": "comment-signin", "expect": { "screen": "sign-in", "notNode": "tabbar" } },
+    { "client": "late", "type": "signin-email", "text": "user@movelogic.test" },
+    { "client": "late", "tap": "signin-send-code", "expect": { "node": "signin-code" } },
+    { "client": "late", "type": "signin-code", "text": "000000" },
+    { "client": "late", "tap": "signin-verify", "expect": { "node": "password-skip" } },
+    { "client": "late", "tap": "password-skip", "expect": { "screen": "publication", "node": "comment-send", "notNode": "comment-signin" } },
+    { "client": "late", "type": "comment-text", "text": "Сохранила себе." },
+    { "client": "late", "tap": "comment-send", "expect": { "node": "delete-comment-c2" } }
   ]
 }

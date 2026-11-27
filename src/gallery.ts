@@ -93,7 +93,11 @@ export function galleryPage() {
         Segment("Новые", "gallery-sort-new", () => sort.value === "new", () => change(() => { sort.value = "new" })),
         Segment("Популярные", "gallery-sort-popular", () => sort.value === "popular", () => change(() => { sort.value = "popular" })),
       ])).style({ flex: 1 }),
-      FilterChip("Избранное", "gallery-favorites", () => favoritesOnly.value, () => change(() => { favoritesOnly.value = !favoritesOnly.peek() })),
+      FilterChip("Избранное", "gallery-favorites", () => favoritesOnly.value, () => {
+        favoritesOnly.value = !favoritesOnly.peek()
+        // A guest sees the sign-in offer instead of a list, so nothing is asked of the server.
+        if (!guestFavorites()) void list.reload()
+      }),
     ).style({ gap: space.xs, alignItems: "center" }),
     body,
   )).named("gallery-scroll").style({ flexGrow: 1 }).onRefresh(() => list.reload(true)))
@@ -112,7 +116,7 @@ function reportDialog(publicationId: string) {
   const busy = signal(false)
   const failure = signal("")
   const dialog = Dialog("report", "Пожаловаться",
-    caption("Модератор проверит публикацию. Автор не узнает, кто отправил жалобу."),
+    caption("Выберите причину. Жалобу получит команда MoveLogic."),
     UIColumn(reportReasons.map(([code, title]) => FilterChip(title, `report-reason-${code}`, () => reason.value === code,
       () => { reason.value = code }))).style({ gap: space.xs }),
     ErrorState(() => failure.value),
@@ -155,7 +159,8 @@ export function publicationScreen(publicationId: string) {
   const comments = signal<CommentItem[]>([])
   const sending = signal(false)
   const commentError = signal("")
-  const text = TextArea("comment-text", "Ваш комментарий", 500)
+  /** The comment field of the signed-in form; rebuilt when the person signs in on this screen. */
+  let text: ReturnType<typeof TextArea> | null = null
 
   const load = async () => {
     if (!detail.peek()) status.value = "loading"
@@ -208,7 +213,8 @@ export function publicationScreen(publicationId: string) {
     }
   }
   const send = async () => {
-    const value = text.value.trim()
+    const field = text
+    const value = field?.value.trim() ?? ""
     if (!value) { commentError.value = "Напишите комментарий."; return }
     if (sending.peek()) return
     sending.value = true
@@ -216,7 +222,7 @@ export function publicationScreen(publicationId: string) {
     try {
       const comment = await addComment(publicationId, value)
       comments.value = [...comments.peek(), comment]
-      text.value = ""
+      if (field) field.value = ""
     } catch (failure) {
       if (!needsAccount(failure, "Войдите, чтобы оставлять комментарии.")) commentError.value = describeError(failure)
     } finally {
@@ -236,7 +242,7 @@ export function publicationScreen(publicationId: string) {
   }
   const withdraw = async () => {
     const sure = await confirmSheet({ id: "unpublish", title: "Снять с публикации?",
-      message: "План исчезнет из галереи вместе с отметками и комментариями. Ваше пространство останется.", confirm: "Снять",
+      message: "Публикация исчезнет из галереи. Ваше пространство останется.", confirm: "Снять",
       destructive: true })
     if (!sure) return
     try {
@@ -266,17 +272,19 @@ export function publicationScreen(publicationId: string) {
         borderColor: () => active() ? color.accent : color.border, backgroundColor: () => active() ? color.accentSoft : color.surface,
         justifyContent: "center", $pressed: { backgroundColor: color.accentSoft } })
 
+  // Each part follows only its own signals, so a new comment does not rebuild the page.
   const commentsBlock = () => card(
-    SectionHeader("Комментарии", Badge(String(comments.value.length))),
+    SectionHeader("Комментарии", UIRow(() => [Badge(String(comments.value.length))])),
     UIColumn(() => comments.value.length
       ? comments.value.map(comment => commentRow(comment, item => { void removeComment(item) }))
-      : [caption("Пока никто не написал. Будьте первым.")]).style({ gap: 2 }),
-    UIColumn(() => account.value === null
-      ? [Notice("Комментарии могут оставлять вошедшие пользователи.", "lock"),
+      : [caption("Комментариев пока нет.")]).style({ gap: 2 }),
+    UIColumn(() => {
+      if (account.value === null) return [Notice("Комментарии могут оставлять вошедшие пользователи.", "lock"),
         SecondaryButton("Войти по почте", "comment-signin", () => openSignIn("code"), "mail")]
-      : [text, ErrorState(() => commentError.value),
-        PrimaryButton(() => sending.value ? "Отправляем…" : "Отправить", "comment-send", () => { void send() }, "send", () => sending.value)])
-      .style({ gap: space.xs }),
+      text = TextArea("comment-text", "Ваш комментарий", 500)
+      return [text, ErrorState(() => commentError.value),
+        PrimaryButton(() => sending.value ? "Отправляем…" : "Отправить", "comment-send", () => { void send() }, "send", () => sending.value)]
+    }).style({ gap: space.xs }),
   ).named("comments")
 
   const body = UIColumn(() => {
