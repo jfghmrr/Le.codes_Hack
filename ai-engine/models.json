@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "models": [
+    {
+      "name": "rf-detr-seg-nano",
+      "role": "segmentation",
+      "license": "Apache-2.0",
+      "license_source": "https://github.com/roboflow/rf-detr/blob/develop/docs/faq.md",
+      "files": [
+        {"path": "rfdetr/rf-detr-seg-nano.pt", "url": "https://repo.roboflow.com/rfdetr/rf-detr-seg-n-ft.pth",
+         "bytes": 134545398, "md5": "9995497791d0ff1664a1d9ddee9cfd20"}
+      ]
+    },
+    {
+      "name": "depth-anything-v2-metric-indoor-small",
+      "role": "depth",
+      "license": "Apache-2.0",
+      "license_source": "https://huggingface.co/depth-anything/Depth-Anything-V2-Metric-Hypersim-Small (same weights; the -hf conversion card has no license field) and https://github.com/DepthAnything/Depth-Anything-V2#license",
+      "revision": "8078d68a9c75a972131914f6afd0c1723be0da7f",
+      "files": [
+        {"path": "depth-anything-v2-metric-indoor-small/model.safetensors",
+         "url": "https://huggingface.co/depth-anything/Depth-Anything-V2-Metric-Indoor-Small-hf/resolve/8078d68a9c75a972131914f6afd0c1723be0da7f/model.safetensors",
+         "bytes": 99173660, "sha256": "e990eb82fbf11b05b7813261196a2b841bdcf5a05f64396724a8987fa90504a3"},
+        {"path": "depth-anything-v2-metric-indoor-small/config.json",
+         "url": "https://huggingface.co/depth-anything/Depth-Anything-V2-Metric-Indoor-Small-hf/resolve/8078d68a9c75a972131914f6afd0c1723be0da7f/config.json",
+         "bytes": 1063},
+        {"path": "depth-anything-v2-metric-indoor-small/preprocessor_config.json",
+         "url": "https://huggingface.co/depth-anything/Depth-Anything-V2-Metric-Indoor-Small-hf/resolve/8078d68a9c75a972131914f6afd0c1723be0da7f/preprocessor_config.json",
+         "bytes": 437}
+      ]
+    }
+  ]
+}
