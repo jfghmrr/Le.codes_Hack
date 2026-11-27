@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://movelogic.app/contracts/v2/scan-status.schema.json",
+  "title": "MoveLogic ScanStatus v2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "scan_id", "state", "stage", "frames_total", "created_at", "updated_at", "poll_after_ms", "error", "result", "previews"],
+  "properties": {
+    "schema_version": {"const": 2},
+    "scan_id": {"type": "string", "format": "uuid"},
+    "state": {"enum": ["queued", "running", "ready", "failed", "cancelled"]},
+    "stage": {"anyOf": [{"type": "null"}, {"enum": ["decode", "segmentation", "depth", "geometry", "registration", "fusion"]}]},
+    "frames_total": {"type": "integer", "minimum": 1, "maximum": 8},
+    "queue_position": {"type": "integer", "minimum": 0},
+    "created_at": {"type": "string", "format": "date-time"},
+    "updated_at": {"type": "string", "format": "date-time"},
+    "poll_after_ms": {"type": "integer", "minimum": 0, "maximum": 60000},
+    "error": {
+      "anyOf": [
+        {"type": "null"},
+        {
+          "type": "object", "additionalProperties": false, "required": ["code", "retryable"],
+          "properties": {
+            "code": {"enum": ["INVALID_INPUT", "UNSUPPORTED_MEDIA", "RECOGNITION_UNAVAILABLE", "TIMEOUT", "INTERNAL", "CANCELLED"]},
+            "retryable": {"type": "boolean"},
+            "message": {"type": "string", "maxLength": 200}
+          }
+        }
+      ]
+    },
+    "result": {"description": "SceneProposal v2 when state is ready, else null.", "anyOf": [{"type": "null"}, {"type": "object"}]},
+    "previews": {
+      "description": "Signed preview URLs per frame, valid for one hour. Empty until frames are decoded.",
+      "type": "array", "maxItems": 8,
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["frame_id", "url", "expires_at"],
+        "properties": {
+          "frame_id": {"type": "string", "pattern": "^f[0-9]{1,2}$"},
+          "url": {"type": "string", "maxLength": 512},
+          "expires_at": {"type": "string", "format": "date-time"}
+        }
+      }
+    }
+  }
+}

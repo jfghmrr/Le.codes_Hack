@@ -11,6 +11,8 @@ shots/
 prep/
 backend/
 ai-engine/
+contracts/
+docs/
 compose.yaml
 STATUS.md
 promt.md
