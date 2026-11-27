@@ -98,7 +98,8 @@ export function welcomeScreen(enter: () => void) {
     UIColumn(
       UIColumn(roomImage()).style({ width: () => isWide() ? "50%" : "100%", height: () => isWide() ? 420 : 250,
         backgroundColor: color.sceneBackground, borderRadius: radius.sheet, overflow: "hidden" }),
-      UIColumn(intro, actions, Notice(privacyText, "shield")).style({ gap: space.xl, flexGrow: () => isWide() ? 1 : 0, flexShrink: 1, flexBasis: () => isWide() ? 0 : "auto" }),
+      UIColumn(intro, actions, Notice(privacyText, "shield")).style({ gap: space.xl, flexShrink: 1,
+        flexGrow: () => isWide() ? 1 : 0, flexBasis: () => isWide() ? 0 : "auto" }),
     ).style({ gap: space.xl, flexDirection: () => isWide() ? "row" : "column", alignItems: () => isWide() ? "center" : "stretch" }),
   ).style({ width: "100%", maxWidth: 960, alignSelf: "center", gap: space.xl,
     px: () => isWide() ? space.section : space.lg, py: space.xl })).named("welcome-scroll").style({ flexGrow: 1 }))
