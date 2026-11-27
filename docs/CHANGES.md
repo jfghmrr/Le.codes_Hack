@@ -44,7 +44,13 @@ Times are Moscow time. The LeCodes48 contest stage starts on 2026-11-27 at 20:00
 - The worker served a real photo over HTTP with the real models: `/health` ready, no worker key → 401, with key → 200 in 0.81 s warm (segmentation 276 ms, depth 339 ms). This response and three single-photo proposals (living room, bedroom, armchair room) validate against `contracts/scene-proposal.schema.json`.
 - MoGe-2 A/B deferred: the pinned MoGe release (v3.0.0) pulls Gradio, a CUDA GEMM library and three git-only packages; over the current link that is hours of downloads for a comparison that cannot be scored without measured rooms.
 
+### Rust API v2 merged (`6b76ac8`, 19:26) and backend end-to-end (19:27–19:28)
+
+- Merged the subagent's branch: modules `auth`, `config`, `error`, `health`, `jobs`, `storage`, `schema/{capture,proposal}`, `scans/*`, `worker/{runner,vision,gc}`, `planner/{routes,search}`; durable PostgreSQL jobs with leases and bounded retries, mlt1 token auth, private frame storage with signed previews, contract validation of proposals, `/ready` with database, storage and worker checks; `compose.yaml` and `.env.example` updated. New crates: image 0.25.10, kamadak-exif 0.6.2, hmac 0.12.1, sha2 0.10.9, base64 0.22.1, hex 0.4.3, time 0.3.55, tracing 0.1.44, tracing-subscriber 0.3.23 (dev: tempfile).
+- Verified here: `cargo fmt --check` clean; `MOVELOGIC_TEST_DATABASE_URL=postgres:///movelogic_test cargo test --locked` → 51 unit + 11 integration tests pass.
+- Backend end-to-end on a real photo (`prep/labs/e2e/backend_e2e.py`): `/ready` 200 (database, storage, worker ready); upload 0.38 s, `ready` after 2.4 s; L1 proposal with sofa and chair; private preview served as JPEG; no token → 401, repeated `request_id` → same scan, another owner → 404, tampered preview signature → 404.
+- Follow-ups from the Rust review: the CV worker now enforces reference consistency after filtering and size limits (`enforce_references`, 3 tests); Caddy body limit corrected to 66 MiB with 300 s proxy timeouts. Open: deleting a scan frees a slot in the 30-per-day quota; `docker build` and the `rust:1.100` image tag are unverified (no Docker daemon and a slow link here).
+
 ### In progress
 
-- Rust API v2 (durable jobs, token auth, previews) by a subagent in a separate worktree.
 - App v2 and LeCodes backend by a five-track workflow, then integration and review.
