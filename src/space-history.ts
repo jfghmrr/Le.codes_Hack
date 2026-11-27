@@ -2,7 +2,7 @@ import { openSceneEditor } from "./editor"
 import { scanScreen } from "./scan"
 import { getRoomScan, getSpace, listRoomScans } from "./server/spaces.server"
 import type { RoomScan, SpaceDetail } from "./server/types"
-import { Content, DetailScreen, InlineLoading, LoadFailed, PlanPreview, PrimaryButton,
+import { Content, DetailScreen, InlineLoading, InteriorPreview, LoadFailed, PrimaryButton,
   ScreenHeader, SecondaryButton, caption, card, describeError, formatDate, label, space } from "./ui"
 
 export function spaceHistoryScreen(initial: SpaceDetail) {
@@ -53,10 +53,10 @@ export function spaceHistoryScreen(initial: SpaceDetail) {
         const title = captures[0]?.title ?? root.name
         return card(label(title, 20),
           SecondaryButton("Пересканировать комнату", `history-rescan-${group}`, () => scan(key, title), "scan"),
-          ...captures.map(capture => card(PlanPreview(capture.preview, { height: 120 }),
+          ...captures.map(capture => card(InteriorPreview(capture.preview, 150),
             caption(`${formatDate(capture.created_at)} · сохранённый скан`),
             SecondaryButton("Открыть скан", `history-open-${capture.capture_id}`, () => { void open(capture) }, "cube", () => opening.value))),
-          key === "source" ? card(PlanPreview(project.space.preview, { height: 120 }),
+          key === "source" ? card(InteriorPreview(project.space.preview, 150),
             caption(`${formatDate(project.space.created_at)} · исходная расстановка`),
             SecondaryButton("Открыть исходную", "history-open-source", () => { void open(null) }, "cube", () => opening.value)) : null,
         )

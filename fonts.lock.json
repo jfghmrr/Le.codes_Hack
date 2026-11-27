@@ -1,6 +1,42 @@
 {
   "registry": "https://cdn.le.codes/fonts/v1",
   "faces": {
+    "inter@400": {
+      "id": "inter",
+      "family": "Inter",
+      "weight": 400,
+      "italic": false,
+      "hash": "1b08e7fc267a",
+      "spdx": "OFL-1.1",
+      "path": "assets/fonts/inter-400.ttf"
+    },
+    "inter@500": {
+      "id": "inter",
+      "family": "Inter",
+      "weight": 500,
+      "italic": false,
+      "hash": "8c883f63b2c4",
+      "spdx": "OFL-1.1",
+      "path": "assets/fonts/inter-500.ttf"
+    },
+    "inter@600": {
+      "id": "inter",
+      "family": "Inter",
+      "weight": 600,
+      "italic": false,
+      "hash": "e7a1aaf7eda9",
+      "spdx": "OFL-1.1",
+      "path": "assets/fonts/inter-600.ttf"
+    },
+    "inter@700": {
+      "id": "inter",
+      "family": "Inter",
+      "weight": 700,
+      "italic": false,
+      "hash": "b37284b5701b",
+      "spdx": "OFL-1.1",
+      "path": "assets/fonts/inter-700.ttf"
+    },
     "manrope@400": {
       "id": "manrope",
       "family": "Manrope",
@@ -39,6 +75,13 @@
     }
   },
   "families": {
+    "inter": {
+      "spdx": "OFL-1.1",
+      "title": "Inter",
+      "url": "https://fonts.google.com/specimen/Inter",
+      "attribution": null,
+      "modifiedNotice": false
+    },
     "manrope": {
       "spdx": "OFL-1.1",
       "title": "Manrope",

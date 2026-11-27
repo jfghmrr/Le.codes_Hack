@@ -1,27 +1,29 @@
 /**
- * MoveLogic design system: "Premium Spatial", monochrome with Electric Blue.
+ * MoveLogic Studio V6.4 design system.
  * Tokens, the app theme, base controls, states, cards, dialogs, plan previews and Russian formatting helpers.
  * Every screen of the app builds on these; keep the exported names stable.
  */
 import type { GeometryStatus } from "./scene/types"
 import type { PlanPreview as PlanPreviewData, PublicationSummary, RoomType, SpaceSummary } from "./server/types"
+import { studioPlanSvg } from "./studio-plan"
 
 export const color = {
-  background: "#F7F8FA", surface: "#FFFFFF", surfaceSecondary: "#E9EBEF",
-  textPrimary: "#171717", textSecondary: "#606571", textMuted: "#606571",
-  accent: "#3455F5", accentPressed: "#2744D9", accentSoft: "#E8EDFF",
-  border: "#E2E4E9", disabled: "#B8BDC7",
-  error: "#D83C43", errorText: "#D83C43", errorSoft: "#FCEDEE",
-  warning: "#9A610F", warningText: "#9A610F", warningSoft: "#FBF3E6",
-  sceneBackground: "#ECEEF2", cameraBackground: "#101114",
+  background: "#F5F4F1", surface: "#FFFFFF", surfaceSecondary: "#F0EFEC",
+  textPrimary: "#252526", textSecondary: "#686664", textMuted: "#686664",
+  primary: "#28282B", primaryPressed: "#151517",
+  accent: "#70583F", accentPressed: "#70583F", accentSoft: "#EDE8E0",
+  border: "#DEDCD7", disabled: "#8A8885",
+  error: "#9F3934", errorText: "#9F3934", errorSoft: "#F4E4DF",
+  warning: "#70583F", warningText: "#70583F", warningSoft: "#EDE8E0",
+  sceneBackground: "#EDE8E0", sand: "#DFD5C6", floor: "#D3C2AD", cameraBackground: "#28282B",
 } as const
 export const space = { xxs: 4, xs: 8, sm: 12, md: 16, lg: 20, xl: 24, section: 32, hero: 40 } as const
-export const radius = { small: 12, control: 12, card: 16, sheet: 24 } as const
+export const radius = { small: 8, control: 12, card: 16, sheet: 20 } as const
 export const motion = { tap: 160, panel: 200 } as const
 export const ink = color.textPrimary, muted = color.textSecondary, paper = color.background, line = color.border
 
-/** Manrope covers Latin and Cyrillic; the weights are every one the app styles text with. */
-export const fontFamily = font("manrope", { weights: [400, 500, 600, 700] })
+/** The V6.4 interface uses the Cyrillic and Latin faces of Inter. */
+export const fontFamily = font("inter", { weights: [400, 500, 600, 700] })
 
 /** App-wide roles: default text, the font and the platform's light look. Call once before the first screen. */
 export function applyTheme() {
@@ -54,7 +56,8 @@ const icons = {
   shield: assetIcon("lucide:shield-check"), info: assetIcon("lucide:info"), code: assetIcon("lucide:code-xml"),
   layers: assetIcon("lucide:layers"), globe: assetIcon("lucide:globe"), refresh: assetIcon("lucide:refresh-cw"),
   send: assetIcon("lucide:send"), warning: assetIcon("lucide:triangle-alert"), userOff: assetIcon("lucide:user-round-x"),
-  ideas: assetIcon("lucide:lightbulb"),
+  ideas: assetIcon("lucide:wand-sparkles"), clock: assetIcon("lucide:clock"),
+  eye: assetIcon("lucide:eye"), eyeOff: assetIcon("lucide:eye-off"),
 } as const
 export type IconName = keyof typeof icons
 export const icon = (name: IconName, tint: string | (() => string) = ink, size = 18) =>
@@ -78,18 +81,21 @@ type Title = string | (() => string)
 
 function makeButton(title: Title, id: string, action: () => void, tone: Tone, glyph?: IconName, disabled?: () => boolean) {
   const off = () => !!disabled?.()
-  const fg = () => off() ? (tone === "primary" ? color.surface : color.disabled)
+  const primary = tone === "primary"
+  const fg = () => off() ? (primary ? color.surface : color.disabled)
     : tone === "primary" ? color.surface : tone === "danger" ? color.error : tone === "ghost" ? color.accentPressed : ink
   return UIButton(UIRow(
-    glyph ? icon(glyph, fg, 20) : null,
-    label(title, 15, fg).style({ fontWeight: "600", flexShrink: 1, textAlign: "center" }),
-  ).style({ justifyContent: "center", alignItems: "center", gap: space.xs, pointerEvents: "none" }))
+    primary && glyph ? UIColumn().style({ width: 20, flexShrink: 0 }) : null,
+    !primary && glyph ? icon(glyph, fg, 20) : null,
+    label(title, 14, fg).style({ fontWeight: "700", flex: primary ? 1 : undefined, flexShrink: 1, textAlign: "center" }),
+    primary && glyph ? icon(glyph, fg, 20) : null,
+  ).style({ width: primary ? "100%" : undefined, justifyContent: "center", alignItems: "center", gap: space.xs, pointerEvents: "none" }))
     .named(id).onClick(() => { if (!off()) action() })
     .style({ minHeight: 48, px: space.md, py: space.xs, borderRadius: radius.control, alignItems: "center", justifyContent: "center",
       borderWidth: tone === "ghost" ? 0 : 1,
-      borderColor: () => tone === "primary" ? (off() ? color.disabled : color.accent) : tone === "danger" ? color.error : line,
-      backgroundColor: () => tone === "primary" ? (off() ? color.disabled : color.accent) : tone === "ghost" ? "transparent" : color.surface,
-      $pressed: { backgroundColor: tone === "primary" ? color.accentPressed : tone === "danger" ? color.errorSoft : color.surfaceSecondary,
+      borderColor: () => primary ? (off() ? color.disabled : color.primary) : tone === "danger" ? color.error : line,
+      backgroundColor: () => primary ? (off() ? color.disabled : color.primary) : tone === "ghost" ? "transparent" : color.surface,
+      $pressed: { backgroundColor: primary ? color.primaryPressed : tone === "danger" ? color.errorSoft : color.surfaceSecondary,
         duration: motion.tap },
       $focused: { borderColor: color.accentPressed, borderWidth: 2 } })
 }
@@ -139,6 +145,19 @@ export function TextArea(id: string, placeholder: string, maxLength: number, val
   return area
 }
 
+export function PasswordControl(field: ReturnType<typeof TextField>, id: string) {
+  const visible = signal(false)
+  field.style({ pr: 52, type: () => visible.value ? "text" : "password", autocapitalize: "none", autocorrect: false })
+  const toggle = UIButton(UIRow(
+    icon("eye", muted).style({ display: () => visible.value ? "none" : "flex" }),
+    icon("eyeOff", muted).style({ display: () => visible.value ? "flex" : "none" }),
+  ).style({ pointerEvents: "none" })).named(id).onClick(() => { visible.value = !visible.peek() })
+    .onLongPress(() => toast(visible.peek() ? "Скрыть пароль" : "Показать пароль"))
+    .style({ position: "absolute", top: 2, right: 2, width: 44, height: 44, alignItems: "center", justifyContent: "center",
+      borderRadius: radius.small, $pressed: { backgroundColor: color.accentSoft }, $focused: { borderWidth: 1, borderColor: color.accent } })
+  return UIColumn(field, toggle).style({ position: "relative" })
+}
+
 /** A caption above a control, with an optional hint below it. */
 export const Field = (title: string, control: UINodeChild, hint?: string) =>
   UIColumn(label(title, 14, ink).style({ fontWeight: "600" }), control, hint ? caption(hint) : null).style({ gap: 6 })
@@ -170,11 +189,11 @@ export function Notice(text: string | (() => string), glyph: IconName = "info", 
 // ---- Chips and segments -------------------------------------------------------------------------------------
 
 export function FilterChip(title: string, id: string, selected: () => boolean, onClick: () => void) {
-  return UIButton(label(title, 14, () => selected() ? color.accentPressed : ink).style({ fontWeight: "600" }))
-    .named(id).style({ minHeight: 44, px: space.sm, borderRadius: radius.control, borderWidth: 1,
-      borderColor: () => selected() ? color.accent : line, justifyContent: "center", flexShrink: 0,
-      backgroundColor: () => selected() ? color.accentSoft : color.surface,
-      $pressed: { backgroundColor: color.accentSoft },
+  return UIButton(label(title, 13, () => selected() ? color.surface : ink).style({ fontWeight: "600" }))
+    .named(id).style({ minHeight: 44, px: space.sm, borderRadius: 24, borderWidth: 1,
+      borderColor: () => selected() ? color.primary : line, alignItems: "center", justifyContent: "center", flexShrink: 0,
+      backgroundColor: () => selected() ? color.primary : color.surface,
+      $pressed: { opacity: 0.78 },
       $focused: { borderColor: color.accentPressed, borderWidth: 2 } }).onClick(onClick)
 }
 
@@ -315,11 +334,23 @@ export function Avatar(name: string, size = 40) {
       alignItems: "center", justifyContent: "center", flexShrink: 0 })
 }
 
-export const Brand = () => UIRow(
-  UIColumn(icon("brand", color.surface, 21)).style({ width: 36, height: 36, borderRadius: radius.control,
-    backgroundColor: color.accent, justifyContent: "center", alignItems: "center" }),
-  label("MoveLogic", 20).style({ fontWeight: "700", letterSpacing: -0.2 }),
-).style({ gap: space.xs, alignItems: "center" })
+export const Brand = () => label("MoveLogic", 30).style({ fontWeight: "700", letterSpacing: -0.8 })
+
+export function StudioRoom(height: number) {
+  return UIImage(asset("../assets/studio-room.svg")).style({ width: "100%", height, flexShrink: 0,
+    borderRadius: radius.card, backgroundColor: color.sceneBackground, objectFit: "contain" })
+}
+
+export function ActionRow(title: string, detail: string, glyph: IconName, id: string, action: () => void, compact = false) {
+  return UIButton(UIRow(
+    UIColumn(icon(glyph, color.accent, 18)).style({ width: compact ? 24 : 38, height: compact ? 24 : 38, borderRadius: radius.control,
+      backgroundColor: compact ? "transparent" : color.accentSoft, alignItems: "center", justifyContent: "center", flexShrink: 0 }),
+    UIColumn(label(title, 14).style({ fontWeight: "700" }), detail ? caption(detail) : null).style({ flex: 1, flexShrink: 1 }),
+    compact ? null : icon("right", muted, 18),
+  ).style({ width: "100%", alignItems: "center", gap: space.sm, pointerEvents: "none" }))
+    .named(id).onClick(action).style({ width: "100%", minHeight: compact ? 44 : 56, py: space.xs, borderBottomWidth: compact ? 0 : 1, borderColor: line,
+      alignItems: "stretch", $pressed: { backgroundColor: color.surfaceSecondary }, $focused: { borderColor: color.accent } })
+}
 
 // ---- Plan preview -------------------------------------------------------------------------------------------
 
@@ -357,6 +388,12 @@ export function PlanPreview(plan: PlanPreviewData | null, size: { width?: number
     backgroundColor: color.sceneBackground, alignItems: "center", justifyContent: "center", flexShrink: 0, overflow: "hidden" })
 }
 
+export function InteriorPreview(plan: PlanPreviewData | null, height: number) {
+  const svg = plan ? studioPlanSvg(plan) : null
+  return svg ? UIImage(SvgSource(svg)).style({ width: "100%", height, objectFit: "contain", borderRadius: radius.control,
+    backgroundColor: color.sceneBackground, flexShrink: 0 }) : PlanPreview(plan, { height })
+}
+
 // ---- Cards --------------------------------------------------------------------------------------------------
 
 const cardButtonStyle = {
@@ -370,25 +407,27 @@ export function ProjectCard(summary: SpaceSummary, open: () => void) {
   const size = [formatArea(summary.area_m2), count(summary.objects, ["предмет", "предмета", "предметов"])].join(" · ")
   const history = [summary.variants ? count(summary.variants, ["вариант", "варианта", "вариантов"]) : "Без вариантов",
     `изменено ${formatDate(summary.updated_at)}`].join(" · ")
-  return UIButton(UIRow(
-    PlanPreview(summary.preview, { width: 104, height: 84 }),
-    UIColumn(label(summary.title, 17).style({ lineClamp: 2 }), caption(size), caption(history))
-      .style({ flex: 1, flexShrink: 1, gap: 4 }),
-    icon("chevronRight", muted, 20),
-  ).style({ gap: space.sm, alignItems: "center", pointerEvents: "none", width: "100%" }))
-    .named(`space-${summary.space_id}`).onClick(open).style(cardButtonStyle)
+  return UIButton(UIColumn(
+    InteriorPreview(summary.preview, 190),
+    UIRow(UIColumn(label(summary.title, 22).style({ lineClamp: 2, fontWeight: "700" }), caption(size), caption(history))
+      .style({ flex: 1, flexShrink: 1, gap: 2 }), UIColumn(icon("right", color.surface, 20))
+      .style({ width: 44, height: 44, borderRadius: radius.control, backgroundColor: color.primary, alignItems: "center",
+        justifyContent: "center", flexShrink: 0 })).style({ width: "100%", gap: space.sm, alignItems: "center" }),
+  ).style({ gap: space.sm, pointerEvents: "none", width: "100%" }))
+    .named(`space-${summary.space_id}`).onClick(open).style({ ...cardButtonStyle, padding: 0, borderWidth: 0, backgroundColor: "transparent" })
 }
 
 /** A public layout in the gallery: cover or plan, room type, title, author, area, rooms, likes. */
-export function InteriorCard(publication: PublicationSummary, open: () => void) {
+export function InteriorCard(publication: PublicationSummary, open: () => void, featured = false) {
   const coverFailed = signal(false)
+  const coverHeight = featured ? 238 : 168
   const cover = publication.cover_url
     ? UIColumn(
       UIImage(publication.cover_url).onError(() => { coverFailed.value = true })
-        .style({ width: "100%", height: 168, objectFit: "cover", borderRadius: radius.control,
+        .style({ width: "100%", height: coverHeight, objectFit: "cover", borderRadius: radius.control,
           display: () => coverFailed.value ? "none" : "flex" }),
-      UIColumn(PlanPreview(publication.preview, { height: 168 })).style({ display: () => coverFailed.value ? "flex" : "none" }))
-    : PlanPreview(publication.preview, { height: 168 })
+      UIColumn(InteriorPreview(publication.preview, coverHeight)).style({ display: () => coverFailed.value ? "flex" : "none" }))
+    : InteriorPreview(publication.preview, coverHeight)
   const meta = [formatArea(publication.area_m2), count(publication.rooms, ["комната", "комнаты", "комнат"])].join(" · ")
   return UIButton(UIColumn(
     cover,
@@ -396,7 +435,7 @@ export function InteriorCard(publication: PublicationSummary, open: () => void) 
       UIRow(Badge(roomTypeTitle[publication.room_type] ?? roomTypeTitle.other),
         UIRow(icon("heart", publication.liked ? color.accent : muted, 16), caption(String(publication.likes)))
           .style({ gap: 4, alignItems: "center" })).style({ justifyContent: "space-between", alignItems: "center" }),
-      label(publication.title, 17).style({ lineClamp: 2 }),
+      label(publication.title, featured ? 22 : 16).style({ lineClamp: 2, fontWeight: "700" }),
       UIRow(Avatar(publication.author.nickname, 24), caption(publication.author.nickname).style({ flexShrink: 1, lineClamp: 1 }))
         .style({ gap: space.xs, alignItems: "center" }),
       caption(meta),
@@ -406,8 +445,8 @@ export function InteriorCard(publication: PublicationSummary, open: () => void) 
 }
 
 /** Cards in one column on phones and two on tablets. */
-export const CardGrid = (cards: UINodeChild[]) =>
-  UIRow(cards.map(cardNode => UIColumn(cardNode).style({ width: () => isWide() ? "calc(50% - 6px)" : "100%" })))
+export const CardGrid = (cards: UINodeChild[], compact = false) =>
+  UIRow(cards.map(cardNode => UIColumn(cardNode).style({ width: () => compact || isWide() ? "calc(50% - 6px)" : "100%" })))
     .style({ flexWrap: "wrap", gap: space.sm, width: "100%" })
 
 // ---- Dialogs ------------------------------------------------------------------------------------------------
@@ -451,7 +490,8 @@ export function goBack() {
 }
 
 export const ScreenHeader = (title: string | (() => string), backId: string, back: () => void = goBack, ...trailing: UINodeChild[]) =>
-  UIRow(IconButton("Назад", "left", backId, back), label(title, 18).style({ flex: 1, flexShrink: 1, lineClamp: 1 }), ...trailing)
+  UIRow(IconButton("Назад", "left", backId, back).style({ backgroundColor: "transparent", borderWidth: 0 }),
+    label(title, 18).style({ flex: 1, flexShrink: 1, lineClamp: 1, fontWeight: "700" }), ...trailing)
     .style({ gap: space.sm, alignItems: "center", px: () => isWide() ? space.xl : space.md, py: space.xs,
       backgroundColor: color.background, borderBottomWidth: 1, borderColor: line })
 
@@ -469,10 +509,10 @@ export function DetailScreen(name: string, header: UINodeChild, body: UINodeChil
 export function BottomNavigation(items: { title: string; key: string; glyph: IconName }[],
   active: () => string, select: (key: string) => void) {
   return UIRow(items.map(item => UIButton(UIColumn(
-    UIColumn(icon(item.glyph, () => active() === item.key ? color.accentPressed : muted, 24))
-      .style({ width: 52, height: 30, borderRadius: radius.control, alignItems: "center", justifyContent: "center",
+    UIColumn(icon(item.glyph, () => active() === item.key ? ink : muted, 20))
+      .style({ width: 64, height: 32, borderRadius: 24, alignItems: "center", justifyContent: "center",
         backgroundColor: () => active() === item.key ? color.accentSoft : "transparent" }),
-    label(item.title, 12, () => active() === item.key ? color.accentPressed : muted).style({ fontWeight: "600" }),
+    label(item.title, 12, () => active() === item.key ? ink : muted).style({ fontWeight: "600" }),
   ).style({ alignItems: "center", gap: 2, pointerEvents: "none" }))
     .named(`tab-${item.key}`).onClick(() => select(item.key))
     .style({ flex: 1, minHeight: 60, justifyContent: "center", alignItems: "center",

@@ -5,7 +5,7 @@ import { openingSpan, pointOnWall } from "./room"
 import { placeFootprint, polygonArea, roomBounds, signedDistance } from "./scene/geometry"
 import type { PointXZ, SceneDocument, SceneObject } from "./scene/types"
 import { assistantAvailable, classifyLayoutRequest } from "./server/assistant.server"
-import { Badge, Content, DetailScreen, ErrorState, FilterChip, PlanPreview, PrimaryButton, ScreenHeader, SecondaryButton,
+import { Badge, Content, DetailScreen, ErrorState, FilterChip, IconButton, InteriorPreview, PrimaryButton, ScreenHeader, SecondaryButton,
   TextField, caption, card, color, formatArea, icon, label, radius, space } from "./ui"
 
 type Candidate = { doc: SceneDocument; name: string; distance: number; request: RouteRequest; score: number; location: string }
@@ -68,9 +68,9 @@ export function layoutCandidates(source: SceneDocument, current: SceneDocument, 
 
 function preview(doc: SceneDocument) {
   const room = doc.rooms[0]
-  return PlanPreview({ polygon: room.floor_polygon_xz, items: room.objects.map(({ position, yaw_deg, dimensions, category }) => ({
+  return InteriorPreview({ polygon: room.floor_polygon_xz, items: room.objects.map(({ position, yaw_deg, dimensions, category }) => ({
     x: position.x, z: position.z, yaw_deg, width_m: dimensions.width_m, depth_m: dimensions.depth_m, category,
-  })) }, { height: 150 })
+  })) }, 150)
 }
 
 export function recommendationsScreen(source: SceneDocument, current: SceneDocument,
@@ -232,27 +232,36 @@ export function recommendationsScreen(source: SceneDocument, current: SceneDocum
     UIColumn(label(() => phase.value, 15, color.accentPressed), SecondaryButton("Отменить", "recommendations-cancel", () => {
       cancel(); speak("assistant", "Поиск остановлен. Можно уточнить задачу или повторить запрос.")
     })).style({ display: () => busy.value ? "flex" : "none", gap: space.xs }),
-    UIColumn(() => results.value.map((result, index) => SecondaryButton(`${index + 1}. ${result.name} ${result.location}`,
-      `recommendation-${index}`, () => openResult(result, index), "right"))).style({ gap: space.xs }),
+    UIColumn(() => results.value.map((result, index) => index === 0 ? card(preview(result.doc),
+      label(`${result.name} ${result.location}`, 20), caption("Расстановка с проверенным маршрутом"),
+      PrimaryButton("Открыть вариант", "recommendation-0", () => openResult(result, 0), "right"))
+      : SecondaryButton(`${index + 1}. ${result.name} ${result.location}`, `recommendation-${index}`,
+        () => openResult(result, index), "right"))).style({ gap: space.xs }),
     UIColumn(SecondaryButton("Сравнить предложения", "assistant-compare-open", openComparison, "layers"))
       .style({ display: () => results.value.length > 1 ? "flex" : "none" }),
   )).style({ flex: 1, keyboardDismissMode: "interactive" })
   const composer = UIColumn(
     caption(() => useModel.value ? "Модель помогает уточнить цель." : "Режим рекомендаций. Планировщик получает размеры и положения мебели."),
     UIRow(field.style({ flex: 1, width: undefined, minWidth: 0, enterKey: "send" }),
-      PrimaryButton("Отправить", "assistant-send", send, "send", () => !input.value.trim() || busy.value))
+      IconButton("Отправить", "up", "assistant-send", send, color.surface).style({ width: 48, height: 48, flexShrink: 0,
+        borderWidth: 0, backgroundColor: () => input.value.trim() && !busy.value ? color.primary : color.disabled,
+        $pressed: { backgroundColor: color.primaryPressed } }))
       .style({ gap: space.xs, alignItems: "center" }),
   ).style({ width: "100%", maxWidth: 620, alignSelf: "center", px: space.md, py: space.xs, gap: 4,
     backgroundColor: color.background, borderTopWidth: 1, borderColor: color.border })
-  return UIScreen(ScreenHeader("Ассистент", "recommendations-back", () => Router.pop()), feed, composer)
+  return UIScreen(ScreenHeader("AI-ассистент", "recommendations-back", () => Router.pop()), feed, composer)
     .named("recommendations").style({ backgroundColor: color.background, pt: "safe-top", pb: "safe-bottom" })
     .onOpen(() => { void assistantAvailable().then(value => { hasModel.value = value }, () => {}) }).onClose(cancel)
 }
 
 function chatBubble(role: "user" | "assistant", text: string) {
-  return UIColumn(label(text, 15)).style({ alignSelf: role === "user" ? "flex-end" : "flex-start", maxWidth: "93%",
-    padding: space.sm, borderRadius: radius.card, backgroundColor: role === "user" ? color.accentSoft : color.surface,
-    borderWidth: 1, borderColor: role === "user" ? color.accentSoft : color.border })
+  const mine = role === "user"
+  const bubble = UIColumn(label(text, 14, mine ? color.surface : color.textPrimary)).style({
+    padding: space.sm, borderRadius: radius.control, backgroundColor: mine ? color.primary : color.surface,
+    borderWidth: 1, borderColor: mine ? color.primary : color.border })
+  return UIColumn(mine ? null : UIRow(icon("ideas", color.accent, 16), caption("MoveLogic AI"))
+    .style({ gap: space.xxs, alignItems: "center" }), bubble)
+    .style({ alignSelf: mine ? "flex-end" : "flex-start", maxWidth: "88%", flexShrink: 1, gap: space.xxs })
 }
 
 function unknownGeometry(object: SceneObject) {

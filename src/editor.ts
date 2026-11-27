@@ -9,7 +9,7 @@ import { getSpace, saveVariant } from "./server/spaces.server"
 import { me } from "./server/auth.server"
 import { publishScreen } from "./publish"
 import { Stage, type ObjectState, type ViewMode } from "./editor-stage"
-import { catalogSheet, dialogs, mainPanel, topBar, type EditorController, type Notice, type PlanView, type SaveInfo, type SizeAxis } from "./editor-ui"
+import { catalogSheet, dialogs, mainPanel, studioSidebar, topBar, type EditorController, type Notice, type PlanView, type SaveInfo, type SizeAxis } from "./editor-ui"
 import { addFromCatalog, cloneScene, confirmGeometry, confirmRoomGeometry, findObject, formatNumber, History, MAX_SIZE_M, MIN_SIZE_M, moveTo,
   nudge, NUDGE_M, placementIssue, removeObject, replaceWithCatalog, resize, rotateBy, sameScene, scanIssues, setMobility, sizeNames,
   usableStatus, withRoom, type EditOutcome, type Issue } from "./editor-model"
@@ -17,6 +17,9 @@ import { poseAt, prepareRoute, requestRoute, segmentDuration, type RoutePlan } f
 import type { CatalogGroup, CatalogItem } from "./catalog"
 import { recommendationsScreen } from "./recommendations"
 import { roomOpeningsScreen } from "./room-openings"
+import { scanScreen } from "./scan"
+import { spaceHistoryScreen } from "./space-history"
+import { spaceComparisonScreen } from "./space-comparison"
 
 /** v2 entry point used by review, spaces and gallery screens. `space_id` null = unsaved demo or read-only view. */
 export type EditorInput = {
@@ -86,6 +89,7 @@ class Editor implements EditorController {
   readonly source: SceneDocument
   readonly stage: Stage
   readonly wide = signal(device.width >= 768)
+  private readonly studio = signal(device.width >= 960)
   readonly doc: Signal<SceneDocument>
   readonly selected = signal<string | null>(null)
   readonly notice = signal<Notice>({ text: "", tone: "info" })
@@ -158,7 +162,7 @@ class Editor implements EditorController {
       if (this.mode.value === "plan") this.applyPlayback()
     })
     this.buildWidgets()
-    const resize = (width: number) => { this.wide.value = width >= 768 }
+    const resize = (width: number) => { this.wide.value = width >= 768; this.studio.value = width >= 960 }
     this.stage.scene.onOpen(() => { resize(device.width); device.addEventListener("resize", resize) })
     this.stage.scene.onClose(() => { this.pausePlayback(); device.removeEventListener("resize", resize) })
     this.stage.scene.onBack(() => this.back(true))
@@ -186,20 +190,32 @@ class Editor implements EditorController {
     const barBottom = signal(0)
     const side = (height: () => number) => ({
       left: () => this.wide.value ? undefined : 12, right: () => this.wide.value ? 16 : 12, bottom: "safe-bottom" as const, pb: 8,
-      top: () => this.wide.value ? Math.max(96, barBottom.value + 8) : undefined, width: () => this.wide.value ? 380 : undefined,
+      top: () => this.wide.value ? Math.max(96, barBottom.value + 12) : undefined, width: () => this.wide.value ? 274 : undefined,
       height: () => this.wide.value ? undefined : height(),
     })
     const bar = UIWidget(topBar(this)).style({ top: "safe-top", left: 12, right: 12, pt: 8 })
     const panel = UIWidget(mainPanel(this)).style({ ...side(panelHeight), display: () => this.catalog.value === "closed" ? "flex" : "none" })
     const sheet = UIWidget(catalogSheet(this)).style({ ...side(() => Math.round(device.height * 0.62)),
       display: () => this.catalog.value === "closed" ? "none" : "flex" })
+    const spaceId = this.input.space_id
+    const projectAction = (action: (detail: Awaited<ReturnType<typeof getSpace>>) => void) => () => {
+      if (spaceId) void getSpace(spaceId).then(action, () => toast("Не удалось открыть проект"))
+    }
+    const sidebar = UIWidget(studioSidebar(this,
+      spaceId ? projectAction(detail => { void Router.push(spaceHistoryScreen(detail)) }) : null,
+      spaceId ? () => { void Router.push(scanScreen({ space_id: spaceId, room_key: null, title: "Новая комната" })) } : null,
+      spaceId ? projectAction(detail => { void Router.push(spaceComparisonScreen(detail, variant => {
+        void openSceneEditor({ ...this.input, source: detail.source, variant, draft: undefined, capture_id: undefined })
+      })) }) : null,
+    )).style({ left: 16, top: () => Math.max(96, barBottom.value + 12), bottom: "safe-bottom", pb: 8, width: 192,
+      display: () => this.studio.value && !this.readOnly ? "flex" : "none" })
     let panelTop = 0, panelLeft = 0
     const refit = () => {
       const [w, h] = this.stage.scene.camera.displaySize
       const width = w || device.width, height = h || device.height, top = barBottom.peek() + 8
       this.stage.setInsets(this.wide.value
-        ? { top, bottom: 16, right: panelLeft > 0 ? Math.max(0, width - panelLeft + 8) : 404 }
-        : { top, bottom: panelTop > 0 ? Math.max(0, height - panelTop + 8) : panelHeight() + 24, right: 0 })
+        ? { top, bottom: 16, left: this.studio.value && !this.readOnly ? 220 : 0, right: panelLeft > 0 ? Math.max(0, width - panelLeft + 8) : 298 }
+        : { top, bottom: panelTop > 0 ? Math.max(0, height - panelTop + 8) : panelHeight() + 24, left: 0, right: 0 })
     }
     bar.onLayout(box => {
       if (Math.abs(box.top + box.height - barBottom.peek()) > 2) { barBottom.value = box.top + box.height; refit() }
@@ -207,8 +223,8 @@ class Editor implements EditorController {
     panel.onLayout(box => {
       if (Math.abs(box.top - panelTop) > 2 || Math.abs(box.left - panelLeft) > 2) { panelTop = box.top; panelLeft = box.left; refit() }
     })
-    effect(() => { this.wide.value; refit() })
-    this.stage.scene.widgets(bar, panel, sheet, ...dialogs(this, () => this.defaultTitle()))
+    effect(() => { this.wide.value; this.studio.value; refit() })
+    this.stage.scene.widgets(bar, sidebar, panel, sheet, ...dialogs(this, () => this.defaultTitle()))
   }
 
   // ---- What the stage shows ------------------------------------------------------------------------------------

@@ -117,7 +117,7 @@
     { "client": "member", "tap": "password-skip", "expect": { "screen": "spaces" } },
     { "client": "member", "tap": "tab-gallery", "expect": { "node": "publication-p1" } },
     { "client": "member", "tap": "publication-p1", "expect": { "screen": "publication", "node": "comment-send" } },
-    { "client": "member", "tap": "publication-like", "expect": { "text": "4", "paint": { "publication-like-count": { "color": "#2744d9ff" } } } },
+    { "client": "member", "tap": "publication-like", "expect": { "text": "4", "paint": { "publication-like-count": { "color": "#70583fff" } } } },
     { "client": "member", "tap": "publication-favorite", "expect": { "toast": "Сохранено в избранном" } },
     { "client": "member", "tap": "comment-send", "expect": { "text": "Напишите комментарий" } },
     { "client": "member", "type": "comment-text", "text": "Сохранила себе." },

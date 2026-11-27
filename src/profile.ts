@@ -4,13 +4,13 @@
  */
 import { apiBase, setApiBaseOverride } from "./api/rust"
 import { account, accountError, handleSessionLoss, openSignIn, privacyText, refreshAccount, signedOut } from "./auth"
-import { authorScreen, openPublication } from "./gallery"
+import { authorScreen, publicationScreen } from "./gallery"
 import { deleteAccount, setPassword, signOut } from "./server/auth.server"
 import { getProfile, listPublications, updateProfile } from "./server/gallery.server"
 import type { Me, Profile, PublicationSummary } from "./server/types"
-import { Avatar, CardGrid, Content, DangerButton, DetailScreen, Dialog, ErrorState, Field, InlineLoading, InteriorCard, LoadFailed, MoreButton, Notice,
-  PrimaryButton, ScreenHeader, SecondaryButton, SectionHeader, Segment, SegmentedControl, TextArea, TextButton, TextField, caption, card, color,
-  confirmSheet, count, describeError, heading, label, muted, pagedList, space } from "./ui"
+import { ActionRow, Avatar, CardGrid, Content, DangerButton, DetailScreen, Dialog, ErrorState, Field, InlineLoading, InteriorCard, LoadFailed, MoreButton, Notice,
+  PrimaryButton, ScreenHeader, SecondaryButton, SectionHeader, TextArea, TextButton, TextField, caption, card, color,
+  confirmSheet, describeError, heading, label, muted, pagedList, space } from "./ui"
 
 function editProfileDialog(user: Me, saved: (profile: Profile) => void) {
   const nickname = TextField("profile-nickname", "Никнейм", { maxLength: 32, value: user.nickname })
@@ -127,7 +127,6 @@ function guestView() {
 /** `leave` returns to the welcome screen; `register` hands the page the refresh it runs whenever the tab is shown. */
 function memberView(user: Me, leave: () => void, register: (refresh: () => void) => void) {
   const stats = signal<Profile | null>(null)
-  const section = signal<"own" | "favorites">("own")
   const loadStats = () => getProfile(null).then(profile => { stats.value = profile }, error => { handleSessionLoss(error) })
   const own = pagedList<PublicationSummary>(after => listPublications({ search: null, room_type: null, sort: "new",
     favorites_only: false, author_id: user.user_id, after }))
@@ -135,7 +134,6 @@ function memberView(user: Me, leave: () => void, register: (refresh: () => void)
     favorites_only: true, author_id: null, after }))
   const refresh = () => {
     void loadStats()
-    void (section.peek() === "own" ? own : favorites).reload(true)
   }
   register(refresh)
 
@@ -171,12 +169,16 @@ function memberView(user: Me, leave: () => void, register: (refresh: () => void)
     if (status === "idle" || (status === "loading" && !list.items.value.length)) return [InlineLoading("Загружаем публикации…")]
     if (status === "failed") return [LoadFailed(list.error.value, `${id}-retry`, () => { void list.reload() })]
     if (!list.items.value.length) return [caption(empty)]
-    return [CardGrid(list.items.value.map(item => InteriorCard(item, () => openPublication(item.publication_id)))), MoreButton(list, `${id}-more`)]
+    return [CardGrid(list.items.value.map(item => InteriorCard(item, () => { void Router.push(publicationScreen(item.publication_id)) }))), MoreButton(list, `${id}-more`)]
   }).style({ gap: space.md })
 
   const showSection = (value: "own" | "favorites") => {
-    section.value = value
-    void (value === "own" ? own : favorites).reload(true)
+    const mine = value === "own", list = mine ? own : favorites
+    const title = mine ? "Мои публикации" : "Избранное"
+    const empty = mine ? "Опубликуйте план со страницы пространства." : "Сохраняйте публикации кнопкой с закладкой."
+    const page = DetailScreen(`profile-${value}`, ScreenHeader(title, `profile-${value}-back`, () => Router.pop()),
+      Content(800, publications(list, empty, `profile-${value}`)), true)
+    void Router.push(page.onOpen(() => { void list.reload(true) }))
   }
   const settings = () => {
     void Router.push(settingsScreen(card(
@@ -193,29 +195,28 @@ function memberView(user: Me, leave: () => void, register: (refresh: () => void)
     card(
       UIRow(UIColumn(() => [Avatar(account.value?.nickname || user.email || "?", 56)]), UIColumn(
         label(() => account.value?.nickname || "Без никнейма", 22).style({ lineClamp: 2 }),
-        caption(() => stats.value ? [count(stats.value.publications, ["публикация", "публикации", "публикаций"]),
-          `${count(stats.value.likes_received, ["отметка", "отметки", "отметок"])} «нравится»`].join(" · ") : "Аккаунт MoveLogic"),
+        caption("Аккаунт MoveLogic"),
       ).style({ gap: 2, flex: 1, flexShrink: 1 })).style({ gap: space.md, alignItems: "center" }),
       label(() => account.value?.bio || "Расскажите о себе: это увидят читатели ваших публикаций.", 15,
         () => account.value?.bio ? color.textPrimary : muted),
-      SecondaryButton("Изменить профиль", "profile-edit", () => editProfileDialog(account.peek() ?? user, profile => {
+    ).named("profile-card"),
+    UIRow(
+      UIColumn(label(() => String(stats.value?.publications ?? "–"), 22).named("profile-publication-count"), caption("Публикации"))
+        .style({ flex: 1, alignItems: "center" }),
+      UIColumn(label(() => String(stats.value?.likes_received ?? "–"), 22).named("profile-like-count"), caption("Отметки «нравится»"))
+        .style({ flex: 1, alignItems: "center" }),
+    ).style({ padding: space.md, backgroundColor: color.surface, borderRadius: 12 }),
+    UIColumn(
+      ActionRow("Мои публикации", "Ваши интерьеры в галерее", "gallery", "profile-section-own", () => showSection("own")),
+      ActionRow("Избранное", "Сохранённые интерьеры", "save", "profile-section-favorites", () => showSection("favorites")),
+      ActionRow("Изменить профиль", "Никнейм и описание", "edit", "profile-edit", () => editProfileDialog(account.peek() ?? user, profile => {
         const current = account.peek()
         if (current) account.value = { ...current, nickname: profile.nickname, bio: profile.bio }
         stats.value = profile
-      }), "edit"),
-      SecondaryButton("Публичная страница", "profile-public", () => { void Router.push(authorScreen(user.user_id)) }, "globe"),
-      SecondaryButton("Настройки", "open-profile-settings", settings, "settings"),
-    ).named("profile-card"),
-    UIColumn(
-      SegmentedControl([
-        Segment("Мои публикации", "profile-section-own", () => section.value === "own", () => showSection("own")),
-        Segment("Избранное", "profile-section-favorites", () => section.value === "favorites", () => showSection("favorites")),
-      ]),
-      UIColumn(publications(own, "Вы ещё ничего не публиковали. Опубликуйте план со страницы пространства.", "profile-own"))
-        .style({ display: () => section.value === "own" ? "flex" : "none" }),
-      UIColumn(publications(favorites, "В избранном пусто. Сохраняйте публикации кнопкой с закладкой.", "profile-favorites"))
-        .style({ display: () => section.value === "favorites" ? "flex" : "none" }),
-    ).style({ gap: space.md }),
+      })),
+      ActionRow("Публичная страница", "Как вас видят в галерее", "globe", "profile-public", () => { void Router.push(authorScreen(user.user_id)) }),
+      ActionRow("Настройки", "Аккаунт и приватность", "settings", "open-profile-settings", settings),
+    ),
   ]
 }
 

@@ -9,7 +9,9 @@ import { groupNames, searchCatalog, type CatalogGroup, type CatalogItem } from "
 import { furniturePreview } from "./furniture-preview"
 import { estimatedObjects, findObject, formatNumber, formatPose, formatSize, kindLabel, sizeNames, statusLabels, summarizeChanges,
   uncertaintyText, usableStatus, type Issue } from "./editor-model"
-import { Content, DetailScreen, Notice as UiNotice, PrimaryButton, ScreenHeader, caption, color, radius, space } from "./ui"
+import { ActionRow, Content, DetailScreen, Divider, InteriorPreview, Notice as UiNotice, PrimaryButton, ScreenHeader, caption, color, formatArea, radius, space } from "./ui"
+import { planPreview } from "./server/scene"
+import { polygonArea } from "./scene/geometry"
 
 export type Tone = "info" | "error" | "success"
 export type Notice = { text: string; tone: Tone }
@@ -106,7 +108,7 @@ const icons = {
   zoomIn: assetIcon("lucide:zoom-in"), zoomOut: assetIcon("lucide:zoom-out"),
   check: assetIcon("lucide:check"), alert: assetIcon("lucide:circle-alert"), info: assetIcon("lucide:info"),
   share: assetIcon("lucide:share-2"), save: assetIcon("lucide:bookmark"),
-  ideas: assetIcon("lucide:lightbulb"),
+  ideas: assetIcon("lucide:wand-sparkles"), lock: assetIcon("lucide:lock"),
 } as const
 type Glyph = keyof typeof icons
 
@@ -138,9 +140,9 @@ function action(name: string, icon: Glyph | null, label: string | (() => string)
     .style({ gap: space.xs, alignItems: "center", justifyContent: "center", pointerEvents: "none" }))
     .named(name).onClick(run)
     .style({ minHeight: 44, px: space.sm, borderRadius: radius.control, borderWidth: 1, alignItems: "center", justifyContent: "center",
-      borderColor: kind === "primary" ? color.accent : color.border,
-      backgroundColor: kind === "primary" ? color.accent : color.surface,
-      $pressed: { backgroundColor: kind === "primary" ? color.accentPressed : color.surfaceSecondary },
+      borderColor: kind === "primary" ? color.primary : color.border,
+      backgroundColor: kind === "primary" ? color.primary : color.surface,
+      $pressed: { backgroundColor: kind === "primary" ? color.primaryPressed : color.surfaceSecondary },
       $focused: { borderColor: color.accentPressed, borderWidth: 2 } })
 }
 
@@ -179,10 +181,10 @@ export function topBar(ctl: EditorController) {
   const canPublish = () => !ctl.local && !ctl.readOnly && ctl.signedIn.value && !!ctl.saved.value && !ctl.dirty.value
   const canSave = () => !ctl.local && !ctl.readOnly && !canPublish()
   const segment = (view: ViewMode, label: string) =>
-    UIButton(text(label, 14, () => ctl.view.value === view ? color.accentPressed : color.textPrimary, "600")).named(`view-${view}`)
-      .onClick(() => ctl.setView(view)).style({ width: 44, height: 44, borderRadius: radius.control, justifyContent: "center", alignItems: "center",
-        borderWidth: 1, borderColor: () => ctl.view.value === view ? color.accent : "transparent",
-        backgroundColor: () => ctl.view.value === view ? color.accentSoft : "transparent",
+    UIButton(text(label, 14, () => ctl.view.value === view ? color.surface : color.textPrimary, "600")).named(`view-${view}`)
+      .onClick(() => ctl.setView(view)).style({ width: 44, height: 44, borderRadius: 22, justifyContent: "center", alignItems: "center",
+        borderWidth: 1, borderColor: () => ctl.view.value === view ? color.primary : "transparent",
+        backgroundColor: () => ctl.view.value === view ? color.primary : "transparent",
         $focused: { borderColor: color.accentPressed, borderWidth: 2 } })
   const views = UIRow(segment("3d", "3D"), segment("2d", "2D"))
     .style({ borderRadius: radius.control, backgroundColor: color.surfaceSecondary, flexShrink: 0 })
@@ -190,14 +192,14 @@ export function topBar(ctl: EditorController) {
     UIRow(
       tool("editor-back", "back", "Назад", () => ctl.back()),
       UIColumn(
-        text(ctl.title, 17, color.textPrimary, "600").named("editor-title").style({ lineClamp: 1 }),
+        text(ctl.title, 18, color.textPrimary, "600").named("editor-title").style({ lineClamp: 1 }),
         text(() => subtitle(ctl), 13, color.textSecondary).named("editor-subtitle").style({ lineClamp: 1 }),
       ).style({ flex: 1, flexShrink: 1, gap: 2 }),
       UIColumn(action("editor-save", "save", () => ctl.saving.value ? "Сохраняем…" : "Сохранить", () => ctl.askSave(), "primary"))
         .style({ display: shown(canSave) }),
       UIColumn(action("editor-publish", "share", "Опубликовать", () => ctl.publish(), "secondary"))
         .style({ display: shown(canPublish) }),
-    ).style({ gap: space.xs, alignItems: "center" }),
+    ).style({ gap: space.xs, alignItems: "center", flex: () => ctl.wide.value ? 1 : undefined, minWidth: 0 }),
     strip(
       views,
       tool("view-turn", "turn", "Повернуть вид", () => ctl.turn()),
@@ -205,8 +207,26 @@ export function topBar(ctl: EditorController) {
       tool("view-zoom-in", "zoomIn", "Приблизить", () => ctl.zoom(0.8)),
       UIColumn(action("view-compare", null, "До / После", () => ctl.toggleCompare()))
         .style({ display: shown(() => ctl.mode.value !== "plan") }),
-    ),
-  ).style({ ...surfaceStyle, padding: space.xs, gap: space.xs }))
+    ).style({ width: () => ctl.wide.value ? 365 : "100%" }),
+  ).style({ ...surfaceStyle, padding: space.xs, gap: space.xs,
+    flexDirection: () => ctl.wide.value ? "row" : "column", alignItems: () => ctl.wide.value ? "center" : "stretch" }))
+}
+
+export function studioSidebar(ctl: EditorController, rooms: (() => void) | null, add: (() => void) | null, versions: (() => void) | null) {
+  return UIScrollable(UIColumn(
+    text("Комнаты", 16, color.textPrimary, "600"),
+    UIColumn(text(() => `${ctl.doc.value.rooms[0].name} · ${formatArea(polygonArea(ctl.doc.value.rooms[0].floor_polygon_xz))}`,
+      13, color.textPrimary, "600").style({ lineClamp: 2 })).style({ padding: space.sm,
+      borderRadius: radius.control, backgroundColor: color.accentSoft }),
+    rooms ? ActionRow("Комнаты и съёмки", "", "layers", "studio-rooms", rooms, true) : null,
+    add ? ActionRow("Добавить комнату", "", "plus", "studio-add-room", add, true) : null,
+    Divider(),
+    text("Инструменты", 16, color.textPrimary, "600"),
+    !ctl.readOnly ? ActionRow("Мебель", "", "plus", "studio-catalog", () => ctl.openCatalog("add"), true) : null,
+    !ctl.readOnly ? ActionRow("AI-ассистент", "", "ideas", "studio-assistant", () => ctl.openRecommendations(), true) : null,
+    versions ? ActionRow("Версии", "", "clock", "studio-versions", versions, true) : null,
+    !ctl.readOnly ? ActionRow("Проёмы", "", "ruler", "studio-dimensions", () => ctl.openOpenings(), true) : null,
+  ).style({ padding: space.sm, gap: space.sm })).named("studio-sidebar").style({ ...surfaceStyle, flex: 1 })
 }
 
 // ---- Edit panel ------------------------------------------------------------------------------------------------
@@ -245,13 +265,13 @@ function selectedCard(ctl: EditorController) {
         tool("rotate-ccw", "ccw", "Повернуть на 15° против часовой стрелки", () => ctl.rotate(15)),
         tool("rotate-cw", "cw", "Повернуть на 15° по часовой стрелке", () => ctl.rotate(-15)),
       ).style({ gap: 6, flexWrap: "wrap" }),
-      strip(
+      UIRow(
         action("rotate-90", "cw", "90°", () => ctl.rotate(-90)),
-        action("toggle-lock", null, () => object()?.mobility === "fixed" ? "Открепить" : "Закрепить", () => ctl.toggleLock()),
+        action("toggle-lock", "lock", () => object()?.mobility === "fixed" ? "Открепить" : "Закрепить", () => ctl.toggleLock()),
         action("tool-size", "ruler", "Размер", () => ctl.toggleTool("size")),
         action("replace-object", "replace", "Заменить", () => ctl.openCatalog("replace")),
         action("remove-object", "trash", "Удалить", () => ctl.remove(), "danger"),
-      ),
+      ).style({ gap: space.xs, flexWrap: "wrap", alignItems: "center" }),
       UIColumn(
         UIRow((["width_m", "depth_m", "height_m"] as SizeAxis[]).map(axis =>
           chip(`size-${axis}`, () => sizeNames[axis], () => ctl.sizeAxis.value === axis, () => { ctl.sizeAxis.value = axis }))).style({ gap: 6 }),
@@ -302,12 +322,11 @@ function editPanel(ctl: EditorController) {
   return UIColumn(
     text(() => `Оценённых предметов: ${estimates()}. Они отмечены жёлтой точкой.`, 13, color.warning)
       .style({ display: shown(() => estimates() > 0) }),
-    strip(
-      UIRow(() => room().objects.map(object => chip(`object-${object.object_id}`, () => object.name,
-        () => ctl.selected.value === object.object_id, () => ctl.select(object.object_id), () => marker(object)))).style({ gap: space.xs }),
-      editable() ? action("open-catalog", "plus", "Добавить", () => ctl.openCatalog("add")) : null,
-    ),
-    editable() ? UIRow(action("open-recommendations", "ideas", "Ассистент", () => ctl.openRecommendations()),
+    UIRow(() => room().objects.map(object => chip(`object-${object.object_id}`, () => object.name,
+      () => ctl.selected.value === object.object_id, () => ctl.select(object.object_id), () => marker(object))))
+      .style({ gap: space.xs, flexWrap: "wrap" }),
+    editable() ? UIRow(action("open-catalog", "plus", "Мебель", () => ctl.openCatalog("add")),
+      action("open-recommendations", "ideas", "Ассистент", () => ctl.openRecommendations()),
       action("open-openings", null, "Двери и окна", () => ctl.openOpenings())).style({ gap: 6, flexWrap: "wrap" }) : null,
     UIColumn(
       text("Размеры комнаты — оценка. Проверьте их и подтвердите.", 13, color.warning),
@@ -323,11 +342,15 @@ function editPanel(ctl: EditorController) {
 function editFooter(ctl: EditorController) {
   return UIColumn(
     UIColumn(noticeLine(ctl), blockBox(ctl)).style({ gap: space.xs, px: space.md, pt: space.xs }),
-    UIRow(
-      tool("undo", "undo", "Отменить", () => ctl.undo()).style({ opacity: () => ctl.history.value.undo ? 1 : 0.4 }),
-      tool("redo", "redo", "Вернуть", () => ctl.redo()).style({ opacity: () => ctl.history.value.redo ? 1 : 0.4 }),
-      UIColumn(action("plan", "route", "Как переставить", () => ctl.requestPlan(), "primary")).style({ flex: 1 }),
-    ).style({ gap: space.xs, alignItems: "center", px: space.md, pb: space.md, display: shown(() => !ctl.readOnly) }),
+    UIColumn(
+      UIRow(
+        tool("undo", "undo", "Отменить", () => ctl.undo()).style({ opacity: () => ctl.history.value.undo ? 1 : 0.4 }),
+        tool("redo", "redo", "Вернуть", () => ctl.redo()).style({ opacity: () => ctl.history.value.redo ? 1 : 0.4 }),
+      ).style({ gap: space.xs, flexShrink: 0 }),
+      UIColumn(action("plan", "route", "Как переставить", () => ctl.requestPlan(), "primary"))
+        .style({ flex: () => ctl.wide.value ? undefined : 1, width: () => ctl.wide.value ? "100%" : undefined }),
+    ).style({ gap: space.xs, alignItems: () => ctl.wide.value ? "stretch" : "center",
+      flexDirection: () => ctl.wide.value ? "column" : "row", px: space.md, pb: space.md, display: shown(() => !ctl.readOnly) }),
   ).style({ gap: space.xs, flexShrink: 0, borderTopWidth: 1, borderColor: color.border, display: shown(() => ctl.mode.value === "edit") })
 }
 
@@ -460,6 +483,7 @@ export function dialogs(ctl: EditorController, defaultTitle: () => string) {
     placeholder: "Название варианта", placeholderColor: color.textSecondary, $focused: { borderColor: color.accentPressed, borderWidth: 2 } })
   const save = dialog(
     text("Сохранить вариант", 18, color.textPrimary, "600"),
+    UIColumn(() => ctl.saveAsk.value ? [InteriorPreview(planPreview(ctl.doc.value), 122)] : []),
     text("Исходная сцена не меняется: вариант сохраняется отдельно.", 14, color.textSecondary),
     titleInput,
     action("save-confirm", "check", () => ctl.saved.value ? "Сохранить изменения" : "Сохранить", () => ctl.save(false, titleInput.value), "primary"),

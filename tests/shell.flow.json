@@ -20,10 +20,11 @@
     "gallery.server.ts#getProfile": { "json": { "ok": true, "result": { "user_id": "u_member", "nickname": "Анна", "bio": "", "publications": 0, "likes_received": 0, "own": true } } }
   },
   "steps": [
-    { "client": "guest", "expect": { "screen": "welcome", "text": "Ваше пространство" } },
-    { "client": "guest", "expect": { "text": "Оригиналы удаляются после обработки" } },
+    { "client": "guest", "expect": { "screen": "welcome", "text": "Дома — по-вашему" } },
+    { "client": "guest", "tap": "welcome-privacy", "expect": { "screen": "welcome-privacy", "text": "Оригиналы удаляются после обработки" } },
+    { "client": "guest", "tap": "welcome-privacy-back", "expect": { "screen": "welcome" } },
     { "client": "guest", "tap": "welcome-continue", "expect": { "screen": "spaces", "node": "spaces-empty" } },
-    { "client": "guest", "expect": { "node": "open-editor", "text": "Демонстрационная комната" } },
+    { "client": "guest", "expect": { "node": "open-editor", "text": "Демо-комната" } },
     { "client": "guest", "expect": { "node": "open-scan", "notNode": "spaces-search" } },
     { "client": "guest", "tap": "tab-gallery", "expect": { "screen": "gallery", "node": "gallery-empty", "text": "Пока нет публикаций" } },
     { "client": "guest", "tap": "gallery-favorites", "expect": { "node": "gallery-favorites-guest" } },
@@ -49,7 +50,10 @@
     { "client": "member", "tap": "signin-verify", "expect": { "node": "password-new", "text": "Задайте пароль" } },
     { "client": "member", "tap": "password-skip", "expect": { "screen": "spaces", "node": "spaces-empty" } },
     { "client": "member", "tap": "tab-profile", "expect": { "screen": "profile", "node": "profile-card", "text": "Анна" } },
-    { "client": "member", "expect": { "text": "0 публикаций · 0 отметок «нравится»" } },
+    { "client": "member", "expect": { "node": "profile-publication-count", "text": "Публикации" } },
+    { "client": "member", "expect": { "node": "profile-like-count", "text": "Отметки «нравится»" } },
+    { "client": "member", "tap": "profile-section-favorites", "expect": { "screen": "profile-favorites" } },
+    { "client": "member", "tap": "profile-favorites-back", "expect": { "screen": "profile" } },
     { "client": "member", "tap": "profile-edit", "expect": { "node": "profile-nickname" } },
     { "client": "member", "type": "profile-nickname", "text": "Анна К." },
     { "client": "member", "type": "profile-bio", "text": "Переставляю мебель по выходным." },
@@ -67,17 +71,15 @@
     { "restart": "member" },
     { "client": "member", "expect": { "screen": "welcome" } },
 
-    { "client": "password", "tap": "welcome-password", "expect": { "screen": "sign-in", "node": "signin-password" } },
-    { "client": "password", "type": "signin-email", "text": "user@movelogic.test" },
-    { "client": "password", "type": "signin-password", "text": "wrong-password" },
-    { "client": "password", "tap": "signin-password-submit", "expect": { "text": "Неверная почта или пароль" } },
-    { "client": "password", "tap": "signin-back", "expect": { "screen": "welcome" } },
-    { "client": "password", "tap": "welcome-password" },
-    { "client": "password", "tap": "signin-reset", "expect": { "screen": "password-reset", "text": "Восстановление доступа" } },
+    { "client": "password", "type": "welcome-address", "text": "user@movelogic.test" },
+    { "client": "password", "type": "welcome-secret", "text": "wrong-password" },
+    { "client": "password", "tap": "welcome-password", "expect": { "screen": "welcome", "text": "Неверная почта или пароль" } },
+    { "client": "password", "tap": "welcome-reset", "expect": { "screen": "password-reset", "text": "Восстановление доступа" } },
     { "client": "password", "tap": "signin-back", "expect": { "screen": "welcome" } },
     { "client": "register", "tap": "welcome-register", "expect": { "screen": "registration", "node": "signin-send-code" } },
 
     { "client": "tablet", "expect": { "screen": "welcome" } },
-    { "client": "tablet", "tap": "welcome-continue", "expect": { "screen": "spaces", "node": "spaces-empty" } }
+    { "client": "tablet", "tap": "welcome-continue", "expect": { "screen": "spaces", "node": "spaces-empty" } },
+    { "client": "tablet", "tap": "open-assistant", "expect": { "screen": "assistant-home", "node": "assistant-demo" } }
   ]
 }

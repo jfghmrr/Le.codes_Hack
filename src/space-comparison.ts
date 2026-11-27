@@ -1,7 +1,7 @@
 import { summarizeChanges } from "./editor-model"
 import { planPreview } from "./server/scene"
 import type { SpaceDetail, VariantSummary } from "./server/types"
-import { Badge, Content, DetailScreen, FilterChip, PlanPreview, PrimaryButton, ScreenHeader, caption, card, label, space } from "./ui"
+import { Badge, Content, DetailScreen, FilterChip, InteriorPreview, PrimaryButton, ScreenHeader, caption, card, label, space } from "./ui"
 
 export function spaceComparisonScreen(detail: SpaceDetail, open: (variant: VariantSummary) => void) {
   const before = signal<VariantSummary | null>(null)
@@ -14,7 +14,7 @@ export function spaceComparisonScreen(detail: SpaceDetail, open: (variant: Varia
     UIScrollable(UIRow(options.map((variant, i) => FilterChip(titleOf(variant), `compare-${side}-${i}`,
       () => current.value === variant, () => { current.value = variant }))).style({ gap: space.xs }))
       .style({ scrollDirection: "horizontal", height: 45 }),
-    UIColumn(() => [PlanPreview(planPreview(current.value?.scene ?? detail.source), { height: 174 })]),
+    UIColumn(() => [InteriorPreview(planPreview(current.value?.scene ?? detail.source), 174)]),
   )
   const close = () => Router.pop()
   return DetailScreen("space-comparison", ScreenHeader("Сравнение расстановок", "space-comparison-back", close), Content(700,

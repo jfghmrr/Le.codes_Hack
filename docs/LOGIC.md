@@ -6,6 +6,8 @@ Companion to [ARCHITECTURE.md](ARCHITECTURE.md). Data shapes and conventions are
 
 Welcome → guest or sign-in → My spaces → new scan → 1–8 photos → upload → processing with real stages → review of the proposal → confirm → space with an immutable source scene → editor → move/rotate/add/remove → collision check → "Как переставить" → Rust route → step-by-step playback → save as a variant → compare with the source → optional publication.
 
+The Home tab also opens the assistant and the new-space chooser. A new space can begin with the camera, a photo picker, or manually entered dimensions. The manual path writes an empty rectangular room with `reconstruction.level = manual`, with no scan ID or photos. The private profile opens favorites and own publications as separate screens.
+
 ## Scan lifecycle
 
 1. The app uploads `capture` JSON and frames to `POST /api/v2/scans` with a bearer token. Limits: 1–8 frames, 12 MiB each, 64 MiB in total, JPEG/PNG/WebP by magic bytes.

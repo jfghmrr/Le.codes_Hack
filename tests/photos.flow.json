@@ -9,6 +9,16 @@
     { "tap": "welcome-continue", "expect": { "screen": "spaces", "node": "spaces-empty" } },
     { "tap": "open-scan", "expect": { "screen": "scan", "notNode": "tabbar" } },
     { "tap": "scan-back", "expect": { "screen": "spaces", "node": "tabbar" } },
-    { "tap": "add-space", "expect": { "screen": "scan", "notNode": "tabbar" } }
+    { "tap": "add-space", "expect": { "screen": "new-space", "node": "new-space-camera" } },
+    { "tap": "new-space-manual", "expect": { "screen": "manual-space", "node": "manual-create" } },
+    { "tap": "manual-create", "expect": { "text": "Введите название, ширину и длину" } },
+    { "tap": "manual-space-back", "expect": { "screen": "new-space" } },
+    { "tap": "new-space-camera", "expect": { "screen": "scan", "notNode": "tabbar" } },
+    { "tap": "scan-back", "expect": { "screen": "new-space" } },
+    { "tap": "new-space-manual", "expect": { "screen": "manual-space" } },
+    { "type": "manual-width", "text": "4,60" },
+    { "type": "manual-depth", "text": "3,80" },
+    { "type": "manual-height", "text": "2,65" },
+    { "tap": "manual-create", "expect": { "node": "editor-panel", "text": "Моя комната" } }
   ]
 }

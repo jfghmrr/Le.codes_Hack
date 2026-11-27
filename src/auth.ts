@@ -5,7 +5,7 @@
 import { claimScans } from "./api/rust"
 import { me, requestCode, setPassword, signInPassword, verifyCode } from "./server/auth.server"
 import type { Me } from "./server/types"
-import { Brand, Content, DetailScreen, Dialog, Field, Notice, PrimaryButton, ScreenHeader, SecondaryButton, TextButton, TextField,
+import { Brand, Content, DetailScreen, Dialog, Field, Notice, PasswordControl, PrimaryButton, ScreenHeader, SecondaryButton, StudioRoom, TextButton, TextField,
   caption, color, describeError, ErrorState, heading, isWide, label, muted, radius, space } from "./ui"
 
 /** undefined while the first check is pending or failed, null for a guest. */
@@ -74,36 +74,52 @@ function signInError(error: unknown) {
   return describeError(error)
 }
 
-const roomImage = () => UIImage(asset("../assets/movelogic-room.jpg")).style({ width: "100%", height: "100%", objectFit: "contain" })
-
 export const privacyText = "Фото обрабатываются на сервере MoveLogic. Оригиналы удаляются после обработки, превью хранятся до 7 дней. " +
   "В галерею попадает только то, что вы опубликуете сами."
 
 /** First launch. `enter` opens the app shell; sign-in screens are pushed on top and call it when done. */
 export function welcomeScreen(enter: () => void) {
-  const signIn = (mode: SignInMode) => { void Router.push(signInScreen(mode, enter)) }
-  const intro = UIColumn(
-    heading("Ваше пространство.\nВаши правила"),
-    label("Сфотографируйте комнату, переставьте мебель в 3D и узнайте, как её перенести.", 16, muted),
-  ).style({ gap: space.sm })
+  const open = (mode: SignInMode) => { void Router.push(signInScreen(mode, enter)) }
+  const privacy = () => {
+    void Router.push(DetailScreen("welcome-privacy", ScreenHeader("Приватность", "welcome-privacy-back", () => Router.pop()),
+      Content(520, Notice(privacyText, "shield")), true))
+  }
+  const email = TextField("welcome-address", "name@example.ru", { type: "email", maxLength: 254 })
+  const password = TextField("welcome-secret", "Пароль", { type: "password", maxLength: 128 })
+  const busy = signal(false), error = signal("")
+  const signIn = async () => {
+    if (busy.peek()) return
+    const address = email.value.trim()
+    if (!emailPattern.test(address)) { error.value = "Проверьте адрес почты."; return }
+    if (!password.value) { error.value = "Введите пароль."; return }
+    busy.value = true
+    error.value = ""
+    try {
+      signedIn(await signInPassword(address, password.value))
+      enter()
+    } catch (failure) { error.value = signInError(failure) }
+    finally { busy.value = false }
+  }
+  password.onSubmit(() => { void signIn() })
+  const intro = UIColumn(StudioRoom(200), heading("Дома — по-вашему."),
+    caption("Измените интерьер, не двигая мебель вслепую."))
+    .style({ gap: space.xs, flex: () => isWide() ? 1 : undefined, width: () => isWide() ? undefined : "100%" })
   const actions = UIColumn(
-    PrimaryButton("Продолжить без входа", "welcome-continue", enter, "right"),
-    SecondaryButton("Войти по почте", "welcome-email", () => signIn("code"), "mail"),
-    TextButton("Войти с паролем", "welcome-password", () => signIn("password")),
-    TextButton("Создать аккаунт", "welcome-register", () => signIn("register")),
-    caption("Пространства сохраняются в гостевой сессии. При входе по почте они перейдут в аккаунт.")
-      .style({ textAlign: "center" }),
-  ).style({ gap: space.xs })
+    Field("Почта", email), Field("Пароль", PasswordControl(password, "welcome-password-visibility")),
+    TextButton("Забыли пароль?", "welcome-reset", () => open("reset")).style({ alignSelf: "flex-end", minHeight: 44 }),
+    ErrorState(() => error.value),
+    PrimaryButton(() => busy.value ? "Входим…" : "Войти", "welcome-password", () => { void signIn() }, "right", () => busy.value),
+    SecondaryButton("Войти по коду из письма", "welcome-email", () => open("code")),
+    TextButton("Создать аккаунт", "welcome-register", () => open("register")),
+    TextButton("Продолжить без входа", "welcome-continue", enter, undefined, () => busy.value),
+    TextButton("Приватность", "welcome-privacy", privacy),
+  ).style({ gap: space.xs, flex: () => isWide() ? 1 : undefined, width: () => isWide() ? undefined : "100%", minWidth: 0 })
   return UIScreen(UIScrollable(UIColumn(
     Brand(),
-    UIColumn(
-      UIColumn(roomImage()).style({ width: () => isWide() ? "50%" : "100%", height: () => isWide() ? 420 : 250,
-        backgroundColor: color.sceneBackground, borderRadius: radius.sheet, overflow: "hidden" }),
-      UIColumn(intro, actions, Notice(privacyText, "shield")).style({ gap: space.xl, flexShrink: 1,
-        flexGrow: () => isWide() ? 1 : 0, flexBasis: () => isWide() ? 0 : "auto" }),
-    ).style({ gap: space.xl, flexDirection: () => isWide() ? "row" : "column", alignItems: () => isWide() ? "center" : "stretch" }),
-  ).style({ width: "100%", maxWidth: 960, alignSelf: "center", gap: space.xl,
-    px: () => isWide() ? space.section : space.lg, py: space.xl })).named("welcome-scroll").style({ flexGrow: 1 }))
+    UIColumn(intro, actions).style({ gap: () => isWide() ? space.section : space.md,
+      flexDirection: () => isWide() ? "row" : "column", alignItems: () => isWide() ? "center" : "stretch" }),
+  ).style({ width: "100%", maxWidth: 900, alignSelf: "center", gap: space.md,
+    px: () => isWide() ? space.section : space.xl, py: space.lg })).named("welcome-scroll").style({ flexGrow: 1 }))
     .named("welcome").style({ backgroundColor: color.background, pt: "safe-top", pb: "safe-bottom" })
 }
 
@@ -126,7 +142,11 @@ export function signInScreen(mode: SignInMode, done: (user: Me) => void) {
   let user: Me | null = null
 
   const email = TextField("signin-email", "Ваша почта", { type: "email", maxLength: 254 })
+  const digitsShown = signal("")
   const code = TextField("signin-code", "6 цифр", { type: "number", maxLength: 6 })
+    .onChange(value => { digitsShown.value = value.replace(/\D/g, "").slice(0, 6) })
+    .style({ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "transparent", color: "transparent",
+      placeholderColor: "transparent", borderWidth: 0, $focused: { borderWidth: 1, borderColor: color.accent } })
   const password = TextField("signin-password", "Пароль", { type: "password", maxLength: 128 })
   const newPassword = TextField("password-new", "Не короче 8 символов", { type: "password", maxLength: 128 })
 
@@ -153,6 +173,7 @@ export function signInScreen(mode: SignInMode, done: (user: Me) => void) {
     await requestCode(address)
     sentTo.value = address
     code.value = ""
+    digitsShown.value = ""
     resendAt.value = Date.now() + 30_000
     startTicker()
     step.value = "code"
@@ -194,8 +215,12 @@ export function signInScreen(mode: SignInMode, done: (user: Me) => void) {
       PrimaryButton(busyLabel("Получить код", "Отправляем…"), "signin-send-code", () => { void sendCode() }, "mail", () => busy.value),
     ).style({ gap: space.md, display: shown("email") }),
     UIColumn(
-      label(() => `Код отправлен на ${sentTo.value}. Он действует 10 минут.`, 15, muted),
-      Field("Код из письма", code),
+      heading("Проверьте почту"), caption("Введите шестизначный код из письма."),
+      UIColumn(UIRow(Array.from({ length: 6 }, (_, index) => UIColumn(label(() => digitsShown.value[index] ?? "–", 20))
+        .style({ flex: 1, minHeight: 56, borderRadius: radius.small, borderWidth: 1, borderColor: color.border,
+          backgroundColor: color.surface, alignItems: "center", justifyContent: "center" })))
+        .style({ gap: space.xs, pointerEvents: "none" }), code).style({ position: "relative" }),
+      caption(() => `Код отправлен на ${sentTo.value}. Он действует 10 минут.`),
       PrimaryButton(busyLabel("Войти", "Проверяем…"), "signin-verify", () => { void verify() }, "check", () => busy.value),
       TextButton(() => secondsLeft() > 0 ? `Новый код через ${secondsLeft()} с` : "Отправить код ещё раз", "signin-resend",
         () => { void sendCode() }, "refresh", () => busy.value || secondsLeft() > 0),
@@ -204,7 +229,7 @@ export function signInScreen(mode: SignInMode, done: (user: Me) => void) {
     UIColumn(
       label(reset ? "Смените пароль" : "Задайте пароль", 20),
       label("С паролем можно входить без кода. Если задать его сейчас, другие устройства выйдут из аккаунта.", 15, muted),
-      Field("Новый пароль", newPassword, "От 8 до 128 символов."),
+      Field("Новый пароль", PasswordControl(newPassword, "new-password-visibility"), "От 8 до 128 символов."),
       PrimaryButton(busyLabel("Сохранить пароль", "Сохраняем…"), "password-save", () => { void savePassword() }, "key", () => busy.value),
       TextButton("Не сейчас", "password-skip", () => { if (user) finish(user) }),
     ).style({ gap: space.md, display: shown("set-password") }),
@@ -212,7 +237,7 @@ export function signInScreen(mode: SignInMode, done: (user: Me) => void) {
 
   const passwordForm = () => UIColumn(
     Field("Почта", email),
-    Field("Пароль", password),
+    Field("Пароль", PasswordControl(password, "signin-password-visibility")),
     PrimaryButton(busyLabel("Войти", "Входим…"), "signin-password-submit", () => { void passwordSignIn() }, "key", () => busy.value),
     caption("Пароль задаётся в профиле или сразу после входа по коду из письма."),
     TextButton("Забыли пароль?", "signin-reset", () => { void Router.replace(signInScreen("reset", done)) }, "key"),

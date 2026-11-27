@@ -13,7 +13,7 @@ import type { RoutePlan } from "./planner"
 import { color } from "./ui"
 
 export type ViewMode = "3d" | "2d"
-export type Insets = { top: number; bottom: number; right: number }
+export type Insets = { top: number; bottom: number; left: number; right: number }
 export type ObjectState = { object: SceneObject; selected: boolean; blocked: boolean; estimate: boolean; visible: boolean }
 export type StageHandlers = {
   select(id: string | null): void
@@ -56,7 +56,7 @@ export class Stage {
   private pitch = 50
   private zoom = 1
   private pan = { x: 0, z: 0 }
-  private insets: Insets = { top: 0, bottom: 0, right: 0 }
+  private insets: Insets = { top: 0, bottom: 0, left: 0, right: 0 }
   private suppressClick = false
   private dragging: string | null = null
   private ignoreGesture = false
@@ -79,7 +79,7 @@ export class Stage {
   /** Plain text on the panels lets touches through to the scene; those must not select, drag or turn anything. */
   private overPanels(x: number, y: number) {
     const [w, h] = this.viewport()
-    return y < this.insets.top || y > h - this.insets.bottom || x > w - this.insets.right
+    return y < this.insets.top || y > h - this.insets.bottom || x < this.insets.left || x > w - this.insets.right
   }
 
   // ---- Room ----------------------------------------------------------------------------------------------------
@@ -299,8 +299,8 @@ export class Stage {
   private aim() {
     const camera = this.scene.camera
     const [vw, vh] = this.viewport()
-    const { top, bottom, right } = this.insets
-    const fx = Math.max(80, vw - right) / vw, fy = Math.max(80, vh - top - bottom) / vh
+    const { top, bottom, left, right } = this.insets
+    const fx = Math.max(80, vw - left - right) / vw, fy = Math.max(80, vh - top - bottom) / vh
     const fov = this.mode === "2d" ? 32 : 42
     camera.fov = fov
     const vHalf = Math.tan(fov * Math.PI / 360), hHalf = vHalf * vw / vh
@@ -331,7 +331,7 @@ export class Stage {
     this.lastDistance = distance
     // shift along the image plane so the room centre lands in the middle of the free area
     const perPixel = 2 * distance * vHalf / vh
-    const dy = (top - bottom) / 2 * perPixel, dx = right / 2 * perPixel
+    const dy = (top - bottom) / 2 * perPixel, dx = (right - left) / 2 * perPixel
     const at = [0, 1, 2].map(i => target[i] + up[i] * dy + side[i] * dx)
     camera.position = [at[0] + toCamera[0] * distance, at[1] + toCamera[1] * distance, at[2] + toCamera[2] * distance]
     camera.lookAt([at[0], at[1], at[2]])

@@ -26,6 +26,7 @@ Rust API (Axum, Tokio, SQLx)  ── internal HTTP + worker key ──►  Pytho
 
 ## Decisions
 
+- **Studio V6.4 UI.** `src/ui.ts` centralizes the palette, Inter, spacing, and shared SVG controls. `src/studio-plan.ts` derives isometric card thumbnails from the saved footprint geometry. The editor viewport accounts for both tablet side panels when fitting the live scene.
 - **Identity and user data live on the LeCodes platform.** The platform provides guest sessions, email codes sent by its own mailer, password sign-in, a per-project database and server functions. This removes SMTP and password storage from our server and makes the product depend on LeCodes for more than UI. Yandex ID would need OAuth credentials that are not available; it is not shown.
 - **Photos never pass through LeCodes.** Server functions cannot read uploaded file bytes, and LeCodes stored-file URLs are public. The app uploads photos straight to the Rust API over HTTPS with a short-lived token from `apiToken()`.
 - **Rust owns scan jobs, Python owns pixels.** Jobs are durable in PostgreSQL (claim with `FOR UPDATE SKIP LOCKED`, leases, bounded retries) so a restart does not lose a scan. The worker is internal, authenticated by a shared key, and processes one job at a time.

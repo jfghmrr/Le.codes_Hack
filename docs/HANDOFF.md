@@ -1,5 +1,10 @@
 # MoveLogic handoff
 
+## Studio V6.4 interface update, 2026-11-28
+
+- The current working tree uses the V6.4 mineral palette and Inter. The home page leads to the assistant and new-space modes. The account entry uses inline password sign-in, and the editor has a tablet sidebar. See [SCREENS.md](SCREENS.md) for the implementation and visual verification scope.
+- The hosted development checkpoint is still the prior design (`a46ebb4`, checkpoint #2 in the team project `d31kfe9p`). The Studio changes were verified locally. No public release was made. The MoveLogic HTTPS server still needs access to the target host and DNS for `api.lumnex.ru`.
+
 Written 2026-11-27 at about 20:00 Moscow time, when the LeCodes48 contest stage starts. It is the full operating manual for the next agent (Codex, ChatGPT or Claude). Read it together with [AGENTS.md](../AGENTS.md), [contracts/README.md](../contracts/README.md), [ARCHITECTURE.md](ARCHITECTURE.md), [LOGIC.md](LOGIC.md) and [CHANGES.md](CHANGES.md).
 
 ## Contest integration update, 2026-11-27

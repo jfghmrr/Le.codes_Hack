@@ -1,9 +1,8 @@
 /**
- * App shell: the first screen, the bottom tabs (Пространства / Галерея / Профиль) and the way between the welcome
+ * App shell: the first screen, the bottom tabs (Дом / Галерея / Профиль) and the way between the welcome
  * screen and the app. Each tab keeps its own stack; Router.push opens over the bar (editor, camera, sign-in, publishing).
  */
 import { refreshAccount, welcomeScreen } from "./auth"
-import { assistantHome } from "./assistant-home"
 import { galleryPage } from "./gallery"
 import { profilePage } from "./profile"
 import { spacesPage } from "./spaces"
@@ -11,10 +10,9 @@ import { BottomNavigation, color, icon, label, space, type IconName } from "./ui
 
 const onboardedKey = "movelogic.onboarded.v2"
 
-type Tab = "spaces" | "assistant" | "gallery" | "profile"
+type Tab = "spaces" | "gallery" | "profile"
 const tabs: { key: Tab; title: string; glyph: IconName }[] = [
-  { key: "spaces", title: "Пространства", glyph: "home" },
-  { key: "assistant", title: "Ассистент", glyph: "ideas" },
+  { key: "spaces", title: "Дом", glyph: "home" },
   { key: "gallery", title: "Галерея", glyph: "gallery" },
   { key: "profile", title: "Профиль", glyph: "user" },
 ]
@@ -42,7 +40,7 @@ function leaveToWelcome() {
 export function appShell() {
   const keys = tabs.map(tab => tab.key)
   const active = signal<Tab>("spaces")
-  const pager = UIPager(spacesPage(), assistantHome(), galleryPage(), profilePage({ signedOut: leaveToWelcome })).style({ flexGrow: 1 })
+  const pager = UIPager(spacesPage(), galleryPage(), profilePage({ signedOut: leaveToWelcome })).style({ flexGrow: 1 })
   pager.onSelect(index => { active.value = keys[index] ?? "spaces" })
   const select = (key: string) => {
     const index = keys.indexOf(key as Tab)

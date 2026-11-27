@@ -9,7 +9,7 @@ import { addComment, deleteComment, getProfile, getPublication, listPublications
   unpublish } from "./server/gallery.server"
 import type { CommentItem, GalleryBounds, Profile, PublicationDetail, PublicationQuery, PublicationSummary, RoomType } from "./server/types"
 import { Avatar, Badge, CardGrid, ChipRow, Content, DangerButton, DetailScreen, Dialog, EmptyState, ErrorState, FilterChip,
-  IconButton, InlineLoading, InteriorCard, LoadFailed, MoreButton, Notice, PlanPreview, PrimaryButton, ScreenHeader,
+  IconButton, InlineLoading, InteriorCard, InteriorPreview, LoadFailed, MoreButton, Notice, PrimaryButton, ScreenHeader,
   SecondaryButton, SectionHeader, Segment, SegmentedControl, TextArea, TextField, caption, card, color, confirmSheet, count,
   describeError, formatArea, formatDate, goBack, heading, icon, isWide, label, muted, pagedList, radius, roomTypeTitle, roomTypes,
   space } from "./ui"
@@ -78,19 +78,21 @@ export function galleryPage() {
       .named("gallery-no-results")]
     return [
       ErrorState(() => list.error.value),
-      CardGrid(list.items.value.map(item => InteriorCard(item, () => openPublication(item.publication_id)))),
+      ...list.items.value.slice(0, 1).map(item => InteriorCard(item, () => openPublication(item.publication_id), true)),
+      CardGrid(list.items.value.slice(1).map(item => InteriorCard(item, () => openPublication(item.publication_id))), true),
       MoreButton(list, "gallery-more"),
     ]
   }).style({ gap: space.md })
 
   const screen = UIScreen(UIScrollable(Content(960,
-    UIColumn(heading("Галерея"), caption("Планы и расстановки, которыми поделились люди")).style({ gap: 4 }),
-    UIRow(UIColumn(search).style({ flex: 1 }), IconButton("Фильтры галереи", "settings", "open-gallery-filters", () => {
+    UIRow(heading("Галерея").style({ flex: 1, flexShrink: 1 }), IconButton("Фильтры галереи", "settings", "open-gallery-filters", () => {
       void Router.push(galleryFiltersScreen(bounds.peek(), roomType.peek(), (value, type) => change(() => {
         bounds.value = value
         roomType.value = type
       })))
-    }, () => hasBounds() ? color.accentPressed : color.textPrimary)).style({ gap: space.xs, alignItems: "center" }),
+    }, () => hasBounds() ? color.accentPressed : color.textPrimary).style({ borderWidth: 0, backgroundColor: "transparent" }))
+      .style({ gap: space.xs, alignItems: "center" }),
+    search,
     ChipRow([
       FilterChip("Все", "room-all", () => roomType.value === null, () => change(() => { roomType.value = null })),
       ...roomTypes.map(type => FilterChip(roomTypeTitle[type], `room-${type}`, () => roomType.value === type,
@@ -318,7 +320,7 @@ export function publicationScreen(publicationId: string) {
     const publication = value.publication
     return [
       UIColumn(
-        UIColumn(PlanPreview(publication.preview, { height: isWide() ? 340 : 240 })).style({ width: isWide() ? "55%" : "100%" }),
+        UIColumn(InteriorPreview(publication.preview, isWide() ? 340 : 240)).style({ width: isWide() ? "55%" : "100%" }),
         UIColumn(
           UIRow(Badge(roomTypeTitle[publication.room_type] ?? roomTypeTitle.other),
             caption(`Опубликовано ${formatDate(publication.created_at)}`)).style({ gap: space.xs, alignItems: "center", flexWrap: "wrap" }),

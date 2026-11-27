@@ -7,7 +7,7 @@ import { describeError, plural, scanFailure } from "./review-copy"
 import { reviewScreen } from "./review"
 import type { ScanDestination } from "./server/types"
 import { keyed } from "./review-ui"
-import { IconButton, PrimaryButton, SecondaryButton, card, color, icon, label, space } from "./ui"
+import { IconButton, PrimaryButton, SecondaryButton, StudioRoom, card, color, icon, label, space } from "./ui"
 
 const ACTIVE_KEY = "movelogic.scan.active.v2"
 
@@ -222,6 +222,7 @@ export function processingScreen(input: ProcessingInput) {
   })).style({ gap: space.xxs })
 
   const progress = card(
+    UIColumn(StudioRoom(185)).style({ display: () => active() ? "flex" : "none" }),
     UIRow(
       UIColumn(spinner).style({ display: () => active() ? "flex" : "none" }),
       icon("alert", color.error, 26).style({ display: () => phase.value === "error" || phase.value === "failed" ? "flex" : "none" }),

@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="228" viewBox="0 0 390 228" role="img" aria-label="Изометрический вид гостиной">
+  <path fill="#B09D86" d="M66 156 190 218 329 149v8l-139 69L66 163Z"/>
+  <path fill="#D3C2AD" d="m66 156 130-67 133 60-139 69Z"/>
+  <path fill="#F6F3EE" d="m66 61 130-56v6L66 67Z"/>
+  <path fill="#E5E1DA" d="M66 67 196 11v78L66 156Z"/>
+  <path fill="#EAE6DF" d="m196 5 133 56v6L196 11Z"/>
+  <path fill="#CAC6BF" d="m196 11 133 56v82L196 89Z"/>
+  <path fill="#AEBCC5" stroke="#F7F5F0" stroke-width="2" d="m236 42 64 27v42l-64-28Z"/>
+  <path fill="none" stroke="#F7F5F0" stroke-width="2" d="M268 56v41"/>
+  <path fill="#E9E1D4" d="m113 162 88-44 72 34-90 45Z"/>
+  <g stroke-linejoin="round">
+    <path fill="#ABA393" d="m99 129 74-37 32 15v24l-72 37-34-17Z"/>
+    <path fill="#D3CABC" d="m99 129 74-37 32 15-72 39Z"/>
+    <path fill="#BDB3A5" d="m133 146 72-39v24l-72 37Z"/>
+    <path fill="#C4BBAC" d="m98 113 74-37 8 4v24l-74 37-8-4Z"/>
+    <path fill="#E1D9CD" d="m98 113 74-37 8 4-74 37Z"/>
+    <path fill="#C0B7A7" d="m133 141 8-4 0 26-8 5-12-6v-26Z"/>
+    <path fill="#D9CFBE" d="m124 133 66-34 9 4-66 35Z"/>
+  </g>
+  <path fill="#79654F" d="m172 160 43-21 26 12v5l-43 22-26-13Z"/>
+  <path fill="#9A8268" d="m172 160 43-21 26 12-43 22Z"/>
+  <path fill="#79654F" d="M175 166h4v8h-4zm58-8h4v8h-4zm-38 18h4v8h-4z"/>
+  <path fill="#AAA08F" d="m195 190 19-10 18 8v14l-19 10-18-9Z"/>
+  <path fill="#D3CAB9" d="m195 190 19-10 18 8-19 10Z"/>
+  <path fill="#927D67" d="m266 123 34-17 21 9v40l-34 17-21-9Z"/>
+  <path fill="#AD9B84" d="m266 123 34-17 21 9-34 18Z"/>
+  <path fill="#A18D75" d="m287 133 34-18v40l-34 17Z"/>
+  <path fill="none" stroke="#D4C4AF" stroke-width="1" d="m303 126 0 37"/>
+</svg>

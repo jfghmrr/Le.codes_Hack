@@ -3,7 +3,7 @@
  * and the one-time move of spaces saved by the pre-v2 prototype into the account or guest session.
  */
 import { openSceneEditor } from "./editor"
-import { openSpaceAssistant } from "./assistant-home"
+import { assistantHome, openSpaceAssistant } from "./assistant-home"
 import { spaceComparisonScreen } from "./space-comparison"
 import { spaceHistoryScreen } from "./space-history"
 import { openPublication } from "./gallery"
@@ -17,12 +17,65 @@ import { createSpace, deleteSpace, deleteVariant, getRoomScan, getSpace, listSpa
 import type { PublicationSummary, SpaceDetail, SpaceQuery, SpaceSummary, VariantSummary } from "./server/types"
 import { handleSessionLoss } from "./auth"
 import { fits, type Furniture, type Room } from "./room"
-import { Badge, CardGrid, Content, DetailScreen, Dialog, EmptyState, ErrorState, FilterChip, ChipRow, IconButton, InlineLoading, InteriorCard,
-  LoadFailed, MoreButton, Notice, PlanPreview, PrimaryButton, ProjectCard, ScreenHeader, SecondaryButton, SectionHeader, StatusBadge,
-  TextField, caption, card, color, confirmSheet, count, describeError, formatArea, formatDate, goBack, heading, isWide, label,
+import { parseMetres } from "./review-copy"
+import { ActionRow, Badge, CardGrid, Content, DetailScreen, Dialog, EmptyState, ErrorState, Field, FilterChip, ChipRow, IconButton, InlineLoading, InteriorCard,
+  InteriorPreview, LoadFailed, MoreButton, Notice, PlanPreview, PrimaryButton, ProjectCard, ScreenHeader, SecondaryButton, SectionHeader, StatusBadge,
+  StudioRoom, TextField, caption, card, color, confirmSheet, count, describeError, formatArea, formatDate, goBack, heading, isWide, label,
   muted, pagedList, space } from "./ui"
 
 const openScan = () => { void Router.push(scanScreen()) }
+
+function newSpaceScreen() {
+  return DetailScreen("new-space", ScreenHeader("Новое пространство", "new-space-back", () => Router.pop()), Content(600,
+    heading("Создайте пространство"),
+    ActionRow("Сканирование", "Камера и подсказки по съёмке", "camera", "new-space-camera", openScan),
+    ActionRow("Загрузить фото", "Выбрать кадры из галереи", "photos", "new-space-gallery", () => { void Router.push(scanScreen(undefined, true)) }),
+    ActionRow("Создать вручную", "Ввести известные размеры комнаты", "ruler", "new-space-manual", () => { void Router.push(manualSpaceScreen()) }),
+  ), true)
+}
+
+function manualSpaceScreen() {
+  const name = TextField("manual-name", "Моя комната", { value: "Моя комната", maxLength: 60 })
+  const dimension = (id: string, example: string) => TextField(id, example, { maxLength: 6 }).style({ type: "decimal" })
+  const width = dimension("manual-width", "4,60"), depth = dimension("manual-depth", "3,80"), height = dimension("manual-height", "2,65")
+  const busy = signal(false), error = signal("")
+  let submitted: { signature: string; id: string } | null = null
+  const save = async () => {
+    if (busy.peek()) return
+    const title = name.value.trim(), w = parseMetres(width.value), d = parseMetres(depth.value), h = parseMetres(height.value)
+    if (!title || w === null || d === null || h === null || w < 1 || w > 30 || d < 1 || d > 30 || h < 1.8 || h > 6) {
+      error.value = "Введите название, ширину и длину от 1 до 30 м, высоту от 1,8 до 6 м."; return
+    }
+    const signature = JSON.stringify([title, w, d, h])
+    if (submitted?.signature !== signature) submitted = { signature, id: `manual-${Date.now()}-${Math.random().toString(36).slice(2)}` }
+    const source: SceneDocument = {
+      schema_version: 2, units: "m", coordinate_system: "right_handed_y_up",
+      rooms: [{ room_id: "room_0", name: title, height_m: h, geometry_status: "user_confirmed", openings: [], objects: [],
+        floor_polygon_xz: [{ x: 0, z: 0 }, { x: w, z: 0 }, { x: w, z: d }, { x: 0, z: d }] }],
+      calibration: { scale_method: "manual" }, reconstruction: { level: "manual" },
+    }
+    busy.value = true
+    error.value = ""
+    try {
+      const created = await createSpace({ request_id: submitted.id, title, scene: source, scan_id: null })
+      if (Router.current !== screen) return
+      Router.pop(undefined, { transition: "none" })
+      Router.pop(undefined, { transition: "none" })
+      void openSceneEditor({ space_id: created.space_id, title, source, variant: null, read_only: false })
+    } catch (failure) { error.value = describeError(failure) }
+    finally { busy.value = false }
+  }
+  const screen = DetailScreen("manual-space", ScreenHeader("Создать вручную", "manual-space-back", () => Router.pop()), Content(600,
+    PlanPreview({ polygon: [{ x: 0, z: 0 }, { x: 4.6, z: 0 }, { x: 4.6, z: 3.8 }, { x: 0, z: 3.8 }], items: [] }, { height: 180 }),
+    Field("Название комнаты", name),
+    UIRow(UIColumn(Field("Ширина, м", width)).style({ flex: 1 }), UIColumn(Field("Длина, м", depth)).style({ flex: 1 })).style({ gap: space.sm }),
+    Field("Высота, м", height),
+    Notice("Введите фактические размеры. Двери, окна и мебель можно добавить в редакторе.", "ruler"),
+    ErrorState(() => error.value),
+    PrimaryButton(() => busy.value ? "Создаём…" : "Создать комнату", "manual-create", () => { void save() }, "right", () => busy.value),
+  ), true)
+  return screen
+}
 
 /** The bundled demo living room in the editor. It is labelled as a demo everywhere and never saved as a scan. */
 async function openDemo() {
@@ -63,6 +116,7 @@ export function spacesPage() {
   const refresh = () => list.reload(true)
   const open = (summary: SpaceSummary) => UIPager.push(spaceDetailScreen(summary.space_id, summary.title, () => { void refresh() }))
   const hasItems = () => list.items.value.length > 0
+  const openAssistant = () => { void Router.push(assistantHome()) }
   const openOffline = () => {
     const retry = async () => {
       await list.reload()
@@ -89,24 +143,35 @@ export function spacesPage() {
     // The demo needs no server, so it stays reachable when the library cannot load.
     if (status === "failed") return [LoadFailed(list.error.value, "spaces-retry", () => { void list.reload() }),
       offline.value ? SecondaryButton("Что доступно без связи", "open-offline", openOffline, "right") : null, demoCard()]
-    if (!hasItems() && !query.value) return [EmptyState("Здесь появятся ваши пространства",
-      "Сфотографируйте комнату, и MoveLogic соберёт её план и 3D-сцену. Или откройте демо, чтобы попробовать редактор.", "scan",
+    if (!hasItems() && !query.value) return [UIColumn(StudioRoom(230), heading("Начните с комнаты"),
+      caption("Создайте цифровую копию своего пространства."),
       PrimaryButton("Сканировать пространство", "open-scan", openScan, "scan"),
       SecondaryButton("Демо-комната", "open-editor", () => { void openDemo() }, "cube"),
-      caption("Демонстрационная комната с готовой расстановкой. Это не ваш скан, размеры заданы заранее.")).named("spaces-empty")]
+      ActionRow("AI-ассистент", "Попробуйте на демо-комнате", "ideas", "open-assistant", openAssistant))
+      .style({ gap: space.md, width: "100%", maxWidth: 660, alignSelf: "center" }).named("spaces-empty")]
     if (!hasItems()) return [EmptyState("Ничего не нашлось", "Измените запрос или сбросьте поиск.", "search").named("spaces-no-results")]
     return [
       ErrorState(() => list.error.value),
+      caption("ВАШИ ПРОЕКТЫ"),
       CardGrid(list.items.value.map(summary => ProjectCard(summary, () => open(summary)))),
       MoreButton(list, "spaces-more"),
+      UIColumn(
+        ActionRow("Новый скан", "Камера или фотографии", "camera", "spaces-new-scan", openScan),
+        ActionRow("AI-ассистент", "Идеи для текущей комнаты", "ideas", "open-assistant", openAssistant),
+        ActionRow("Последние варианты", "Продолжить редактирование", "clock", "spaces-latest", () => {
+          const latest = list.items.peek()[0]
+          if (latest) open(latest)
+        }),
+      ),
       demoCard(),
     ]
   }).style({ gap: space.md })
 
   const screen = UIScreen(UIScrollable(Content(960,
     UIRow(
-      UIColumn(heading("Мои пространства"), caption("Сканы комнат и варианты расстановки")).style({ flex: 1, flexShrink: 1, gap: 4 }),
-      IconButton("Сканировать пространство", "plus", "add-space", openScan, color.accentPressed),
+      heading("Пространства").style({ flex: 1, flexShrink: 1 }),
+      IconButton("Новое пространство", "plus", "add-space", () => { void Router.push(newSpaceScreen()) }, color.textPrimary)
+        .style({ borderWidth: 0, backgroundColor: "transparent" }),
     ).style({ alignItems: "center", gap: space.sm }),
     UIColumn(
       search,
@@ -303,7 +368,7 @@ export function spaceDetailScreen(spaceId: string, initialTitle: string, changed
     const summary = value.space
     return [
       UIColumn(
-        UIColumn(PlanPreview(summary.preview, { height: isWide() ? 340 : 230 })).style({ width: isWide() ? "55%" : "100%" }),
+        UIColumn(InteriorPreview(summary.preview, isWide() ? 340 : 230)).style({ width: isWide() ? "55%" : "100%" }),
         UIColumn(
           label(() => title.value, 24).style({ lineClamp: 3 }),
           label([formatArea(summary.area_m2), count(summary.rooms, ["комната", "комнаты", "комнат"]),

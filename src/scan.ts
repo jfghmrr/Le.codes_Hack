@@ -6,7 +6,7 @@ import { describeError, parseMetres, plural } from "./review-copy"
 import { activeScan, forgetScan, processingScreen } from "./scanning"
 import type { ScanDestination } from "./server/types"
 import { glyph } from "./review-ui"
-import { Content, DetailScreen, FilterChip, IconButton, Notice, PrimaryButton, ScreenHeader, SecondaryButton, TextField, card, color, icon, label, radius, space } from "./ui"
+import { Content, DetailScreen, FilterChip, IconButton, Notice, PrimaryButton, ScreenHeader, SecondaryButton, StudioRoom, TextField, card, color, icon, label, radius, space } from "./ui"
 
 export const MAX_PHOTOS = 8
 /** Limits of POST /api/v2/scans (contracts/README.md). */
@@ -41,7 +41,7 @@ function countHint(n: number): string {
   return n < MAX_PHOTOS ? "Можно отправлять" : "Это предел — 8 снимков"
 }
 
-export function scanScreen(target?: ScanDestination) {
+export function scanScreen(target?: ScanDestination, fromGallery = false) {
   const photos = signal<Photo[]>([])
   const notice = signal("")
   const errorText = signal("")
@@ -317,8 +317,9 @@ export function scanScreen(target?: ScanDestination) {
     backgroundColor: color.sceneBackground, width: wide.value ? "23.5%" : "31.5%" })
 
   const capture = UIColumn(
+    UIColumn(StudioRoom(186)).style({ display: () => photos.value.length ? "none" : "flex" }),
     UIColumn(
-      label("Одна комната — до 8 снимков", 24),
+      label(() => photos.value.length ? "Проверьте кадры" : "Снимите комнату", 24),
       label("Лучше всего 3–6 снимков с разных точек. Подойдут и камера, и галерея.", 15, color.textSecondary),
     ).style({ gap: space.xs }),
     UIColumn(
@@ -373,6 +374,7 @@ export function scanScreen(target?: ScanDestination) {
   ).style({ gap: space.md, width: () => wide.value ? "42%" : "100%" })
 
   const onResize = (width: number) => { wide.value = width >= 768 }
+  let openPicker = fromGallery
   return UIScreen(
     UIColumn(UIRow(
       IconButton("Назад", "left", "scan-back", () => Router.pop()),
@@ -390,6 +392,7 @@ export function scanScreen(target?: ScanDestination) {
       askDrop.value = false
       onResize(device.width)
       device.addEventListener("resize", onResize)
+      if (openPicker) { openPicker = false; void pickFromGallery() }
     })
     .onClose(() => device.removeEventListener("resize", onResize))
 }

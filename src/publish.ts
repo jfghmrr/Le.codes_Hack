@@ -5,7 +5,7 @@ import type { SceneDocument } from "./scene/types"
 import { publish } from "./server/gallery.server"
 import { planPreview } from "./server/scene"
 import type { RoomType } from "./server/types"
-import { Badge, Content, DetailScreen, ErrorState, Field, FilterChip, Notice, PlanPreview, PrimaryButton, ScreenHeader, SecondaryButton,
+import { Badge, Content, DetailScreen, ErrorState, Field, FilterChip, InteriorPreview, Notice, PrimaryButton, ScreenHeader, SecondaryButton,
   SectionHeader, TextArea, TextField, caption, card, color, describeError, icon, label, roomTypeTitle, roomTypes, space } from "./ui"
 
 export type PublishScreenInput = { space_id: string; variant_id: string | null; scene: SceneDocument; title: string }
@@ -47,7 +47,7 @@ export function publishScreen(input: PublishScreenInput): ReturnType<typeof UISc
       } finally { busy.value = false }
     }
     const preview = DetailScreen("publication-preview", ScreenHeader("Предпросмотр", "publish-preview-back", () => Router.pop()), Content(720,
-      PlanPreview(planPreview(input.scene), { height: 240 }),
+      InteriorPreview(planPreview(input.scene), 240),
       card(Badge(roomTypeTitle[type]), label(name, 25), caption(account.peek()?.nickname ?? "Автор"), text ? label(text, 15) : null),
       Notice("Галерея получит копию плана, названия и описания. Изменения в личном проекте останутся отдельными.", "shield"),
       ErrorState(() => previewError.value),
@@ -65,7 +65,7 @@ export function publishScreen(input: PublishScreenInput): ReturnType<typeof UISc
       caption("Публикацию можно снять в любой момент на её странице.")]).style({ gap: space.xs })
 
   return DetailScreen("publish", ScreenHeader("Публикация в галерее", "publish-back"), Content(720,
-    PlanPreview(planPreview(input.scene), { height: 240 }),
+    InteriorPreview(planPreview(input.scene), 240),
     unverifiedScale ? Notice("Размеры в плане оценены по фото. В галерее площадь будет показана как приблизительная.", "ruler", "warning") : null,
     card(
       SectionHeader("Станет публичным"),

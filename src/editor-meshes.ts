@@ -107,16 +107,16 @@ export function createPalette() {
   const overlay = (hex: string, transparent = false) =>
     Material.unlit({ color: hex, transparent, depthTest: false, depthWrite: false, doubleSided: true })
   return {
-    floor: lit("#DCCDB8", 0.9), wall: lit("#F2F1EE", 0.95), wallCut: lit("#D9DBE0", 0.9), frame: lit("#4B4E56", 0.5),
+    floor: lit(color.floor, 0.9), wall: lit("#F5F2ED", 0.95), wallCut: lit(color.sand, 0.9), frame: lit("#685E54", 0.5),
     glass: Material.unlit({ color: "#CBDCEE80", transparent: true, doubleSided: true }),
     fabric: lit("#B9AFA1", 0.95), fabricLight: lit("#CCC3B6", 0.95), leather: lit("#9A6644", 0.6),
     wood: lit("#9B7556", 0.7), woodDark: lit("#3E3C40", 0.65), oak: lit("#C8B092", 0.75),
     metal: lit("#2B2C30", 0.4, 0.6), linen: lit("#F3F1EC", 0.95), bedFrame: lit("#B7AC9D", 0.9),
     storage: lit("#E3E1DC", 0.8), seam: lit("#8D8F95", 0.6), neutral: lit("#BFC3CB", 0.85),
-    selected: overlay(color.accent), blocked: overlay(color.error), plan: overlay("#606571"),
-    estimate: overlay("#9A610FB3", true), zoneFill: Material.unlit({ color: "#3455F51A", transparent: true, depthWrite: false, doubleSided: true }),
-    zoneLine: overlay("#3455F599", true), swing: overlay("#7B808A"),
-    ghost: Material.unlit({ color: "#3455F533", transparent: true, depthWrite: false, doubleSided: true }),
+    selected: overlay(color.accent), blocked: overlay(color.error), plan: overlay(color.textSecondary),
+    estimate: overlay(`${color.warning}B3`, true), zoneFill: Material.unlit({ color: `${color.accent}1A`, transparent: true, depthWrite: false, doubleSided: true }),
+    zoneLine: overlay(`${color.accent}99`, true), swing: overlay("#82786D"),
+    ghost: Material.unlit({ color: `${color.accent}33`, transparent: true, depthWrite: false, doubleSided: true }),
     route: overlay(color.accent),
   }
 }
