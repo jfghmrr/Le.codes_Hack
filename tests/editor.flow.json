@@ -4,6 +4,9 @@
   "height": 844,
   "timeout": 8000,
   "fixtures": {
+    "auth.server.ts#me": {"json": {"ok": true, "result": null}},
+    "spaces.server.ts#listSpaces": {"json": {"ok": true, "result": {"items": [], "next": null}}},
+    "gallery.server.ts#listPublications": {"json": {"ok": true, "result": {"items": [], "next": null}}},
     "auth.server.ts#apiToken": {"json": {"ok": true, "result": {"token": "mlt1.test.test", "expires_at": 4102444800, "api_base": "https://api.movelogic.test"}}},
     "/api/v2/planner/plan": {"json": {"status": "found", "expanded": 3, "ordered_steps": [{"object_id": "sofa", "waypoints": [
       {"x": 1.5, "z": 0.75, "yaw_deg": 0}, {"x": 1.6, "z": 0.75, "yaw_deg": 0}, {"x": 1.6, "z": 0.55, "yaw_deg": 0}]}]}},
