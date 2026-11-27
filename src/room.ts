@@ -83,20 +83,6 @@ export function keepClearZones(room: SceneRoom): { opening: Opening; zone: Scene
   })
 }
 
-/** True for a strictly convex polygon (either orientation). Walls of any convex room can be drawn. */
-export function isConvexPolygon(points: PointXZ[]): boolean {
-  if (points.length < 3) return false
-  let sign = 0
-  for (let i = 0; i < points.length; i++) {
-    const a = points[i], b = points[(i + 1) % points.length], c = points[(i + 2) % points.length]
-    const cross = (b.x - a.x) * (c.z - b.z) - (b.z - a.z) * (c.x - b.x)
-    if (Math.abs(cross) < 1e-9) continue
-    if (sign === 0) sign = Math.sign(cross)
-    else if (Math.sign(cross) !== sign) return false
-  }
-  return sign !== 0
-}
-
 // ---- Pre-v2 prototype data (localStorage keys movelogic.prototype.*) -----------------------------------------
 // Still imported by home.ts, spaces.ts and review.ts; `legacyScene` lets the editor open these rooms as v2 scenes.
 

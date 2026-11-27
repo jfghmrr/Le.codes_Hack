@@ -52,9 +52,26 @@ export class Batch {
     part.indices.push(start, start + 1, start + 2)
   }
 
-  /** Convex polygon facing up at height y. */
+  /** Simple polygon (either orientation, convex or not) facing up at height y, triangulated by ear clipping. */
   polygon(material: Material, points: PointXZ[], y: number) {
-    for (let i = 1; i + 1 < points.length; i++) this.triangle(material, points[0], points[i], points[i + 1], y)
+    const n = points.length
+    if (n < 3) return
+    const area = points.reduce((sum, a, i) => sum + a.x * points[(i + 1) % n].z - points[(i + 1) % n].x * a.z, 0)
+    const ring = points.map((_, i) => area >= 0 ? i : n - 1 - i)
+    const turn = (o: PointXZ, a: PointXZ, b: PointXZ) => (a.x - o.x) * (b.z - o.z) - (a.z - o.z) * (b.x - o.x)
+    const inside = (p: PointXZ, a: PointXZ, b: PointXZ, c: PointXZ) => turn(a, b, p) >= 0 && turn(b, c, p) >= 0 && turn(c, a, p) >= 0
+    while (ring.length > 3) {
+      const ear = ring.findIndex((index, i) => {
+        const a = points[ring[(i + ring.length - 1) % ring.length]], b = points[index], c = points[ring[(i + 1) % ring.length]]
+        return turn(a, b, c) > 1e-12 && !ring.some(other => other !== index && points[other] !== a && points[other] !== c &&
+          inside(points[other], a, b, c))
+      })
+      if (ear < 0) return
+      const i = ear
+      this.triangle(material, points[ring[(i + ring.length - 1) % ring.length]], points[ring[i]], points[ring[(i + 1) % ring.length]], y)
+      ring.splice(i, 1)
+    }
+    this.triangle(material, points[ring[0]], points[ring[1]], points[ring[2]], y)
   }
 
   /** Thin bar along a → b at height y (outlines, paths, wall pieces when `height` is large). */
