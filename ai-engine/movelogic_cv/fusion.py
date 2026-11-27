@@ -119,15 +119,25 @@ def merge(cluster: list[Candidate], theta: float | None) -> FusedObject:
     weights = np.array([m.weight for m in cluster])
     centre = np.average([m.box.centre for m in cluster], axis=0, weights=weights)
     lead = cluster[int(np.argmax(weights))]
-    # Heading: weighted mean of front vectors; disagreement or a symmetric category leaves it ambiguous.
-    fronts = np.array([_front(m.box.yaw_deg) for m in cluster])
-    mean_front = (fronts * weights[:, None]).sum(axis=0) / weights.sum()
-    if np.linalg.norm(mean_front) > 0.5:
-        yaw = yaw_of(mean_front)
+    # Heading: every photo votes for one of the four wall-aligned directions (averaging vectors of photos
+    # that disagree would land between walls). Without walls, fall back to the weighted mean direction.
+    agreement = 1.0
+    if theta is not None:
+        base = math.degrees(-theta)
+        votes = {k: 0.0 for k in range(4)}
+        for m, wgt in zip(cluster, weights):
+            k = int(round((m.box.yaw_deg - base) / 90.0)) % 4
+            if prior.symmetric:
+                k %= 2  # a table's front and back are the same
+            votes[k] += float(wgt)
+        k_best = max(votes, key=votes.get)
+        agreement = votes[k_best] / max(sum(votes.values()), 1e-9)
+        yaw = (base + 90.0 * k_best) % 360.0
     else:
-        yaw = lead.box.yaw_deg
-    yaw = _snap(yaw, theta)
-    ambiguous = prior.symmetric or lead.box.front_from == "camera" and len(cluster) == 1
+        fronts = np.array([_front(m.box.yaw_deg) for m in cluster])
+        mean_front = (fronts * weights[:, None]).sum(axis=0) / weights.sum()
+        yaw = yaw_of(mean_front) if np.linalg.norm(mean_front) > 0.5 else lead.box.yaw_deg
+    ambiguous = prior.symmetric or agreement < 0.6 or (lead.box.front_from == "camera" and len(cluster) == 1)
     widths, depths = [], []
     for m in cluster:  # align each member's local axes with the fused heading
         turned = abs(((m.box.yaw_deg - yaw + 45) % 180) - 45) > 45
@@ -144,6 +154,8 @@ def merge(cluster: list[Candidate], theta: float | None) -> FusedObject:
 
     width, w_done = extent(widths)
     depth, d_done = extent(depths)
+    if max(width, depth) < 1.15 * min(width, depth):
+        ambiguous = True  # a near-square footprint does not tell its front from its side
     height = float(np.median([m.box.height for m in cluster]))
     statuses = {m.box.status for m in cluster}
     if statuses == {"prior"}:

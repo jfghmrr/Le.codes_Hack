@@ -102,7 +102,8 @@ class Reconstructor:
         for n, (inst, m) in enumerate(zip(fs.instances, masks)):
             oid = f"{fs.frame_id}-o{n}"
             inner = ndimage.binary_erosion(m, iterations=1) & valid
-            box = object_box(fs.floor.to_floor(points[inner]), inst.category, np.zeros(2), theta, fs.floor.height)
+            box = object_box(fs.floor.to_floor(points[inner]), inst.category, np.zeros(2), theta, fs.floor.height,
+                             truncated="touches_border" in fs.flags[oid])
             if box is None:
                 contact = floor_contact(m, fs.k, fs.floor, furniture & ~m)
                 if contact is not None:
@@ -153,6 +154,11 @@ class Reconstructor:
             fs.features = extract_features(gray, fs.depth, fs.k, fs.floor)
         priority = {fs.index: len(fs.boxes) + (fs.manhattan.support / 1e5 if fs.manhattan else 0.0) for fs in usable}
         reference, placed = register({fs.index: fs.features for fs in usable}, priority, rng) if usable else (None, {})
+        if len(placed) > 1:
+            # Each photo's metric depth carries its own scale bias; registration measured them relative to the
+            # reference, so use their geometric mean instead of trusting the reference photo alone.
+            g = math.exp(-float(np.mean([math.log(sim.scale) for sim, _ in placed.values()])))
+            placed = {i: (Similarity(g, 0.0, 0.0, 0.0).compose(sim), est) for i, (sim, est) in placed.items()}
         timings["registration"] = (time.perf_counter() - t) * 1000
 
         t = stage("fusion")

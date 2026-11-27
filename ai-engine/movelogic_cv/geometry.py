@@ -295,7 +295,7 @@ def _range_penalty(value: float, bounds: tuple[float, float, float]) -> float:
 
 
 def object_box(points_f: np.ndarray, category: str, camera_xz: np.ndarray, theta: float | None,
-               camera_height: float | None = None) -> ObjectBox | None:
+               camera_height: float | None = None, truncated: bool = False) -> ObjectBox | None:
     """Footprint, height and heading of one object from its visible surface points (floor frame).
 
     Extents along the viewing direction count as hidden (and may be completed from the category
@@ -341,6 +341,8 @@ def object_box(points_f: np.ndarray, category: str, camera_xz: np.ndarray, theta
         hidden = abs(float(view @ axes[axis])) > 0.5 and not sees_top  # far side along this axis is not visible
         if hidden and observed < 0.7 * bounds[1]:
             return max(observed, min(bounds[1], bounds[2])), True
+        if truncated and observed < bounds[0]:  # cut by the photo border: the visible part is only a lower bound
+            return bounds[1], True
         return observed, False
 
     best = None
@@ -359,9 +361,12 @@ def object_box(points_f: np.ndarray, category: str, camera_xz: np.ndarray, theta
     _, depth_axis, width_m, depth_m, w_done, d_done = best
     width_axis = 1 - depth_axis
     for axis, size, done in ((width_axis, width_m, w_done), (depth_axis, depth_m, d_done)):
-        if done:  # grow away from the camera, where the object is hidden
+        if done:
             lo, hi = intervals[axis]
-            if view @ axes[axis] > 0:
+            if abs(float(view @ axes[axis])) <= 0.5:  # truncated across the view: grow both ways
+                pad = (size - (hi - lo)) / 2
+                intervals[axis] = [lo - pad, hi + pad]
+            elif view @ axes[axis] > 0:  # grow away from the camera, where the object is hidden
                 intervals[axis] = [lo, lo + size]
             else:
                 intervals[axis] = [hi - size, hi]
