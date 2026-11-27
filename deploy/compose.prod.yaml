@@ -1,0 +1,28 @@
+# Production overlay: `docker compose -f compose.yaml -f deploy/compose.prod.yaml up -d --build`
+# Adds Caddy as the only public entry (80/443, automatic HTTPS) and keeps the API, worker and database private.
+services:
+  caddy:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      MOVELOGIC_DOMAIN: ${MOVELOGIC_DOMAIN:?set MOVELOGIC_DOMAIN}
+      MOVELOGIC_ACME_EMAIL: ${MOVELOGIC_ACME_EMAIL:?set MOVELOGIC_ACME_EMAIL}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - api
+  api:
+    restart: unless-stopped
+    ports: !reset []
+  vision:
+    restart: unless-stopped
+  db:
+    restart: unless-stopped
+volumes:
+  caddy-data:
+  caddy-config:

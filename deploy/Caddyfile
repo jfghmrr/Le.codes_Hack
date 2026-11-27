@@ -1,0 +1,36 @@
+{
+	# Certificates come from Let's Encrypt for the domain below; set MOVELOGIC_ACME_EMAIL for expiry notices.
+	email {$MOVELOGIC_ACME_EMAIL}
+}
+
+{$MOVELOGIC_DOMAIN} {
+	encode zstd gzip
+	request_body {
+		max_size 66MB
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+	reverse_proxy api:7318 {
+		transport http {
+			read_timeout 180s
+			write_timeout 180s
+		}
+	}
+	log {
+		output stdout
+		# Query strings carry preview signatures; drop them and the bearer token from logs.
+		format filter {
+			wrap json
+			fields {
+				request>uri query {
+					delete sig
+				}
+				request>headers>Authorization delete
+			}
+		}
+	}
+}
