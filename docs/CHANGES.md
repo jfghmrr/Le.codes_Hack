@@ -38,6 +38,12 @@ Times are Moscow time. The LeCodes48 contest stage starts on 2026-11-27 at 20:00
 - External research brief (ChatGPT, `prep/research/MoveLogic_CV_Research_chatgpt_2026-11-27.pdf`) reviewed. Adopted: one measured length as the scale anchor, depth-bleed handling, licence exclusions (UniDepth, DUSt3R/MASt3R, standard VGGT, SuperPoint, Mask2Former/SegFormer weights), the real-room protocol. Next: AR floor homography and AR-calibrated depth scale (needs a device), open-vocabulary keyframe pass (OWLv2 + SAM 2.1 Tiny) on the server, robust multi-cue scale fusion. Deferred until measured: the analytic FOV correction for Depth Anything V2.
 - MoGe-2 ViT-S (MIT model card; repository MIT + Apache-2.0, verified) added as an optional `experiments` dependency and an `experimental` manifest entry for an A/B test against Depth Anything V2; the production image does not include it.
 
+### Worker HTTP check and ceiling fix (19:20–19:25, `3145e4a`)
+
+- Ceiling detection now needs broad support (≥ 1.5 % of candidate points over ≥ 1 m² of floor plan); a rendered room without a visible ceiling no longer reports a 2.24 m ceiling from the undersides of a TV and frames.
+- The worker served a real photo over HTTP with the real models: `/health` ready, no worker key → 401, with key → 200 in 0.81 s warm (segmentation 276 ms, depth 339 ms). This response and three single-photo proposals (living room, bedroom, armchair room) validate against `contracts/scene-proposal.schema.json`.
+- MoGe-2 A/B deferred: the pinned MoGe release (v3.0.0) pulls Gradio, a CUDA GEMM library and three git-only packages; over the current link that is hours of downloads for a comparison that cannot be scored without measured rooms.
+
 ### In progress
 
 - Rust API v2 (durable jobs, token auth, previews) by a subagent in a separate worktree.
