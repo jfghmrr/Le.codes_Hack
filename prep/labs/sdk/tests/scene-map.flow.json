@@ -1,0 +1,22 @@
+{
+  "name": "sdk-lab-scene-map",
+  "steps": [
+    {
+      "expect": {
+        "screen": "sdk-lab-home"
+      }
+    },
+    {
+      "tap": "open-scene",
+      "expect": {
+        "text": "Объект: x 0.0 · поворот 0°"
+      }
+    },
+    {
+      "tap": "move-object",
+      "expect": {
+        "text": "Объект: x 0.5 · поворот 0°"
+      }
+    }
+  ]
+}

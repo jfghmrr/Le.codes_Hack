@@ -1,0 +1,6 @@
+{
+  "schema_version": 1,
+  "observations": [
+    {"photo_index": 0, "category": "chair", "bbox": {"x_min": 0.16, "y_min": 0.32, "x_max": 0.46, "y_max": 0.82}}
+  ]
+}

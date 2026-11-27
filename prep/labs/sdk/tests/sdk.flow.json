@@ -1,0 +1,41 @@
+{
+  "name": "sdk-lab-main",
+  "fixtures": "fixtures.json",
+  "steps": [
+    {
+      "expect": {
+        "screen": "sdk-lab-home",
+        "text": "LeCodes SDK Lab"
+      }
+    },
+    {
+      "tap": "pick-image",
+      "pick": {
+        "name": "room.png",
+        "width": 640,
+        "height": 480
+      },
+      "expect": {
+        "text": "room.png"
+      }
+    },
+    {
+      "tap": "load-network",
+      "expect": {
+        "text": "HTTPS: fixture-ok"
+      }
+    },
+    {
+      "tap": "call-rpc",
+      "expect": {
+        "text": "RPC: sdk-lab"
+      }
+    },
+    {
+      "tap": "open-camera",
+      "expect": {
+        "text": "Камера недоступна на этом host"
+      }
+    }
+  ]
+}

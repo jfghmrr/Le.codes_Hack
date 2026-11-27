@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "models": [
+    {
+      "name": "rfdetr-seg-nano",
+      "role": "primary",
+      "code_license": "Apache-2.0",
+      "weights_license": "Apache-2.0",
+      "production_gate": "allowed_after_sha256_and_parity"
+    },
+    {
+      "name": "rfdetr-seg-small",
+      "role": "challenger",
+      "code_license": "Apache-2.0",
+      "weights_license": "Apache-2.0",
+      "production_gate": "allowed_only_if_nano_misses_locked_threshold"
+    },
+    {
+      "name": "yolo11n-seg",
+      "role": "comparator",
+      "code_license": "AGPL-3.0-or-Enterprise",
+      "weights_license": "AGPL-3.0-or-Enterprise",
+      "production_gate": "blocked_without_compliance_review_or_enterprise_license"
+    },
+    {
+      "name": "depth-anything-v2-metric-hypersim-small",
+      "role": "optional_depth",
+      "code_license": "Apache-2.0",
+      "weights_license": "Apache-2.0",
+      "production_gate": "allowed_as_estimate_not_measurement"
+    },
+    {
+      "name": "metric3d-v2",
+      "role": "research_depth",
+      "code_license": "BSD-2-Clause",
+      "weights_license": "not-clearly-granted-by-code-license",
+      "production_gate": "blocked_pending_checkpoint-specific-clearance"
+    },
+    {
+      "name": "sam-2.1-tiny",
+      "role": "mask_refinement",
+      "code_license": "Apache-2.0",
+      "weights_license": "Apache-2.0",
+      "production_gate": "optional_not_required_for_baseline"
+    },
+    {
+      "name": "vggt-1b-commercial",
+      "role": "research_multiview",
+      "code_license": "VGGT-License",
+      "weights_license": "VGGT-Commercial-checkpoint-terms",
+      "production_gate": "blocked_until_terms_accepted_and_access_approved"
+    }
+  ]
+}

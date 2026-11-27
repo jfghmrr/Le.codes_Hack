@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "request_id": "00000000-0000-4000-8000-000000000001",
+  "image_id": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "image_size": { "width": 1280, "height": 960 },
+  "model": {
+    "name": "neutral-fixture",
+    "version": "0",
+    "weights_sha256": "fixture-no-weights"
+  },
+  "observations": [
+    {
+      "observation_id": "obs-1",
+      "category": "sofa",
+      "bbox_xyxy_normalized": [0.1, 0.25, 0.75, 0.9],
+      "confidence": 0.83,
+      "mask": null
+    }
+  ]
+}

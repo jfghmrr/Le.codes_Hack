@@ -1,0 +1,17 @@
+{
+  "name": "sdk-lab-network-error",
+  "fixtures": "fixtures-error.json",
+  "steps": [
+    {
+      "expect": {
+        "screen": "sdk-lab-home"
+      }
+    },
+    {
+      "tap": "load-network",
+      "expect": {
+        "text": "HTTPS ошибка: HTTP 503"
+      }
+    }
+  ]
+}

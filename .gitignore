@@ -11,3 +11,16 @@ tests/.shots/
 node_modules/
 
 dist/
+
+# Локальные исходные материалы и настройки редактора
+.DS_Store
+/.claude/
+/promt.md
+/MoveLogic_Full_Specification*.pdf
+/хак2.zip
+/.mcp.json
+.env
+.env.*
+!.env.example
+__pycache__/
+/backend/target/

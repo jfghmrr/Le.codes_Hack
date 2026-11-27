@@ -1,0 +1,12 @@
+{
+  "name": "ui-lab",
+  "steps": [
+    { "expect": { "screen": "ui-lab", "text": "Учебный UI-стенд" } },
+    { "tap": "state-next", "expect": { "text": "Не удалось загрузить данные" } },
+    { "tap": "state-next", "expect": { "text": "Данные загружаются" } },
+    { "tap": "state-next", "expect": { "text": "Готово" } },
+    { "tap": "submit-form", "expect": { "text": "Введите имя" } },
+    { "type": "name-input", "text": "Анна" },
+    { "tap": "submit-form", "expect": { "text": "Сохранено: Анна" } }
+  ]
+}

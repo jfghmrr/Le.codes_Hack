@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "MoveLogic SceneDocument v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "space_id", "scan_id", "revision", "coordinate_system", "units", "rooms"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "space_id": {"$ref": "#/$defs/id"},
+    "scan_id": {"$ref": "#/$defs/id"},
+    "revision": {"type": "integer", "minimum": 0},
+    "coordinate_system": {"const": "right_handed_y_up"},
+    "units": {"const": "m"},
+    "rooms": {"type": "array", "minItems": 1, "maxItems": 20, "items": {"$ref": "#/$defs/room"}}
+  },
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$"},
+    "point_xz": {
+      "type": "object", "required": ["x", "z"], "additionalProperties": false,
+      "properties": {"x": {"type": "number"}, "z": {"type": "number"}}
+    },
+    "position_xyz": {
+      "type": "object", "required": ["x", "y", "z"], "additionalProperties": false,
+      "properties": {"x": {"type": "number"}, "y": {"type": "number"}, "z": {"type": "number"}}
+    },
+    "polygon": {"type": "array", "minItems": 3, "maxItems": 64, "items": {"$ref": "#/$defs/point_xz"}},
+    "length": {"type": "number", "exclusiveMinimum": 0},
+    "status": {"enum": ["estimated", "measured", "confirmed"]},
+    "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+    "floor": {
+      "type": "object", "required": ["polygon_xz", "geometry_source", "geometry_status"], "additionalProperties": false,
+      "properties": {
+        "polygon_xz": {"$ref": "#/$defs/polygon"},
+        "geometry_source": {"enum": ["manual", "ar_planes", "estimated"]},
+        "geometry_status": {"$ref": "#/$defs/status"},
+        "uncertainty_m": {"type": "number", "minimum": 0}
+      },
+      "allOf": [{"if": {"properties": {"geometry_status": {"const": "measured"}}}, "then": {"properties": {"geometry_source": {"const": "ar_planes"}}}}]
+    },
+    "wall": {
+      "type": "object", "required": ["wall_id", "start_xz", "end_xz", "thickness_m"], "additionalProperties": false,
+      "properties": {
+        "wall_id": {"$ref": "#/$defs/id"}, "start_xz": {"$ref": "#/$defs/point_xz"}, "end_xz": {"$ref": "#/$defs/point_xz"},
+        "thickness_m": {"$ref": "#/$defs/length"}
+      }
+    },
+    "opening": {
+      "type": "object", "required": ["opening_id", "wall_id", "kind", "offset_m", "width_m", "sill_m", "height_m"], "additionalProperties": false,
+      "properties": {
+        "opening_id": {"$ref": "#/$defs/id"}, "wall_id": {"$ref": "#/$defs/id"}, "kind": {"enum": ["door", "window"]},
+        "offset_m": {"type": "number", "minimum": 0}, "width_m": {"$ref": "#/$defs/length"},
+        "sill_m": {"type": "number", "minimum": 0}, "height_m": {"$ref": "#/$defs/length"},
+        "keep_clear_xz": {"$ref": "#/$defs/polygon"}
+      }
+    },
+    "furniture": {
+      "type": "object", "additionalProperties": false,
+      "required": ["object_id", "category", "name", "position", "yaw_deg", "dimensions", "footprint_xz", "movable", "fixed", "source", "geometry_status", "user_confirmed"],
+      "properties": {
+        "object_id": {"$ref": "#/$defs/id"},
+        "category": {"enum": ["chair", "sofa", "bed", "table", "armchair", "wardrobe", "dresser", "nightstand", "unknown"]},
+        "name": {"type": "string", "minLength": 1, "maxLength": 100},
+        "position": {"$ref": "#/$defs/position_xyz"},
+        "yaw_deg": {"type": "number", "minimum": 0, "exclusiveMaximum": 360},
+        "dimensions": {
+          "type": "object", "required": ["width_m", "height_m", "depth_m"], "additionalProperties": false,
+          "properties": {"width_m": {"$ref": "#/$defs/length"}, "height_m": {"$ref": "#/$defs/length"}, "depth_m": {"$ref": "#/$defs/length"}}
+        },
+        "footprint_xz": {"$ref": "#/$defs/polygon"},
+        "movable": {"type": "boolean"}, "fixed": {"type": "boolean"},
+        "source": {"enum": ["photo_detection", "manual_physical", "virtual_catalog", "demo_fixture"]},
+        "geometry_status": {"$ref": "#/$defs/status"},
+        "user_confirmed": {"type": "boolean"},
+        "category_confidence": {"$ref": "#/$defs/confidence"},
+        "uncertainty_m": {"type": "number", "minimum": 0},
+        "asset_id": {"$ref": "#/$defs/id"}
+      },
+      "allOf": [
+        {"if": {"properties": {"fixed": {"const": true}}}, "then": {"properties": {"movable": {"const": false}}}},
+        {"if": {"properties": {"geometry_status": {"const": "confirmed"}}}, "then": {"properties": {"user_confirmed": {"const": true}}}, "else": {"properties": {"user_confirmed": {"const": false}}}},
+        {"if": {"properties": {"source": {"enum": ["photo_detection", "virtual_catalog"]}}}, "then": {"properties": {"geometry_status": {"enum": ["estimated", "confirmed"]}}}}
+      ]
+    },
+    "room": {
+      "type": "object", "additionalProperties": false,
+      "required": ["room_id", "height_m", "floor", "walls", "openings", "objects"],
+      "properties": {
+        "room_id": {"$ref": "#/$defs/id"}, "height_m": {"$ref": "#/$defs/length"}, "floor": {"$ref": "#/$defs/floor"},
+        "walls": {"type": "array", "minItems": 3, "maxItems": 64, "items": {"$ref": "#/$defs/wall"}},
+        "openings": {"type": "array", "maxItems": 64, "items": {"$ref": "#/$defs/opening"}},
+        "objects": {"type": "array", "maxItems": 80, "items": {"$ref": "#/$defs/furniture"}}
+      }
+    }
+  }
+}

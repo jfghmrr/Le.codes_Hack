@@ -1,0 +1,7 @@
+{
+  "name": "LeCodes SDK Lab",
+  "plugins": {
+    "camera": "*",
+    "ar": "*"
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "space_id": "space_fixture",
+  "scan_id": "scan_fixture",
+  "revision": 0,
+  "coordinate_system": "right_handed_y_up",
+  "units": "m",
+  "rooms": [
+    {
+      "room_id": "room_fixture",
+      "height_m": 2.6,
+      "floor": {"polygon_xz": [{"x": 0, "z": 0}, {"x": 5, "z": 0}, {"x": 5, "z": 4}, {"x": 0, "z": 4}], "geometry_source": "manual", "geometry_status": "confirmed"},
+      "walls": [
+        {"wall_id": "w1", "start_xz": {"x": 0, "z": 0}, "end_xz": {"x": 5, "z": 0}, "thickness_m": 0.1},
+        {"wall_id": "w2", "start_xz": {"x": 5, "z": 0}, "end_xz": {"x": 5, "z": 4}, "thickness_m": 0.1},
+        {"wall_id": "w3", "start_xz": {"x": 5, "z": 4}, "end_xz": {"x": 0, "z": 4}, "thickness_m": 0.1},
+        {"wall_id": "w4", "start_xz": {"x": 0, "z": 4}, "end_xz": {"x": 0, "z": 0}, "thickness_m": 0.1}
+      ],
+      "openings": [{"opening_id": "d1", "wall_id": "w1", "kind": "door", "offset_m": 0.5, "width_m": 0.8, "sill_m": 0, "height_m": 2}],
+      "objects": [{
+        "object_id": "chair_fixture", "category": "chair", "name": "Стул",
+        "position": {"x": 2, "y": 0, "z": 1.5}, "yaw_deg": 0,
+        "dimensions": {"width_m": 0.48, "height_m": 0.9, "depth_m": 0.5},
+        "footprint_xz": [{"x": -0.24, "z": -0.25}, {"x": 0.24, "z": -0.25}, {"x": 0.24, "z": 0.25}, {"x": -0.24, "z": 0.25}],
+        "movable": true, "fixed": false, "source": "demo_fixture", "geometry_status": "confirmed", "user_confirmed": true
+      }]
+    }
+  ]
+}

@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "benchmark_id": "movelogic-cv-mvp-v1",
+  "task": "instance_segmentation",
+  "classes": ["chair", "sofa", "bed", "table"],
+  "input": {
+    "width": 640,
+    "height": 640,
+    "color_space": "RGB",
+    "resize": "letterbox",
+    "batch_size": 1
+  },
+  "postprocess": {
+    "confidence_threshold": 0.25,
+    "iou_threshold": 0.7,
+    "max_detections": 100
+  },
+  "runtime": {
+    "warmup_iterations": 30,
+    "measured_iterations": 100,
+    "cpu_threads": 4,
+    "precision": "fp32"
+  },
+  "metrics": [
+    "mask_ap_50_95",
+    "mask_ap_50",
+    "precision_per_class",
+    "recall_per_class",
+    "manual_corrections_per_image",
+    "latency_p50_ms",
+    "latency_p95_ms",
+    "peak_rss_mb",
+    "peak_vram_mb"
+  ],
+  "split_policy": "group_by_room_id",
+  "raw_retention": "none_after_inference",
+  "locked_test": true
+}

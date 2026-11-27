@@ -7,6 +7,19 @@
 screenshot.png
 shots/
 
+# Подготовительные материалы, отдельные лаборатории и локальные источники
+prep/
+backend/
+ai-engine/
+compose.yaml
+STATUS.md
+promt.md
+MoveLogic_Full_Specification*.pdf
+хак2.zip
+.DS_Store
+.claude/
+.mcp.json
+
 # Design-board comments live on the platform; design/comments/ is the local mirror of the
 # open ones (`lecodes design comments pull`) — read by Claude, but pushing it back as
 # project files would only duplicate the database.

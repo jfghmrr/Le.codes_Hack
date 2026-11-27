@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "classes": [
+    { "id": 1, "canonical": "chair", "sources": { "coco": "chair", "open_images": "Chair" } },
+    { "id": 2, "canonical": "sofa", "sources": { "coco": "couch", "open_images": "Couch" } },
+    { "id": 3, "canonical": "bed", "sources": { "coco": "bed", "open_images": "Bed" } },
+    { "id": 4, "canonical": "table", "sources": { "coco": "dining table", "open_images": "Table" } }
+  ],
+  "unknown_policy": "map_to_unknown_and_require_user_confirmation"
+}

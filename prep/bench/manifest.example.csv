@@ -1,0 +1,4 @@
+sample_id,room_id,split,shard,source,source_id,local_path,sha256,image_license,annotation_license,attribution_status,consent_status,annotation_kind
+demo-train-001,room-demo-a,train,train-000,synthetic,generated-001,fixtures/not-present/demo-001.jpg,aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,project-fixture,project-fixture,verified,not_applicable,instance_mask
+demo-val-001,room-demo-b,val,val-000,synthetic,generated-002,fixtures/not-present/demo-002.jpg,bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,project-fixture,project-fixture,verified,not_applicable,instance_mask
+demo-test-001,room-demo-c,test,test-000,synthetic,generated-003,fixtures/not-present/demo-003.jpg,cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc,project-fixture,project-fixture,verified,not_applicable,instance_mask

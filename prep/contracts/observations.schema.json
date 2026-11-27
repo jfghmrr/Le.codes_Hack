@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "MoveLogic FurnitureObservations v1",
+  "type": "object",
+  "required": ["schema_version", "observations"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"const": 1},
+    "observations": {
+      "type": "array", "maxItems": 80,
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["photo_index", "category", "bbox"],
+        "properties": {
+          "photo_index": {"type": "integer", "minimum": 0, "maximum": 4},
+          "category": {"enum": ["chair", "sofa", "bed", "table", "armchair", "wardrobe", "dresser", "nightstand", "unknown"]},
+          "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+          "bbox": {
+            "type": "object", "additionalProperties": false,
+            "required": ["x_min", "y_min", "x_max", "y_max"],
+            "properties": {
+              "x_min": {"type": "number", "minimum": 0, "exclusiveMaximum": 1},
+              "y_min": {"type": "number", "minimum": 0, "exclusiveMaximum": 1},
+              "x_max": {"type": "number", "exclusiveMinimum": 0, "maximum": 1},
+              "y_max": {"type": "number", "exclusiveMinimum": 0, "maximum": 1}
+            }
+          }
+        }
+      }
+    }
+  }
+}
