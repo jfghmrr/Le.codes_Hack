@@ -42,17 +42,14 @@ services:
       vision:
         condition: service_started
   # Internal only: no published port; the API reaches it on the compose network.
+  # The image carries its pinned weights (MOVELOGIC_MODEL_DIR=/models).
   vision:
     build: ./ai-engine
     environment:
       MOVELOGIC_WORKER_KEY: ${MOVELOGIC_WORKER_KEY:?set MOVELOGIC_WORKER_KEY}
-      MOVELOGIC_MODEL_DIR: /model-cache
       MOVELOGIC_TORCH_THREADS: ${MOVELOGIC_TORCH_THREADS:-4}
-    volumes:
-      - models:/model-cache
     expose:
       - '7317'
 volumes:
   pgdata:
-  models:
   scans:
