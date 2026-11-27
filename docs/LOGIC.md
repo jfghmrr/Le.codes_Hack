@@ -1,0 +1,43 @@
+# MoveLogic logic, rules and invariants
+
+Companion to [ARCHITECTURE.md](ARCHITECTURE.md). Data shapes and conventions are defined in [contracts/README.md](../contracts/README.md).
+
+## Main scenario
+
+Welcome → guest or sign-in → My spaces → new scan → 1–8 photos → upload → processing with real stages → review of the proposal → confirm → space with an immutable source scene → editor → move/rotate/add/remove → collision check → "Как переставить" → Rust route → step-by-step playback → save as a variant → compare with the source → optional publication.
+
+## Scan lifecycle
+
+1. The app uploads `capture` JSON and frames to `POST /api/v2/scans` with a bearer token. Limits: 1–8 frames, 12 MiB each, 64 MiB in total, JPEG/PNG/WebP by magic bytes.
+2. The Rust API stores originals privately, makes previews, creates a `queued` job. A repeated `request_id` returns the same job; a different payload under it is a conflict.
+3. A worker task claims the job, calls the CV worker, polls its stage (`decode → segmentation → depth → geometry → registration → fusion`), validates the SceneProposal and stores it (`ready`) or fails with a code. Only transient errors are retried, at most three attempts.
+4. Originals are deleted when the job ends. Previews and the result expire after 7 days. Leaving the screen does not cancel the job; the app can resume waiting.
+
+## CV pipeline rules
+
+- Detected categories: chair, sofa (COCO couch), bed, table (COCO dining table). Other furniture is added by the person; the detector is not used for doors or windows.
+- Depth is a model estimate in metres (planar Z). It is never labelled as a measurement. `calibration.scale_method` stays `monocular_metric_prior` until the person enters a known length (`user_reference`).
+- Floor: the lowest well-supported horizontal plane below the camera (normals within 60° of the camera's up axis, table tops rejected by height). No floor → the photo cannot place objects.
+- Walls: dominant horizontal-normal directions folded to 90°; per direction the outermost tall plane in front of the camera. A side nobody saw is `bounded` by cameras and furniture, not invented.
+- Objects: robust extents of the visible surface. A hidden extent is completed from the category size prior only when the camera could not see over the object; such objects are `partial`. Without enough depth points the object is placed from its floor contact with typical size (`prior`).
+- Registration: photos are related by rotation about the vertical, floor translation and scale; accepted with ≥ 15 inliers, ≥ 20 % inlier ratio, ≥ 0.25 m spread and < 0.2 m residual. Unregistered photos keep their observations but do not move objects.
+- Fusion: one observation per photo per object; chair and sofa labels may merge (armchairs); observed extents are lower bounds across photos.
+- Levels: L0 detections only, L1 one photo with geometry, L2 two or more registered photos.
+
+## Geometry status and planning
+
+`unknown`, `prior`, `estimated`, `partial` are drafts; `measured` (sensor) and `user_confirmed` (the person) are usable by the physical planner. Confirming the review marks the room and existing objects `user_confirmed`. Virtual (catalog) objects are excluded from physical moves. Planner statuses are distinct: `search_budget_exhausted` is a time limit, not proof that a move is impossible.
+
+## Identity, ownership and tokens
+
+- Guests have a platform session; signing in moves the session's spaces to the account.
+- The Rust API trusts only `mlt1` tokens signed with `MOVELOGIC_API_SECRET` (15 minutes). A resource belongs to the token's `uid` when present, otherwise to its `sid`; foreign resources answer 404.
+- Preview images use signed URLs (one hour) because image views cannot send headers.
+
+## Privacy
+
+Photos go only to the MoveLogic server, are processed, and the originals are deleted. Logs carry no image data, tokens or EXIF. The public gallery receives a sanitized copy of a scene (no scan ids, observation ids, confidences or uncertainty) and only after an explicit publish action.
+
+## Error handling
+
+Every API error is `{"error": {"code", "retryable", "message"}}`. The app maps codes to Russian text and retries only on a user action. Worker overload is `429` and retried by the Rust job loop, not by the person.
