@@ -57,6 +57,13 @@ Times are Moscow time. The LeCodes48 contest stage starts on 2026-11-27 at 20:00
 - Planner: when every order of direct moves fails, one moving object may be parked at a free pose (grid 0.3 m, nearest 10 candidates that keep other goals clear), the others move, then it continues to its goal; parked steps carry `temporary: true`. `no_path_in_model` is reported only after both phases ran without hitting the time budget. Ten scenario tests (swap via parking, free order without parking, turning through a 0.8 m gap, start collision, goal on an item or through a wall, non-finite input, duplicate ids and too many moves, rotation sweep hitting a neighbour, deterministic output) with an independent replay check of every segment. Rust totals: 61 unit + 12 integration tests, clippy clean.
 - Integration note: clients must allow a repeated object id in `ordered_steps` (a parked object appears twice).
 
+### Handoff (19:55–20:10)
+
+- Background work stopped: local API and worker servers, the OWLv2 download (resumable), the client workflow. The workflow's five builder branches and the integrator's merge are preserved as `wip/app-scene-core`, `wip/app-lecodes-backend`, `wip/app-capture-review`, `wip/app-editor-planner`, `wip/app-shell-social` and `wip/app-integration`.
+- Verified `wip/app-integration` in an isolated export: compile 1020 KB with the new screens, 10/10 flows, 2/2 unit suites; LeCodes `apiToken()` vectors byte-identical to the Python reference minter accepted by the Rust API. Found that `lecodes` run inside nested worktrees builds the parent project; documented in HANDOFF.
+- Added `AGENTS.md` and `docs/HANDOFF.md` (state, evidence, remaining work, commands, pitfalls, blockers); refreshed STATUS and README.
+- The approved one-time author rewrite of this session's earlier commits to `coder-smookki <medved3loy@yandex.ru>` (dates kept) and the force-push of `movelogic-v2` happen with this handoff; commit IDs quoted above refer to the rewritten history.
+
 ### In progress
 
-- App v2 and LeCodes backend by a five-track workflow, then integration and review.
+- Nothing is running. Next steps: docs/HANDOFF.md §5.

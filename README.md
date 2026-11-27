@@ -31,4 +31,4 @@ ai-engine/.venv/bin/python -I ai-engine/bench/synthetic_bench.py 20 1000
 
 Сквозная проверка серверной части на реальном фото (воркер и API запущены, переменные из `.env` экспортированы): `ai-engine/.venv/bin/python -I prep/labs/e2e/backend_e2e.py ФОТО.jpg`. Она проверяет токен, загрузку, очередь, распознавание, подписанное превью, идемпотентность и изоляцию владельцев. Headless-тесты LeCodes не проверяют камеру, AR и нативный рендер: их проверяют на устройстве.
 
-[Состояние прототипа](STATUS.md) · [Архитектура](docs/ARCHITECTURE.md) · [Логика и правила](docs/LOGIC.md) · [История изменений](docs/CHANGES.md) · [Контракты v2](contracts/README.md) · [Происхождение наработок](prep/provenance.md)
+[Передача дел и что осталось сделать](docs/HANDOFF.md) · [Инструкции для агентов](AGENTS.md) · [Состояние прототипа](STATUS.md) · [Архитектура](docs/ARCHITECTURE.md) · [Логика и правила](docs/LOGIC.md) · [История изменений](docs/CHANGES.md) · [Контракты v2](contracts/README.md) · [Происхождение наработок](prep/provenance.md)
