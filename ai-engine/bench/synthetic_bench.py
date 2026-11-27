@@ -190,10 +190,23 @@ def summarize(rows: list[dict]) -> dict:
     }
 
 
+def run_info() -> dict:
+    import platform
+    import subprocess
+
+    try:
+        commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
+        dirty = bool(subprocess.run(["git", "status", "--porcelain", "--", "."], capture_output=True, text=True).stdout.strip())
+    except (OSError, subprocess.CalledProcessError):
+        commit, dirty = "unknown", True
+    return {"commit": commit, "uncommitted_changes": dirty, "machine": platform.machine(), "processor": platform.processor(),
+            "system": platform.platform(), "python": platform.python_version()}
+
+
 if __name__ == "__main__":
     count = int(sys.argv[1]) if len(sys.argv) > 1 else 20
     seed0 = int(sys.argv[2]) if len(sys.argv) > 2 else 1000
     rows = [run_room(seed0 + i) for i in range(count)]
-    print(json.dumps({"benchmark": "synthetic-geometry-v1", "conditions": {"photos_per_room": 3, "depth_scale_bias": "U(0.9, 1.1) per photo",
+    print(json.dumps({"benchmark": "synthetic-geometry-v1", "run": run_info(), "seeds": [seed0, seed0 + count - 1], "conditions": {"photos_per_room": 3, "depth_scale_bias": "U(0.9, 1.1) per photo",
                       "depth_noise": "3 % smooth warp (bicubic 4x3 field) + 0.3 % speckle", "masks": "ground truth", "image": list(SIZE)},
                       "summary": summarize(rows), "rooms": rows}, indent=1))
