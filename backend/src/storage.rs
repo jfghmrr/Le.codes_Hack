@@ -93,7 +93,11 @@ impl Storage {
             else {
                 continue;
             };
-            let metadata = entry.metadata().await?;
+            let metadata = match entry.metadata().await {
+                // Removed while listing.
+                Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+                metadata => metadata?,
+            };
             if metadata.is_dir() {
                 found.push((id, metadata.modified().unwrap_or(SystemTime::UNIX_EPOCH)));
             }

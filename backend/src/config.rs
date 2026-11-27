@@ -51,7 +51,7 @@ impl Default for WorkerConfig {
             lease: Duration::from_secs(30),
             heartbeat: Duration::from_secs(10),
             idle_poll: Duration::from_secs(1),
-            retry_backoff: Duration::from_secs(3),
+            retry_backoff: Duration::from_secs(10),
             gc_interval: Duration::from_secs(3600),
         }
     }

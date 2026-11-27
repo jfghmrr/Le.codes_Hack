@@ -1,5 +1,6 @@
-use movelogic_backend::{App, config::Config};
-use std::process::ExitCode;
+use movelogic_backend::{App, StartError, config::Config};
+use std::{process::ExitCode, time::Duration};
+use tokio::sync::watch;
 use tracing_subscriber::EnvFilter;
 
 #[tokio::main]
@@ -25,13 +26,27 @@ async fn main() -> ExitCode {
     }
 }
 
-async fn run(config: Config) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+async fn run(config: Config) -> Result<(), StartError> {
     let app = App::new(&config).await?;
     let listener = tokio::net::TcpListener::bind(config.listen).await?;
+    let (stop, stopped) = watch::channel(false);
+    let tasks = app.spawn_background(stopped);
     tracing::info!(addr = %listener.local_addr()?, "MoveLogic API listening");
-    axum::serve(listener, app.router())
+    let served = axum::serve(listener, app.router())
         .with_graceful_shutdown(shutdown_signal())
-        .await?;
+        .await;
+    // Stop claiming; a job in progress goes back to the queue.
+    let _ = stop.send(true);
+    let drained = tokio::time::timeout(Duration::from_secs(10), async {
+        for task in tasks {
+            let _ = task.await;
+        }
+    })
+    .await;
+    if drained.is_err() {
+        tracing::warn!("background tasks did not stop in time");
+    }
+    served?;
     Ok(())
 }
 
