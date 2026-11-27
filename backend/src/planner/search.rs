@@ -52,6 +52,9 @@ enum Status {
 pub struct Step {
     object_id: String,
     waypoints: Vec<Pose>,
+    /// The object is moved aside to a parking pose and moved on again in a later step.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    temporary: bool,
 }
 
 #[derive(Serialize)]
@@ -144,7 +147,12 @@ pub fn plan_sequence(request: SequenceRequest) -> PlanResult {
         exhausted: false,
         expanded: 0,
     };
-    let steps = search.visit(&request, &request.objects, &moves);
+    let mut steps = search.visit(&request, &request.objects, &moves);
+    if steps.is_none() && !search.exhausted {
+        // Direct moves in every order failed: try moving one object aside first (a swap needs this).
+        search.until = Instant::now() + Duration::from_secs(3);
+        steps = search.with_parking(&request, &moves);
+    }
     let status = if steps.is_some() {
         Status::Found
     } else if search.exhausted {
@@ -165,7 +173,54 @@ struct SequenceSearch {
     expanded: usize,
 }
 
+const PARKING_GRID: f64 = 0.3;
+const PARKING_CANDIDATES: usize = 10;
+
 impl SequenceSearch {
+    /// One moving object goes to a free parking pose, the others move in some order, then it goes to its goal.
+    fn with_parking(&mut self, request: &SequenceRequest, moves: &[usize]) -> Option<Vec<Step>> {
+        for &parked in moves {
+            for pose in parking_poses(request, parked) {
+                if Instant::now() >= self.until {
+                    self.exhausted = true;
+                    return None;
+                }
+                let mut aside = request.single(&request.objects, parked);
+                aside.goal = pose;
+                let first = plan(aside);
+                self.expanded += first.expanded;
+                if first.status != Status::Found {
+                    continue;
+                }
+                let mut room = request.objects.clone();
+                room[parked].rect.pose = pose;
+                let rest: Vec<_> = moves.iter().copied().filter(|&i| i != parked).collect();
+                let Some(middle) = self.visit(request, &room, &rest) else {
+                    if self.exhausted {
+                        return None;
+                    }
+                    continue;
+                };
+                for &i in &rest {
+                    room[i].rect.pose = room[i].goal.unwrap_or(room[i].rect.pose);
+                }
+                let last = plan(request.single(&room, parked));
+                self.expanded += last.expanded;
+                if last.status != Status::Found {
+                    continue;
+                }
+                let mut steps = first.ordered_steps;
+                for step in &mut steps {
+                    step.temporary = true;
+                }
+                steps.extend(middle);
+                steps.extend(last.ordered_steps);
+                return Some(steps);
+            }
+        }
+        None
+    }
+
     fn visit(
         &mut self,
         request: &SequenceRequest,
@@ -203,6 +258,51 @@ impl SequenceSearch {
     }
 }
 
+/// Free poses for `index` with everything else where it stands now, nearest first; goals of the other
+/// moving objects are kept clear so the parked object does not block them.
+fn parking_poses(request: &SequenceRequest, index: usize) -> Vec<Pose> {
+    let here = request.single(&request.objects, index);
+    let start = here.object.pose;
+    let mut goals_clear = here.clone_with_obstacles(
+        request
+            .objects
+            .iter()
+            .enumerate()
+            .filter(|&(i, _)| i != index)
+            .flat_map(|(_, o)| {
+                let mut at_goal = o.rect;
+                at_goal.pose = o.goal.unwrap_or(o.rect.pose);
+                [o.rect, at_goal]
+            })
+            .collect(),
+    );
+    goals_clear.goal = start;
+    let mut found = Vec::new();
+    let columns = (request.room_width_m / PARKING_GRID) as i32;
+    let rows = (request.room_depth_m / PARKING_GRID) as i32;
+    for cx in 1..columns {
+        for cz in 1..rows {
+            for turn in [0.0, 90.0] {
+                let pose = Pose {
+                    x: cx as f64 * PARKING_GRID,
+                    z: cz as f64 * PARKING_GRID,
+                    yaw_deg: (start.yaw_deg + turn).rem_euclid(360.0),
+                };
+                if goals_clear.fits(pose, CLEARANCE) {
+                    found.push(pose);
+                }
+            }
+        }
+    }
+    found.sort_by(|a, b| {
+        let da = (a.x - start.x).hypot(a.z - start.z);
+        let db = (b.x - start.x).hypot(b.z - start.z);
+        da.total_cmp(&db)
+    });
+    found.truncate(PARKING_CANDIDATES);
+    found
+}
+
 fn axes(pose: Pose) -> [Point; 2] {
     let (s, c) = pose.yaw_deg.to_radians().sin_cos();
     [(c, -s), (s, c)]
@@ -221,6 +321,18 @@ fn angular_difference(a: f64, b: f64) -> f64 {
 }
 
 impl PlanRequest {
+    fn clone_with_obstacles(&self, obstacles: Vec<Rect>) -> PlanRequest {
+        PlanRequest {
+            schema_version: self.schema_version,
+            room_width_m: self.room_width_m,
+            room_depth_m: self.room_depth_m,
+            object_id: self.object_id.clone(),
+            object: self.object,
+            goal: self.goal,
+            obstacles,
+        }
+    }
+
     fn adequate(&self) -> bool {
         let valid_pose =
             |p: Pose| p.x.is_finite() && p.z.is_finite() && (0.0..360.0).contains(&p.yaw_deg);
@@ -310,6 +422,7 @@ pub fn plan(request: PlanRequest) -> PlanResult {
         ordered_steps: vec![Step {
             object_id: request.object_id.clone(),
             waypoints,
+            temporary: false,
         }],
     };
     if request.edge(start, goal) {
@@ -474,5 +587,294 @@ mod tests {
         };
         assert!(input.fits(start, CLEARANCE) && input.fits(goal, CLEARANCE));
         assert!(!input.edge(start, goal));
+    }
+}
+
+#[cfg(test)]
+mod scenario_tests {
+    use super::*;
+
+    fn rect(x: f64, z: f64, yaw_deg: f64, width_m: f64, depth_m: f64) -> Rect {
+        Rect {
+            pose: Pose { x, z, yaw_deg },
+            width_m,
+            depth_m,
+        }
+    }
+
+    fn place(id: &str, rect: Rect, goal: Option<Pose>) -> Placement {
+        Placement {
+            object_id: id.into(),
+            rect,
+            goal,
+        }
+    }
+
+    fn pose(x: f64, z: f64, yaw_deg: f64) -> Pose {
+        Pose { x, z, yaw_deg }
+    }
+
+    fn sequence(width: f64, depth: f64, objects: Vec<Placement>) -> SequenceRequest {
+        SequenceRequest {
+            schema_version: 1,
+            room_width_m: width,
+            room_depth_m: depth,
+            objects,
+        }
+    }
+
+    fn same(a: Pose, b: Pose) -> bool {
+        (a.x - b.x).hypot(a.z - b.z) < 1e-6 && angular_difference(a.yaw_deg, b.yaw_deg).abs() < 1e-6
+    }
+
+    /// Replays the plan step by step and re-checks every segment against the room at that moment.
+    fn verify(request: &SequenceRequest, result: &PlanResult) {
+        assert_eq!(result.status, Status::Found);
+        let mut room = request.objects.clone();
+        for step in &result.ordered_steps {
+            let index = room
+                .iter()
+                .position(|o| o.object_id == step.object_id)
+                .unwrap();
+            assert!(
+                same(step.waypoints[0], room[index].rect.pose),
+                "a step starts where the object stands"
+            );
+            let check = request.single(&room, index);
+            for pair in step.waypoints.windows(2) {
+                assert!(
+                    check.edge(pair[0], pair[1]),
+                    "segment {:?} -> {:?} collides",
+                    pair[0],
+                    pair[1]
+                );
+            }
+            room[index].rect.pose = *step.waypoints.last().unwrap();
+        }
+        for object in &room {
+            if let Some(goal) = object.goal {
+                assert!(
+                    same(object.rect.pose, goal),
+                    "{} ends at its goal",
+                    object.object_id
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn swapping_two_items_parks_one_aside() {
+        let input = sequence(
+            4.5,
+            3.0,
+            vec![
+                place(
+                    "a",
+                    rect(1.0, 1.5, 0.0, 0.8, 0.8),
+                    Some(pose(3.0, 1.5, 0.0)),
+                ),
+                place(
+                    "b",
+                    rect(3.0, 1.5, 0.0, 0.8, 0.8),
+                    Some(pose(1.0, 1.5, 0.0)),
+                ),
+            ],
+        );
+        let result = plan_sequence(sequence(4.5, 3.0, input.objects.clone()));
+        verify(&input, &result);
+        assert_eq!(result.ordered_steps.len(), 3);
+        assert!(result.ordered_steps[0].temporary);
+        assert_eq!(
+            result.ordered_steps[0].object_id,
+            result.ordered_steps[2].object_id
+        );
+        assert!(!result.ordered_steps[1].temporary && !result.ordered_steps[2].temporary);
+    }
+
+    #[test]
+    fn a_free_order_needs_no_parking() {
+        let input = sequence(
+            5.0,
+            0.9,
+            vec![
+                place(
+                    "first",
+                    rect(1.0, 0.45, 0.0, 0.6, 0.6),
+                    Some(pose(2.0, 0.45, 0.0)),
+                ),
+                place(
+                    "blocker",
+                    rect(2.0, 0.45, 0.0, 0.6, 0.6),
+                    Some(pose(3.5, 0.45, 0.0)),
+                ),
+            ],
+        );
+        let result = plan_sequence(sequence(5.0, 0.9, input.objects.clone()));
+        verify(&input, &result);
+        assert!(result.ordered_steps.iter().all(|s| !s.temporary));
+    }
+
+    #[test]
+    fn a_long_item_turns_to_pass_a_narrow_gap() {
+        // A partition across the room (kept 5 cm off the outer walls) leaves a 0.8 m gap; the 1.2 m side must turn along it.
+        let mut input = sequence(
+            4.0,
+            3.0,
+            vec![
+                place(
+                    "bench",
+                    rect(1.0, 1.5, 90.0, 1.2, 0.5),
+                    Some(pose(3.1, 2.2, 90.0)),
+                ),
+                place("wall_a", rect(2.0, 0.925, 0.0, 0.3, 1.75), None),
+                place("wall_b", rect(2.0, 2.775, 0.0, 0.3, 0.35), None),
+            ],
+        );
+        let result = plan_sequence(sequence(4.0, 3.0, input.objects.clone()));
+        input.objects[0].goal = Some(pose(3.1, 2.2, 90.0));
+        verify(&input, &result);
+        let turned = result.ordered_steps[0].waypoints.iter().any(|p| {
+            let off = angular_difference(p.yaw_deg, 0.0).abs();
+            off < 20.0 || off > 160.0
+        });
+        assert!(turned, "the bench must be turned to pass the gap");
+    }
+
+    #[test]
+    fn start_in_collision_is_insufficient_data() {
+        let result = plan_sequence(sequence(
+            4.0,
+            3.0,
+            vec![
+                place(
+                    "a",
+                    rect(1.0, 1.0, 0.0, 1.0, 1.0),
+                    Some(pose(3.0, 2.0, 0.0)),
+                ),
+                place("b", rect(1.4, 1.0, 0.0, 1.0, 1.0), None),
+            ],
+        ));
+        assert_eq!(result.status, Status::InsufficientData);
+    }
+
+    #[test]
+    fn goal_on_another_item_is_invalid() {
+        let result = plan_sequence(sequence(
+            4.0,
+            3.0,
+            vec![
+                place(
+                    "a",
+                    rect(1.0, 1.0, 0.0, 0.8, 0.8),
+                    Some(pose(3.0, 2.0, 0.0)),
+                ),
+                place("b", rect(3.0, 2.0, 0.0, 0.8, 0.8), None),
+            ],
+        ));
+        assert_eq!(result.status, Status::InvalidGoal);
+    }
+
+    #[test]
+    fn goal_through_the_wall_is_invalid() {
+        let result = plan_sequence(sequence(
+            4.0,
+            3.0,
+            vec![place(
+                "a",
+                rect(1.0, 1.0, 0.0, 0.8, 0.8),
+                Some(pose(3.8, 1.0, 0.0)),
+            )],
+        ));
+        assert_eq!(result.status, Status::InvalidGoal);
+    }
+
+    #[test]
+    fn non_finite_input_is_insufficient_data() {
+        let result = plan_sequence(sequence(
+            4.0,
+            3.0,
+            vec![place(
+                "a",
+                rect(f64::NAN, 1.0, 0.0, 0.8, 0.8),
+                Some(pose(3.0, 1.0, 0.0)),
+            )],
+        ));
+        assert_eq!(result.status, Status::InsufficientData);
+    }
+
+    #[test]
+    fn duplicate_ids_and_too_many_moves_are_rejected() {
+        let twice = sequence(
+            4.0,
+            3.0,
+            vec![
+                place(
+                    "a",
+                    rect(1.0, 1.0, 0.0, 0.5, 0.5),
+                    Some(pose(3.0, 1.0, 0.0)),
+                ),
+                place("a", rect(2.0, 2.0, 0.0, 0.5, 0.5), None),
+            ],
+        );
+        assert_eq!(plan_sequence(twice).status, Status::InsufficientData);
+        let crowd = (0..5)
+            .map(|i| {
+                place(
+                    &format!("o{i}"),
+                    rect(0.6 + i as f64 * 0.7, 0.6, 0.0, 0.4, 0.4),
+                    Some(pose(0.6 + i as f64 * 0.7, 2.2, 0.0)),
+                )
+            })
+            .collect();
+        assert_eq!(
+            plan_sequence(sequence(4.5, 3.0, crowd)).status,
+            Status::InsufficientData
+        );
+    }
+
+    #[test]
+    fn turning_in_place_can_hit_a_neighbour() {
+        let mut room = sequence(
+            4.0,
+            3.0,
+            vec![
+                place("long", rect(1.5, 1.5, 0.0, 1.6, 0.4), None),
+                place("next", rect(1.5, 2.25, 0.0, 0.6, 0.6), None),
+            ],
+        );
+        room.objects[0].goal = Some(pose(1.5, 1.5, 90.0));
+        let check = room.single(&room.objects, 0);
+        assert!(check.fits(pose(1.5, 1.5, 0.0), CLEARANCE));
+        assert!(
+            !check.edge(pose(1.5, 1.5, 0.0), pose(1.5, 1.5, 90.0)),
+            "the sweep reaches the neighbour"
+        );
+    }
+
+    #[test]
+    fn plans_are_deterministic() {
+        let make = || {
+            sequence(
+                4.5,
+                3.0,
+                vec![
+                    place(
+                        "a",
+                        rect(1.0, 1.5, 0.0, 0.8, 0.8),
+                        Some(pose(3.0, 1.5, 0.0)),
+                    ),
+                    place(
+                        "b",
+                        rect(3.0, 1.5, 0.0, 0.8, 0.8),
+                        Some(pose(1.0, 1.5, 0.0)),
+                    ),
+                ],
+            )
+        };
+        let (one, two) = (plan_sequence(make()), plan_sequence(make()));
+        assert_eq!(
+            serde_json::to_string(&one).unwrap(),
+            serde_json::to_string(&two).unwrap()
+        );
     }
 }
