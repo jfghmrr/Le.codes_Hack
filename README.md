@@ -1,39 +1,34 @@
 # MoveLogic
 
-Предварительный прототип планировщика мебели. Клиент работает на LeCodes, траектории рассчитывает Rust, мебель на фото распознаёт RF-DETR в Python. Начать можно с готовой гостиной или с фотографии. Для сцены по фото пользователь вводит размеры комнаты и подтверждает исходную расстановку.
+Планировщик перестановки мебели. Приложение работает на LeCodes: экраны, 3D-редактор, камера, учётные записи и галерея. Rust API принимает фото и ведёт задания распознавания, рассчитывает маршруты. Python-воркер находит мебель (RF-DETR Seg), оценивает глубину (Depth Anything V2), восстанавливает пол, стены и расстановку по нескольким ракурсам. Пользователь проверяет предложенную сцену, уточняет одну длину для масштаба и подтверждает её.
 
 ## Локальный запуск
 
-Запускайте команды в отдельных терминалах из корня репозитория. Понадобятся LeCodes CLI 2.14.3, Rust stable, `uv` и Python 3.12.
+Понадобятся LeCodes CLI 2.14.5, Rust stable, `uv`, Python 3.12 и PostgreSQL 16 или новее.
+
+1. Веса моделей (около 235 МБ, с проверкой контрольных сумм, докачка при обрыве):
+   `uv sync --directory ai-engine --locked && ai-engine/.venv/bin/python -I ai-engine/fetch_models.py`
+2. Скопируйте `.env.example` в `.env` и заполните: `DATABASE_URL` (например, `postgres:///movelogic_dev`), секреты `MOVELOGIC_API_SECRET` и `MOVELOGIC_WORKER_KEY` (`openssl rand -base64 48`), `MOVELOGIC_DATA_DIR`, `PUBLIC_MOVELOGIC_API=http://127.0.0.1:7318`. Файл `.env` не попадает ни в Git, ни в LeCodes.
+3. В отдельных терминалах из корня репозитория, после `set -a; . ./.env; set +a`:
 
 ~~~sh
 uv run --directory ai-engine --locked uvicorn worker:app --host 127.0.0.1 --port 7317
-MOVELOGIC_VISION_ORIGIN=http://127.0.0.1:7317 cargo run --locked --manifest-path backend/Cargo.toml
+cargo run --locked --manifest-path backend/Cargo.toml
 lecodes dev --entry main.ts
 ~~~
 
-При первом запуске Python скачивает pretrained-веса Seg Nano. После готовности `/health` Python возвращает `ready`. Для локального браузера укажите `http://127.0.0.1:7318` в разделе «Профиль» → «Настройки подключения». Перед запуском API задайте `MOVELOGIC_BROWSER_ORIGIN` с точным origin браузерного приложения, если требуется CORS. На телефоне укажите доступный с него HTTPS-адрес Rust API. Сервер по умолчанию слушает только loopback. Статусы задач распознавания хранятся в памяти до 10 минут, фотографии не сохраняются в PostgreSQL.
-
-Если задан `DATABASE_URL`, сервер применит миграции и проверит соединение через `/ready`. Docker Compose описывает локальные PostgreSQL, Rust и Python. Перед запуском задайте `POSTGRES_PASSWORD` и соответствующий `DATABASE_URL` с хостом `db`. Сборка контейнеров требует Docker Engine и Compose. Публичный запуск требует HTTPS, аутентификацию и права доступа.
+Воркер отвечает `loading`, пока модели загружаются в память, затем `ready`; `GET /ready` у Rust API проверяет базу, каталог файлов и воркер. Задания распознавания хранятся в PostgreSQL и переживают перезапуск. Оригиналы фото удаляются после обработки, превью и результат через 7 дней. Боевое развёртывание с HTTPS описано в [deploy/README.md](deploy/README.md).
 
 ## Проверки
 
 ~~~sh
 lecodes compile --entry main.ts -o /tmp/movelogic.js
 lecodes test --entry main.ts
-cargo test --locked --manifest-path backend/Cargo.toml
-lecodes test prep/labs/planner-live.flow.json --entry main.ts --no-flows --wait-network
+MOVELOGIC_TEST_DATABASE_URL=postgres:///movelogic_test cargo test --locked --manifest-path backend/Cargo.toml
+ai-engine/.venv/bin/python -m pytest ai-engine/tests
+ai-engine/.venv/bin/python -I ai-engine/bench/synthetic_bench.py 20 1000
 ~~~
 
-Headless проверяет навигацию, состояние сцены и изменения объектов. Для визуальной проверки WebGL откройте адрес `/web/` из вывода `lecodes dev`. Камеру, нативный рендеринг и запуск из LeStore проверяйте на устройстве.
-
-Для сквозного теста с фото запустите Python как выше и вторую копию Rust API с `MOVELOGIC_LISTEN=127.0.0.1:7320` и `MOVELOGIC_VISION_ORIGIN=http://127.0.0.1:7317`. Тест использует открытое фото только во временной директории.
-
-~~~sh
-test_dir=$(mktemp -d)
-cp prep/labs/scan-live.flow.json "$test_dir/"
-curl -fsSL 'https://images.unsplash.com/photo-1555041469-a586c61ea9bc?w=640' -o "$test_dir/movelogic-test-sofa.jpg"
-lecodes test "$test_dir/scan-live.flow.json" --entry main.ts --no-flows --wait-network
-~~~
+Сквозная проверка серверной части на реальном фото (воркер и API запущены, переменные из `.env` экспортированы): `ai-engine/.venv/bin/python -I prep/labs/e2e/backend_e2e.py ФОТО.jpg`. Она проверяет токен, загрузку, очередь, распознавание, подписанное превью, идемпотентность и изоляцию владельцев. Headless-тесты LeCodes не проверяют камеру, AR и нативный рендер: их проверяют на устройстве.
 
 [Состояние прототипа](STATUS.md) · [Архитектура](docs/ARCHITECTURE.md) · [Логика и правила](docs/LOGIC.md) · [История изменений](docs/CHANGES.md) · [Контракты v2](contracts/README.md) · [Происхождение наработок](prep/provenance.md)
