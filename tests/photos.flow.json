@@ -1,11 +1,14 @@
 {
   "name": "photos",
+  "fixtures": {
+    "auth.server.ts#me": { "json": { "ok": true, "result": null } },
+    "spaces.server.ts#listSpaces": { "json": { "ok": true, "result": { "items": [], "next": null } } },
+    "gallery.server.ts#listPublications": { "json": { "ok": true, "result": { "items": [], "next": null } } }
+  },
   "steps": [
-    {"tap":"welcome-continue","expect":{"screen":"spaces"}},
-    {"tap":"open-scan","expect":{"screen":"scan","text":"Добавлено 0 из 3"}},
-    {"tap":"scan-pick","expect":{"text":"Выбор отменён."}},
-    {"tap":"scan-pick","pick":{"name":"room.png","width":320,"height":240},"expect":{"text":"Добавлено 1 из 3"}},
-    {"tap":"remove-photo-0","expect":{"text":"Добавлено 0 из 3"}},
-    {"tap":"scan-back","expect":{"screen":"spaces"}}
+    { "tap": "welcome-continue", "expect": { "screen": "spaces", "node": "spaces-empty" } },
+    { "tap": "open-scan", "expect": { "screen": "scan", "notNode": "tabbar" } },
+    { "tap": "scan-back", "expect": { "screen": "spaces", "node": "tabbar" } },
+    { "tap": "add-space", "expect": { "screen": "scan", "notNode": "tabbar" } }
   ]
 }

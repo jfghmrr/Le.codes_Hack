@@ -1,0 +1,50 @@
+{
+  "registry": "https://cdn.le.codes/fonts/v1",
+  "faces": {
+    "manrope@400": {
+      "id": "manrope",
+      "family": "Manrope",
+      "weight": 400,
+      "italic": false,
+      "hash": "a13d9b41b0a4",
+      "spdx": "OFL-1.1",
+      "path": "assets/fonts/manrope-400.ttf"
+    },
+    "manrope@500": {
+      "id": "manrope",
+      "family": "Manrope",
+      "weight": 500,
+      "italic": false,
+      "hash": "f433e5d333be",
+      "spdx": "OFL-1.1",
+      "path": "assets/fonts/manrope-500.ttf"
+    },
+    "manrope@600": {
+      "id": "manrope",
+      "family": "Manrope",
+      "weight": 600,
+      "italic": false,
+      "hash": "6bad1a774228",
+      "spdx": "OFL-1.1",
+      "path": "assets/fonts/manrope-600.ttf"
+    },
+    "manrope@700": {
+      "id": "manrope",
+      "family": "Manrope",
+      "weight": 700,
+      "italic": false,
+      "hash": "b9584e099e0e",
+      "spdx": "OFL-1.1",
+      "path": "assets/fonts/manrope-700.ttf"
+    }
+  },
+  "families": {
+    "manrope": {
+      "spdx": "OFL-1.1",
+      "title": "Manrope",
+      "url": "https://fonts.google.com/specimen/Manrope",
+      "attribution": null,
+      "modifiedNotice": false
+    }
+  }
+}

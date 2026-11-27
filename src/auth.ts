@@ -1,0 +1,252 @@
+/**
+ * Identity on the LeCodes platform: the welcome screen, sign-in by emailed code or password, the optional password
+ * after a code sign-in, and the account state every screen reads. Guests use the platform's session of this device.
+ */
+import { claimScans } from "./api/rust"
+import { me, requestCode, setPassword, signInPassword, verifyCode } from "./server/auth.server"
+import type { Me } from "./server/types"
+import { Brand, Content, DetailScreen, Dialog, Field, Notice, PrimaryButton, ScreenHeader, SecondaryButton, TextButton, TextField,
+  caption, color, describeError, ErrorState, heading, isWide, label, muted, radius, space } from "./ui"
+
+/** undefined while the first check is pending or failed, null for a guest. */
+export const account = signal<Me | null | undefined>(undefined)
+/** Why the last account check failed; empty when it did not. */
+export const accountError = signal("")
+/** Bumped by every sign-in and sign-out: an answer to an older me() must not overwrite what happened since. */
+let accountChange = 0
+
+export async function refreshAccount() {
+  const asked = accountChange
+  accountError.value = ""
+  try {
+    const user = await me()
+    if (asked === accountChange) account.value = user
+  } catch (error) {
+    if (asked !== accountChange) return
+    if (error instanceof RpcError && error.status === 401) account.value = null
+    else accountError.value = describeError(error, "Не удалось проверить вход.")
+  }
+}
+
+/** The device is a guest now (sign-out, deleted account). */
+export function signedOut() {
+  accountChange++
+  account.value = null
+  accountError.value = ""
+}
+
+/**
+ * A 401 means this device is a guest: the session was revoked on another device, or the first check had not answered.
+ * Returns true when it was a 401.
+ */
+export function handleSessionLoss(error: unknown) {
+  if (!(error instanceof RpcError) || error.status !== 401) return false
+  const wasSignedIn = !!account.peek()
+  signedOut()
+  if (wasSignedIn) toast("Сеанс завершён. Войдите снова.")
+  return true
+}
+
+function signedIn(user: Me) {
+  accountChange++
+  account.value = user
+  accountError.value = ""
+  // Scans made as a guest on this device move to the account (Rust API). A failure leaves them with the guest session.
+  claimScans().catch(() => undefined)
+}
+
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const passwordOfferKey = (user: Me) => `movelogic.password-offer.${user.user_id}`
+
+/** Russian copy for the platform's sign-in refusals (docs: sign-in, email codes, passwords). */
+function signInError(error: unknown) {
+  const message = error instanceof RpcError ? error.message : ""
+  if (/try again in 30/i.test(message)) return "Новый код можно запросить через 30 секунд."
+  if (/too many codes/i.test(message)) return "Слишком много кодов подряд. Попробуйте позже."
+  if (/code expired/i.test(message)) return "Код устарел или запрошен на другом устройстве. Запросите новый."
+  if (/invalid code/i.test(message)) return "Неверный код. Проверьте цифры из письма."
+  if (/request a new code/i.test(message)) return "Слишком много попыток. Запросите новый код."
+  if (/too many attempts/i.test(message)) return "Слишком много попыток. Попробуйте через 10 минут."
+  if (/invalid login or password/i.test(message)) return "Неверная почта или пароль."
+  if (/invalid email/i.test(message)) return "Проверьте адрес почты."
+  if (/password must be/i.test(message)) return "Пароль должен быть не короче 8 символов."
+  if (error instanceof RpcError && error.status === 401) return "Неверная почта или пароль."
+  return describeError(error)
+}
+
+const roomImage = () => UIImage(asset("../assets/movelogic-room.jpg")).style({ width: "100%", height: "100%", objectFit: "contain" })
+
+export const privacyText = "Фото обрабатываются на сервере MoveLogic. Оригиналы удаляются после обработки, превью хранятся до 7 дней. " +
+  "В галерею попадает только то, что вы опубликуете сами."
+
+/** First launch. `enter` opens the app shell; sign-in screens are pushed on top and call it when done. */
+export function welcomeScreen(enter: () => void) {
+  const signIn = (mode: SignInMode) => { void Router.push(signInScreen(mode, enter)) }
+  const intro = UIColumn(
+    heading("Ваше пространство.\nВаши правила"),
+    label("Сфотографируйте комнату, переставьте мебель в 3D и узнайте, как её перенести.", 16, muted),
+  ).style({ gap: space.sm })
+  const actions = UIColumn(
+    PrimaryButton("Войти по почте", "welcome-email", () => signIn("code"), "mail"),
+    SecondaryButton("Войти с паролем", "welcome-password", () => signIn("password"), "key"),
+    TextButton("Попробовать без входа", "welcome-continue", enter),
+    caption("Без входа пространства хранятся в гостевой сессии этого устройства. Если позже войдёте по коду из письма, " +
+      "они перейдут в аккаунт.").style({ textAlign: "center" }),
+  ).style({ gap: space.xs })
+  return UIScreen(UIScrollable(UIColumn(
+    Brand(),
+    UIColumn(
+      UIColumn(roomImage()).style({ width: () => isWide() ? "50%" : "100%", height: () => isWide() ? 420 : 250,
+        backgroundColor: color.sceneBackground, borderRadius: radius.sheet, overflow: "hidden" }),
+      UIColumn(intro, actions, Notice(privacyText, "shield")).style({ gap: space.xl, flexShrink: 1,
+        flexGrow: () => isWide() ? 1 : 0, flexBasis: () => isWide() ? 0 : "auto" }),
+    ).style({ gap: space.xl, flexDirection: () => isWide() ? "row" : "column", alignItems: () => isWide() ? "center" : "stretch" }),
+  ).style({ width: "100%", maxWidth: 960, alignSelf: "center", gap: space.xl,
+    px: () => isWide() ? space.section : space.lg, py: space.xl })).named("welcome-scroll").style({ flexGrow: 1 }))
+    .named("welcome").style({ backgroundColor: color.background, pt: "safe-top", pb: "safe-bottom" })
+}
+
+export type SignInMode = "code" | "password"
+type Step = "email" | "code" | "set-password"
+
+/**
+ * Sign-in as a pushed screen. `done` runs after the account is known (and after the optional password step);
+ * the screen itself only pops on its back button.
+ */
+export function signInScreen(mode: SignInMode, done: (user: Me) => void) {
+  const step = signal<Step>("email")
+  const busy = signal(false)
+  const error = signal("")
+  const sentTo = signal("")
+  const resendAt = signal(0)
+  const now = signal(Date.now())
+  let ticker = 0
+  let user: Me | null = null
+
+  const email = TextField("signin-email", "Ваша почта", { type: "email", maxLength: 254 })
+  const code = TextField("signin-code", "6 цифр", { type: "number", maxLength: 6 })
+  const password = TextField("signin-password", "Пароль", { type: "password", maxLength: 128 })
+  const newPassword = TextField("password-new", "Не короче 8 символов", { type: "password", maxLength: 128 })
+
+  const run = async (work: () => Promise<void>) => {
+    if (busy.value) return
+    busy.value = true
+    error.value = ""
+    try { await work() } catch (failure) { error.value = signInError(failure) } finally { busy.value = false }
+  }
+  const startTicker = () => {
+    clearInterval(ticker)
+    now.value = Date.now()
+    ticker = setInterval(() => { now.value = Date.now() }, 1000)
+  }
+  const secondsLeft = () => Math.max(0, Math.ceil((resendAt.value - now.value) / 1000))
+  const finish = (signedInUser: Me) => {
+    clearInterval(ticker)
+    done(signedInUser)
+  }
+
+  const sendCode = () => run(async () => {
+    const address = email.value.trim()
+    if (!emailPattern.test(address)) { error.value = "Проверьте адрес почты."; return }
+    await requestCode(address)
+    sentTo.value = address
+    code.value = ""
+    resendAt.value = Date.now() + 30_000
+    startTicker()
+    step.value = "code"
+  })
+  const verify = () => run(async () => {
+    const digits = code.value.replace(/\D/g, "")
+    if (digits.length !== 6) { error.value = "Введите 6 цифр из письма."; return }
+    user = await verifyCode(sentTo.value, digits)
+    signedIn(user)
+    clearInterval(ticker)
+    if (localStorage.getItem(passwordOfferKey(user))) { finish(user); return }
+    localStorage.setItem(passwordOfferKey(user), "1")
+    step.value = "set-password"
+  })
+  const savePassword = () => run(async () => {
+    if (newPassword.value.length < 8) { error.value = "Пароль должен быть не короче 8 символов."; return }
+    await setPassword(newPassword.value)
+    toast("Пароль сохранён")
+    if (user) finish(user)
+  })
+  const passwordSignIn = () => run(async () => {
+    const address = email.value.trim()
+    if (!emailPattern.test(address)) { error.value = "Проверьте адрес почты."; return }
+    if (!password.value) { error.value = "Введите пароль."; return }
+    const signedInUser = await signInPassword(address, password.value)
+    signedIn(signedInUser)
+    finish(signedInUser)
+  })
+
+  const shown = (value: Step) => () => step.value === value ? "flex" as const : "none" as const
+  const busyLabel = (idle: string, working: string) => () => busy.value ? working : idle
+  const errorLine = ErrorState(() => error.value)
+
+  // Only the form of this mode is built: a node has one parent, and both forms hold the email field.
+  const codeForm = () => UIColumn(
+    UIColumn(
+      Field("Почта", email, "Пришлём код из 6 цифр. Первый вход создаёт аккаунт."),
+      PrimaryButton(busyLabel("Получить код", "Отправляем…"), "signin-send-code", () => { void sendCode() }, "mail", () => busy.value),
+    ).style({ gap: space.md, display: shown("email") }),
+    UIColumn(
+      label(() => `Код отправлен на ${sentTo.value}. Он действует 10 минут.`, 15, muted),
+      Field("Код из письма", code),
+      PrimaryButton(busyLabel("Войти", "Проверяем…"), "signin-verify", () => { void verify() }, "check", () => busy.value),
+      TextButton(() => secondsLeft() > 0 ? `Новый код через ${secondsLeft()} с` : "Отправить код ещё раз", "signin-resend",
+        () => { void sendCode() }, "refresh", () => busy.value || secondsLeft() > 0),
+      TextButton("Изменить почту", "signin-change-email", () => { clearInterval(ticker); error.value = ""; step.value = "email" }),
+    ).style({ gap: space.md, display: shown("code") }),
+    UIColumn(
+      label("Задайте пароль", 20),
+      label("С паролем можно входить без кода. Если задать его сейчас, другие устройства выйдут из аккаунта.", 15, muted),
+      Field("Новый пароль", newPassword, "От 8 до 128 символов."),
+      PrimaryButton(busyLabel("Сохранить пароль", "Сохраняем…"), "password-save", () => { void savePassword() }, "key", () => busy.value),
+      TextButton("Не сейчас", "password-skip", () => { if (user) finish(user) }),
+    ).style({ gap: space.md, display: shown("set-password") }),
+  ).style({ gap: space.md })
+
+  const passwordForm = () => UIColumn(
+    Field("Почта", email),
+    Field("Пароль", password),
+    PrimaryButton(busyLabel("Войти", "Входим…"), "signin-password-submit", () => { void passwordSignIn() }, "key", () => busy.value),
+    caption("Пароль задаётся в профиле или сразу после входа по коду из письма."),
+    TextButton("Войти по коду из письма", "signin-use-code", () => { void Router.replace(signInScreen("code", done)) }, "mail"),
+  ).style({ gap: space.md })
+
+  // Signed in already on the password step: leaving it is the same as "Не сейчас".
+  const leave = () => {
+    clearInterval(ticker)
+    if (step.peek() === "set-password" && user) finish(user)
+    else Router.pop()
+  }
+  const screen = DetailScreen("sign-in",
+    ScreenHeader(mode === "code" ? "Вход по почте" : "Вход с паролем", "signin-back", leave),
+    Content(520,
+      mode === "code" ? codeForm() : passwordForm(),
+      errorLine,
+      Notice("Почту видите только вы. Другим людям показываем только никнейм.", "lock"),
+    ), true)
+  screen.onBack(leave)
+  screen.onClose(() => clearInterval(ticker))
+  screen.onOpen(() => { if (step.peek() === "code") startTicker() })
+  return screen
+}
+
+/** Opens sign-in over the current screen and returns to it afterwards. */
+export function openSignIn(mode: SignInMode) {
+  void Router.push(signInScreen(mode, () => Router.pop()))
+}
+
+/** For guests who tried something that needs an account. */
+export function signInPrompt(reason: string) {
+  const dialog = Dialog("signin-prompt", "Нужен вход",
+    label(reason, 15, muted),
+    UIColumn(
+      PrimaryButton("Войти по почте", "prompt-email", () => { dialog.hide(); openSignIn("code") }, "mail"),
+      SecondaryButton("Войти с паролем", "prompt-password", () => { dialog.hide(); openSignIn("password") }, "key"),
+      TextButton("Не сейчас", "prompt-cancel", () => dialog.hide()),
+    ).style({ gap: space.xs }))
+  dialog.show()
+}

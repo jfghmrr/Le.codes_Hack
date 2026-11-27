@@ -1,0 +1,232 @@
+/**
+ * "Профиль": guest or account, nickname and bio, own publications and favorites, the account's email (shown only to
+ * its owner), password, sign-out, account deletion, and the device's API server override under "Для разработчиков".
+ */
+import { apiBase, setApiBaseOverride } from "./api/rust"
+import { account, accountError, handleSessionLoss, openSignIn, privacyText, refreshAccount, signedOut } from "./auth"
+import { openPublication } from "./gallery"
+import { deleteAccount, setPassword, signOut } from "./server/auth.server"
+import { getProfile, listPublications, updateProfile } from "./server/gallery.server"
+import type { Me, Profile, PublicationSummary } from "./server/types"
+import { Avatar, CardGrid, Content, DangerButton, Dialog, ErrorState, Field, InlineLoading, InteriorCard, LoadFailed, MoreButton, Notice,
+  PrimaryButton, SecondaryButton, SectionHeader, Segment, SegmentedControl, TextArea, TextButton, TextField, caption, card, color,
+  confirmSheet, count, describeError, heading, label, muted, pagedList, space } from "./ui"
+
+function editProfileDialog(user: Me, saved: (profile: Profile) => void) {
+  const nickname = TextField("profile-nickname", "Никнейм", { maxLength: 32, value: user.nickname })
+  const bio = TextArea("profile-bio", "Пара слов о себе и своём доме", 300, user.bio)
+  const busy = signal(false)
+  const failure = signal("")
+  const dialog = Dialog("profile-edit", "Профиль",
+    Field("Никнейм", nickname, "Виден в галерее рядом с вашими публикациями и комментариями."),
+    Field("О себе", bio),
+    ErrorState(() => failure.value),
+    UIColumn(
+      PrimaryButton(() => busy.value ? "Сохраняем…" : "Сохранить", "profile-save", () => {
+        const name = nickname.value.trim()
+        if (name.length < 2) { failure.value = "Никнейм должен быть от 2 до 32 символов."; return }
+        busy.value = true
+        failure.value = ""
+        updateProfile({ nickname: name, bio: bio.value.trim() }).then(profile => {
+          saved(profile)
+          dialog.hide()
+          toast("Профиль сохранён")
+        }, error => { failure.value = describeError(error) }).finally(() => { busy.value = false })
+      }, "check", () => busy.value),
+      SecondaryButton("Отмена", "profile-edit-cancel", () => dialog.hide()),
+    ).style({ gap: space.xs }))
+  dialog.show()
+}
+
+function passwordDialog() {
+  const password = TextField("profile-new-password", "Не короче 8 символов", { type: "password", maxLength: 128 })
+  const busy = signal(false)
+  const failure = signal("")
+  const dialog = Dialog("profile-password", "Пароль для входа",
+    caption("С паролем можно входить без кода из письма. После сохранения другие устройства выйдут из аккаунта."),
+    Field("Новый пароль", password, "От 8 до 128 символов."),
+    ErrorState(() => failure.value),
+    UIColumn(
+      PrimaryButton(() => busy.value ? "Сохраняем…" : "Сохранить пароль", "profile-password-save", () => {
+        if (password.value.length < 8) { failure.value = "Пароль должен быть не короче 8 символов."; return }
+        busy.value = true
+        failure.value = ""
+        setPassword(password.value).then(() => {
+          dialog.hide()
+          toast("Пароль сохранён")
+        }, error => { failure.value = describeError(error) }).finally(() => { busy.value = false })
+      }, "key", () => busy.value),
+      SecondaryButton("Отмена", "profile-password-cancel", () => dialog.hide()),
+    ).style({ gap: space.xs }))
+  dialog.show()
+}
+
+/** The device's Rust API address for local runs. Hidden by default; the app works without it. */
+function developerSection() {
+  const open = signal(false)
+  const note = signal("")
+  const failure = signal("")
+  const current = () => { try { return apiBase() } catch { return "" } }
+  const base = signal(current())
+  const field = TextField("api-base", "https://адрес-сервера", { type: "url", maxLength: 200 })
+  const apply = (url: string | null) => {
+    note.value = ""
+    failure.value = ""
+    try {
+      if (!setApiBaseOverride(url)) { failure.value = "Адрес не принят. Проверьте формат адреса."; return }
+      base.value = current()
+      note.value = url ? "Адрес сохранён. Новые запросы пойдут на него." : "Используется адрес по умолчанию."
+    } catch {
+      failure.value = "Настройка адреса недоступна в этой сборке."
+    }
+  }
+  return card(
+    TextButton(() => open.value ? "Скрыть настройки для разработчиков" : "Для разработчиков", "profile-dev-toggle",
+      () => { open.value = !open.peek() }, "code"),
+    UIColumn(
+      caption("Адрес сервера обработки фото на этом устройстве. Нужен только для локального запуска."),
+      label(() => base.value ? `Сейчас: ${base.value}` : "Адрес по умолчанию не задан", 14, muted),
+      field,
+      PrimaryButton("Сохранить адрес", "api-save", () => apply(field.value.trim() || null), "check"),
+      SecondaryButton("Сбросить", "api-reset", () => { field.value = ""; apply(null) }, "refresh"),
+      label(() => note.value, 14, color.accentPressed).style({ display: () => note.value ? "flex" : "none" }),
+      ErrorState(() => failure.value),
+    ).style({ gap: space.xs, display: () => open.value ? "flex" : "none" }),
+  ).named("developer")
+}
+
+function guestView() {
+  return [
+    card(
+      UIRow(Avatar("Гость", 56), UIColumn(label("Гость", 22), caption("Вход не выполнен")).style({ gap: 2, flex: 1 }))
+        .style({ gap: space.md, alignItems: "center" }),
+      label("Пространства хранятся в гостевой сессии этого устройства. Войдите, чтобы открыть их на другом устройстве " +
+        "и публиковать планы в галерее.", 15, muted),
+      PrimaryButton("Войти по почте", "profile-signin-email", () => openSignIn("code"), "mail"),
+      SecondaryButton("Войти с паролем", "profile-signin-password", () => openSignIn("password"), "key"),
+      caption("При входе по коду из письма пространства гостя перейдут в аккаунт."),
+    ).named("profile-guest"),
+  ]
+}
+
+/** `leave` returns to the welcome screen; `register` hands the page the refresh it runs whenever the tab is shown. */
+function memberView(user: Me, leave: () => void, register: (refresh: () => void) => void) {
+  const stats = signal<Profile | null>(null)
+  const section = signal<"own" | "favorites">("own")
+  const loadStats = () => getProfile(null).then(profile => { stats.value = profile }, error => { handleSessionLoss(error) })
+  const own = pagedList<PublicationSummary>(after => listPublications({ search: null, room_type: null, sort: "new",
+    favorites_only: false, author_id: user.user_id, after }))
+  const favorites = pagedList<PublicationSummary>(after => listPublications({ search: null, room_type: null, sort: "new",
+    favorites_only: true, author_id: null, after }))
+  const refresh = () => {
+    void loadStats()
+    void (section.peek() === "own" ? own : favorites).reload(true)
+  }
+  register(refresh)
+
+  const signOutFlow = async () => {
+    const sure = await confirmSheet({ id: "signout", title: "Выйти из аккаунта?",
+      message: "Пространства останутся в аккаунте. На этом устройстве вы станете гостем.", confirm: "Выйти" })
+    if (!sure) return
+    try {
+      await signOut()
+      signedOut()
+      leave()
+    } catch (error) {
+      toast(describeError(error, "Не удалось выйти. Повторите попытку."))
+    }
+  }
+  const deleteFlow = async () => {
+    const sure = await confirmSheet({ id: "delete-account", title: "Удалить аккаунт?",
+      message: "Удалятся пространства, варианты, публикации, отметки и комментарии. Это нельзя отменить.",
+      confirm: "Удалить навсегда", destructive: true })
+    if (!sure) return
+    try {
+      await deleteAccount()
+      signedOut()
+      toast("Аккаунт удалён")
+      leave()
+    } catch (error) {
+      toast(describeError(error, "Не удалось удалить аккаунт."))
+    }
+  }
+
+  const publications = (list: typeof own, empty: string, id: string) => UIColumn(() => {
+    const status = list.status.value
+    if (status === "idle" || (status === "loading" && !list.items.value.length)) return [InlineLoading("Загружаем публикации…")]
+    if (status === "failed") return [LoadFailed(list.error.value, `${id}-retry`, () => { void list.reload() })]
+    if (!list.items.value.length) return [caption(empty)]
+    return [CardGrid(list.items.value.map(item => InteriorCard(item, () => openPublication(item.publication_id)))), MoreButton(list, `${id}-more`)]
+  }).style({ gap: space.md })
+
+  const showSection = (value: "own" | "favorites") => {
+    section.value = value
+    void (value === "own" ? own : favorites).reload(true)
+  }
+
+  return [
+    card(
+      UIRow(UIColumn(() => [Avatar(account.value?.nickname || user.email || "?", 56)]), UIColumn(
+        label(() => account.value?.nickname || "Без никнейма", 22).style({ lineClamp: 2 }),
+        caption(() => stats.value ? [count(stats.value.publications, ["публикация", "публикации", "публикаций"]),
+          `${count(stats.value.likes_received, ["отметка", "отметки", "отметок"])} «нравится»`].join(" · ") : "Аккаунт MoveLogic"),
+      ).style({ gap: 2, flex: 1, flexShrink: 1 })).style({ gap: space.md, alignItems: "center" }),
+      label(() => account.value?.bio || "Расскажите о себе: это увидят читатели ваших публикаций.", 15,
+        () => account.value?.bio ? color.textPrimary : muted),
+      SecondaryButton("Изменить профиль", "profile-edit", () => editProfileDialog(account.peek() ?? user, profile => {
+        const current = account.peek()
+        if (current) account.value = { ...current, nickname: profile.nickname, bio: profile.bio }
+        stats.value = profile
+      }), "edit"),
+    ).named("profile-card"),
+    UIColumn(
+      SegmentedControl([
+        Segment("Мои публикации", "profile-section-own", () => section.value === "own", () => showSection("own")),
+        Segment("Избранное", "profile-section-favorites", () => section.value === "favorites", () => showSection("favorites")),
+      ]),
+      UIColumn(publications(own, "Вы ещё ничего не публиковали. Опубликуйте план со страницы пространства.", "profile-own"))
+        .style({ display: () => section.value === "own" ? "flex" : "none" }),
+      UIColumn(publications(favorites, "В избранном пусто. Сохраняйте публикации кнопкой с закладкой.", "profile-favorites"))
+        .style({ display: () => section.value === "favorites" ? "flex" : "none" }),
+    ).style({ gap: space.md }),
+    card(
+      SectionHeader("Аккаунт"),
+      UIColumn(caption("Почта"), label(user.email ?? "Не указана", 16), caption("Видите только вы. В галерее её нет."))
+        .style({ gap: 2 }).named("profile-email"),
+      SecondaryButton("Задать или сменить пароль", "profile-password", passwordDialog, "key"),
+      SecondaryButton("Выйти", "profile-signout", () => { void signOutFlow() }, "logout"),
+      DangerButton("Удалить аккаунт", "profile-delete", () => { void deleteFlow() }, "userOff"),
+    ),
+  ]
+}
+
+export function profilePage(options: { signedOut: () => void }) {
+  // Rebuilt only when the person changes, not when their nickname or bio does.
+  const identity = computed(() => {
+    const user = account.value
+    return user === undefined ? "unknown" : user === null ? "guest" : user.user_id
+  })
+  // The member's stats and lists load while the tab is shown: when it opens, and when a sign-in happens on it.
+  let shown = false
+  let refreshMember: (() => void) | null = null
+  const body = UIColumn(() => {
+    const who = identity.value
+    refreshMember = null
+    if (who === "unknown") return accountError.value
+      ? [LoadFailed(accountError.value, "profile-retry", () => { void refreshAccount() })]
+      : [InlineLoading("Проверяем вход…")]
+    const user = account.peek()
+    return user ? memberView(user, options.signedOut, refresh => {
+      refreshMember = refresh
+      if (shown) refresh()
+    }) : guestView()
+  }).style({ gap: space.md })
+  return UIScreen(UIScrollable(Content(720,
+    heading("Профиль"),
+    body,
+    developerSection(),
+    Notice(privacyText, "shield"),
+  )).named("profile-scroll").style({ flexGrow: 1 })).named("profile").style({ backgroundColor: color.background, pt: "safe-top" })
+    .onOpen(() => { shown = true; refreshMember?.() })
+    .onClose(() => { shown = false })
+}
