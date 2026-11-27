@@ -278,6 +278,7 @@ class ObjectBox:
     axis_from: str  # "manhattan" | "pca" | "prior"
     points: int
     uncertainty: dict[str, float]
+    completed: tuple[bool, bool] = (False, False)  # width, depth filled from the prior
 
 
 def yaw_of(front_xz: np.ndarray) -> float:
@@ -387,7 +388,7 @@ def object_box(points_f: np.ndarray, category: str, camera_xz: np.ndarray, theta
     }
     return ObjectBox(centre=centre, yaw_deg=yaw_of(z_axis), width=float(width_m), depth=float(depth_m), height=height,
                      status="partial" if partial else "estimated", front_from=front_from, support=support,
-                     axis_from=axis_from, points=int(len(pts)), uncertainty=uncertainty)
+                     axis_from=axis_from, points=int(len(pts)), uncertainty=uncertainty, completed=(bool(w_done), bool(d_done)))
 
 
 def prior_box(contact_xz: np.ndarray, category: str, camera_xz: np.ndarray, theta: float | None) -> ObjectBox:
@@ -405,7 +406,7 @@ def prior_box(contact_xz: np.ndarray, category: str, camera_xz: np.ndarray, thet
     return ObjectBox(centre=centre, yaw_deg=yaw_of(front), width=prior.width[1], depth=prior.depth[1], height=prior.height[1],
                      status="prior", front_from="camera", support="unknown", axis_from="prior", points=0,
                      uncertainty={"position_m": round(0.25 + 0.1 * distance, 3), "width_m": 0.3, "depth_m": 0.3,
-                                  "height_m": 0.15, "yaw_deg": 45.0})
+                                  "height_m": 0.15, "yaw_deg": 45.0}, completed=(True, True))
 
 
 def floor_contact(mask: np.ndarray, k: Intrinsics, floor: FloorFrame, occluders: np.ndarray | None = None) -> np.ndarray | None:

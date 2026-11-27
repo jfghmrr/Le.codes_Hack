@@ -10,3 +10,9 @@ dependencies = [
     "pillow>=11,<13",
     "opencv-python-headless>=4.12,<5",
 ]
+
+[dependency-groups]
+dev = [
+    "jsonschema>=4.23,<5",
+    "pytest>=8,<10",
+]

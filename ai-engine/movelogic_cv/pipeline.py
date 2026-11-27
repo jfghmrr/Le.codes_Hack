@@ -1,0 +1,421 @@
+"""Scan → SceneProposal v2 (contracts/scene-proposal.schema.json)."""
+
+from __future__ import annotations
+
+import math
+import time
+from dataclasses import dataclass, field
+from typing import Callable
+
+import numpy as np
+from PIL import Image
+from scipy import ndimage
+
+from . import VERSION
+from .fusion import Candidate, FusedObject, RoomRect, associate, merge, transform_box, wall_votes
+from .geometry import (FloorFrame, Intrinsics, Manhattan, ObjectBox, backproject, ceiling_height, estimate_normals,
+                       fit_floor, fit_manhattan, floor_contact, object_box, prior_box)
+from .imageio import Photo, decode, dhash, near_duplicates, quality
+from .models import Instance, mask_polygon
+from .registration import Features, Similarity, extract_features, register
+
+GEOMETRY_SIDE = 512
+CATEGORY_ORDER = {"sofa": 0, "bed": 1, "table": 2, "chair": 3}
+
+
+@dataclass
+class FrameState:
+    index: int
+    frame_id: str
+    photo: Photo
+    quality: dict
+    instances: list[Instance] = field(default_factory=list)
+    depth: np.ndarray | None = None  # geometry resolution
+    k: Intrinsics | None = None  # geometry resolution
+    floor: FloorFrame | None = None
+    manhattan: Manhattan | None = None
+    ceiling: float | None = None
+    boxes: dict[str, ObjectBox] = field(default_factory=dict)  # observation id → box in this photo's floor frame
+    flags: dict[str, list[str]] = field(default_factory=dict)
+    depth_median: dict[str, float] = field(default_factory=dict)
+    features: Features | None = None
+
+
+def _rot_y(angle: float) -> np.ndarray:
+    """3D rotation about +Y in the complex convention used by Similarity."""
+    c, s = math.cos(angle), math.sin(angle)
+    return np.array([[c, 0.0, -s], [0.0, 1.0, 0.0], [s, 0.0, c]])
+
+
+class Reconstructor:
+    def __init__(self, segmenter, depth_estimator, seed: int = 7):
+        self.segmenter = segmenter
+        self.depth_estimator = depth_estimator
+        self.seed = seed
+
+    # ---- stages -------------------------------------------------------------------------------------------
+    def _frame_depth(self, fs: FrameState) -> None:
+        w, h = fs.photo.image.size
+        scale = GEOMETRY_SIDE / max(w, h)
+        gw, gh = max(16, round(w * scale)), max(16, round(h * scale))
+        fs.k = fs.photo.intrinsics.resized((w, h), (gw, gh))
+        fs.depth = self.depth_estimator(fs.photo.image, (gw, gh))
+
+    def _frame_geometry(self, fs: FrameState, rng: np.random.Generator) -> None:
+        w, h = fs.photo.image.size
+        depth = fs.depth
+        gh, gw = depth.shape
+        limit = getattr(self.depth_estimator, "max_depth", 20.0) * 0.98
+        valid = np.isfinite(depth) & (depth > 0.1) & (depth < limit)
+        points = backproject(np.where(valid, depth, 0.0), fs.k)
+        normals, ok = estimate_normals(points, valid)
+        masks = [np.asarray(Image.fromarray(inst.mask).resize((gw, gh), Image.Resampling.NEAREST), dtype=bool)
+                 for inst in fs.instances]
+        furniture = np.zeros((gh, gw), dtype=bool)
+        for m in masks:
+            furniture |= m
+        for n, (inst, m) in enumerate(zip(fs.instances, masks)):
+            oid = f"{fs.frame_id}-o{n}"
+            x0, y0, x1, y1 = inst.box
+            flags = []
+            if x0 <= 0.01 * w or y0 <= 0.01 * h or x1 >= 0.99 * w or y1 >= 0.99 * h:
+                flags.append("touches_border")
+            if inst.mask.mean() < 0.004:
+                flags.append("small")
+            inside = m & valid
+            if inside.any():
+                fs.depth_median[oid] = float(np.median(depth[inside]))
+            else:
+                flags.append("no_depth")
+            fs.flags[oid] = flags
+        fs.floor = fit_floor(points, normals, ok, valid, ~ndimage.binary_dilation(furniture, iterations=3), rng)
+        if fs.floor is None:
+            for oid in fs.flags:
+                fs.flags[oid].append("unplaced")
+            return
+        sel = valid & ok & ~furniture & ~fs.floor.inliers
+        pf = fs.floor.to_floor(points[sel])
+        nf = fs.floor.vectors_to_floor(normals[sel])
+        fs.manhattan = fit_manhattan(pf, nf, np.zeros(2))
+        fs.ceiling = ceiling_height(pf, nf)
+        theta = fs.manhattan.theta if fs.manhattan else None
+        for n, (inst, m) in enumerate(zip(fs.instances, masks)):
+            oid = f"{fs.frame_id}-o{n}"
+            inner = ndimage.binary_erosion(m, iterations=1) & valid
+            box = object_box(fs.floor.to_floor(points[inner]), inst.category, np.zeros(2), theta, fs.floor.height)
+            if box is None:
+                contact = floor_contact(m, fs.k, fs.floor, furniture & ~m)
+                if contact is not None:
+                    box = prior_box(contact, inst.category, np.zeros(2), theta)
+            if box is None:
+                fs.flags[oid].append("unplaced")
+                continue
+            if box.support == "elevated":
+                fs.flags[oid].append("elevated")
+            fs.boxes[oid] = box
+
+    # ---- main ---------------------------------------------------------------------------------------------
+    def run(self, capture: dict, frames: list[tuple[str, bytes]], on_stage: Callable[[str], None] = lambda s: None) -> dict:
+        rng = np.random.default_rng(self.seed)
+        timings: dict[str, float] = {}
+        started = time.perf_counter()
+
+        def stage(name: str):
+            on_stage(name)
+            return time.perf_counter()
+
+        t = stage("decode")
+        states = [FrameState(i, fid, photo, quality(photo.image)) for i, (fid, data) in enumerate(frames)
+                  for photo in [decode(fid, data)]]
+        for i in near_duplicates([dhash(fs.photo.image) for fs in states]):
+            states[i].quality["flags"].append("duplicate")
+        timings["decode"] = (time.perf_counter() - t) * 1000
+
+        t = stage("segmentation")
+        for fs in states:
+            fs.instances = self.segmenter(fs.photo.image)
+        timings["segmentation"] = (time.perf_counter() - t) * 1000
+
+        t = stage("depth")
+        for fs in states:
+            self._frame_depth(fs)
+        timings["depth"] = (time.perf_counter() - t) * 1000
+
+        t = stage("geometry")
+        for fs in states:
+            self._frame_geometry(fs, rng)
+        timings["geometry"] = (time.perf_counter() - t) * 1000
+
+        t = stage("registration")
+        usable = [fs for fs in states if fs.floor is not None and "duplicate" not in fs.quality["flags"]]
+        for fs in usable:
+            gray = np.asarray(fs.photo.image.convert("L"))
+            fs.features = extract_features(gray, fs.depth, fs.k, fs.floor)
+        priority = {fs.index: len(fs.boxes) + (fs.manhattan.support / 1e5 if fs.manhattan else 0.0) for fs in usable}
+        reference, placed = register({fs.index: fs.features for fs in usable}, priority, rng) if usable else (None, {})
+        timings["registration"] = (time.perf_counter() - t) * 1000
+
+        t = stage("fusion")
+        proposal = self._assemble(capture, states, reference, placed)
+        timings["fusion"] = (time.perf_counter() - t) * 1000
+        timings["total"] = (time.perf_counter() - started) * 1000
+        proposal["pipeline"]["timings_ms"] = {k: round(v) for k, v in timings.items()}
+        return proposal
+
+    def _assemble(self, capture: dict, states: list[FrameState], reference: int | None,
+                  placed: dict[int, tuple[Similarity, object]]) -> dict:
+        warnings: list[dict] = []
+        by_index = {fs.index: fs for fs in states}
+        order = sorted(placed, key=lambda i: (i != reference, -(placed[i][1].inliers if placed[i][1] else 10**6)))
+        # Reference Manhattan angle: the best-supported wall analysis among placed photos.
+        theta_ref = None
+        best_support = -1
+        for i in order:
+            m = by_index[i].manhattan
+            if m is not None and m.support > best_support:
+                sim = placed[i][0]
+                theta_ref = (m.theta + sim.angle) % (math.pi / 2)
+                best_support = m.support
+        # Candidates in the reference floor frame.
+        candidates: dict[int, list[Candidate]] = {}
+        for i in order:
+            fs, sim = by_index[i], placed[i][0]
+            camera = sim.apply_xz(np.zeros(2))
+            candidates[i] = [Candidate(i, oid, fs.instances[int(oid.rsplit("o", 1)[1])].category,
+                                       fs.instances[int(oid.rsplit("o", 1)[1])].score, transform_box(box, sim), camera)
+                             for oid, box in fs.boxes.items()]
+        fused: list[FusedObject] = [merge(c, theta_ref) for c in associate(order, candidates)]
+        # Room rectangle in the reference floor frame.
+        votes = []
+        cameras = []
+        for i in order:
+            fs, sim = by_index[i], placed[i][0]
+            cameras.append(sim.apply_xz(np.zeros(2)))
+            if fs.manhattan is not None and theta_ref is not None:
+                votes.extend(wall_votes(fs.manhattan, sim, theta_ref))
+        theta = theta_ref if theta_ref is not None else 0.0
+        corners = []
+        for obj in fused:
+            a = math.radians(obj.yaw_deg)
+            front, right = np.array([math.sin(a), math.cos(a)]), np.array([math.cos(a), -math.sin(a)])
+            for sx in (-0.5, 0.5):
+                for sz in (-0.5, 0.5):
+                    corners.append(obj.centre + right * sx * obj.width + front * sz * obj.depth)
+        cameras_arr = np.array(cameras) if cameras else np.zeros((0, 2))
+        soft = np.array(corners) if corners else np.zeros((0, 2))
+        room = self._room(theta, votes, cameras_arr, np.vstack([cameras_arr, soft]) if len(soft) else cameras_arr)
+        world = self._world_similarity(room)
+        x_size = -room.offsets[2] - room.offsets[0]
+        z_size = -room.offsets[3] - room.offsets[1]
+
+        # Optional scale from the person's known room size.
+        scale_method, scale_factor = "monocular_metric_prior", 1.0
+        hint = capture.get("room_hint") or {}
+        if reference is not None and hint:
+            ratios = []
+            for value in (hint.get("width_m"), hint.get("depth_m")):
+                if value:
+                    pairs = []
+                    if room.status[0] == room.status[2] == "observed":
+                        pairs.append(value / x_size)
+                    if room.status[1] == room.status[3] == "observed":
+                        pairs.append(value / z_size)
+                    if pairs:
+                        ratios.append(min(pairs, key=lambda r: abs(math.log(r))))
+            ratios = [r for r in ratios if 0.6 < r < 1.6]
+            if ratios:
+                scale_factor = float(np.median(ratios))
+                scale_method = "user_reference"
+        k_s = scale_factor
+
+        objects_json = []
+        observation_object: dict[str, str] = {}
+        fused.sort(key=lambda o: (CATEGORY_ORDER[o.category], float(world.apply_xz(o.centre)[0])))
+        for n, obj in enumerate(fused):
+            oid = f"o{n}"
+            for m in obj.members:
+                observation_object[m.observation_id] = oid
+            centre = world.apply_xz(obj.centre) * k_s
+            objects_json.append({
+                "object_id": oid,
+                "category": obj.category,
+                "position": {"x": round(float(centre[0]), 3), "y": 0.0, "z": round(float(centre[1]), 3)},
+                "yaw_deg": round((obj.yaw_deg + world.yaw_delta_deg) % 360.0, 2) % 360.0,
+                "yaw_ambiguous": bool(obj.yaw_ambiguous),
+                "dimensions": {"width_m": round(float(np.clip(obj.width * k_s, 0.2, 4.0)), 3),
+                               "depth_m": round(float(np.clip(obj.depth * k_s, 0.2, 4.0)), 3),
+                               "height_m": round(float(np.clip(obj.height * k_s, 0.2, 3.0)), 3)},
+                "geometry_status": obj.status,
+                "geometry_source": obj.source,
+                "observation_ids": [m.observation_id for m in obj.members],
+                "category_confidence": round(float(obj.score), 3),
+                "uncertainty": {k: (round(v * k_s, 3) if k != "yaw_deg" else v) for k, v in obj.uncertainty.items()},
+                "support": obj.support,
+                "frames_seen": len({m.frame for m in obj.members}),
+            })
+            if obj.status == "prior":
+                warnings.append({"code": "object_from_prior", "object_id": oid})
+            x, z = centre
+            if not (-0.05 <= x <= x_size * k_s + 0.05 and -0.05 <= z <= z_size * k_s + 0.05):
+                warnings.append({"code": "object_outside_room", "object_id": oid})
+        for a in range(len(objects_json)):
+            for b in range(a):
+                oa, ob = objects_json[a], objects_json[b]
+                if oa["category"] == ob["category"]:
+                    d = math.hypot(oa["position"]["x"] - ob["position"]["x"], oa["position"]["z"] - ob["position"]["z"])
+                    if d < 0.35 * max(oa["dimensions"]["width_m"], ob["dimensions"]["width_m"]):
+                        warnings.append({"code": "possible_duplicate", "object_id": oa["object_id"]})
+
+        frames_json, observations_json = [], []
+        intrinsics_sources = set()
+        for fs in states:
+            sim_entry = placed.get(fs.index)
+            k_full = fs.photo.intrinsics
+            intrinsics_sources.add(k_full.source)
+            w, h = fs.photo.image.size
+            frame = {
+                "frame_id": fs.frame_id, "index": fs.index, "width": w, "height": h,
+                "intrinsics": {"fx": round(k_full.fx, 2), "fy": round(k_full.fy, 2), "cx": round(k_full.cx, 2),
+                               "cy": round(k_full.cy, 2), "source": k_full.source},
+                "quality": fs.quality,
+                "floor": {"status": "not_found"},
+                "pose": {"status": "unregistered"},
+            }
+            if fs.quality["flags"]:
+                warnings.append({"code": "duplicate_frames" if "duplicate" in fs.quality["flags"] else "low_quality_frame",
+                                 "frame_id": fs.frame_id})
+            if fs.floor is not None:
+                s = sim_entry[0].scale if sim_entry else 1.0
+                frame["floor"] = {"status": "found", "inlier_ratio": round(min(1.0, fs.floor.inlier_ratio), 3),
+                                  "camera_height_m": round(min(4.99, fs.floor.height * s * k_s), 3),
+                                  "pitch_deg": round(fs.floor.pitch_deg, 2), "roll_deg": round(fs.floor.roll_deg, 2)}
+            else:
+                warnings.append({"code": "floor_not_found", "frame_id": fs.frame_id})
+            if sim_entry is not None:
+                sim, est = sim_entry
+                rotation = _rot_y(world.angle) @ _rot_y(sim.angle) @ fs.floor.rotation
+                cam_xz = world.apply_xz(sim.apply_xz(np.zeros(2))) * k_s
+                cam_y = fs.floor.height * sim.scale * k_s
+                matrix = np.eye(4)
+                matrix[:3, :3] = rotation
+                matrix[:3, 3] = [cam_xz[0], cam_y, cam_xz[1]]
+                pose = {"status": "reference" if fs.index == reference else "registered",
+                        "world_from_camera": [round(float(v), 6) for v in matrix.reshape(-1)]}
+                if est is not None:
+                    pose.update({"inliers": est.inliers, "inlier_ratio": round(min(1.0, est.inlier_ratio), 3),
+                                 "residual_m": round(est.residual_m, 4)})
+                pose["scale_to_reference"] = round(sim.scale * k_s, 4)
+                frame["pose"] = pose
+            elif fs.floor is not None:
+                warnings.append({"code": "frames_unregistered", "frame_id": fs.frame_id})
+            frames_json.append(frame)
+            for n, inst in enumerate(fs.instances):
+                oid = f"{fs.frame_id}-o{n}"
+                x0, y0, x1, y1 = inst.box
+                bbox = [round(min(1.0, max(0.0, v)), 4) for v in (x0 / w, y0 / h, x1 / w, y1 / h)]
+                if bbox[0] >= bbox[2] or bbox[1] >= bbox[3]:
+                    continue
+                flags = list(dict.fromkeys(fs.flags.get(oid, [])))
+                if oid not in observation_object and "unplaced" not in flags:
+                    flags.append("unplaced")
+                obs = {"observation_id": oid, "frame_id": fs.frame_id, "category": inst.category,
+                       "category_confidence": round(float(inst.score), 3), "bbox": bbox,
+                       "mask": mask_polygon(inst.mask), "flags": flags[:8],
+                       "object_id": observation_object.get(oid)}
+                if oid in fs.depth_median:
+                    s = sim_entry[0].scale if sim_entry else 1.0
+                    obs["depth_median_m"] = round(min(29.9, fs.depth_median[oid] * s * k_s), 3)
+                observations_json.append(obs)
+
+        floor_found = reference is not None
+        if floor_found:
+            polygon = [{"x": 0.0, "z": 0.0}, {"x": round(x_size * k_s, 3), "z": 0.0},
+                       {"x": round(x_size * k_s, 3), "z": round(z_size * k_s, 3)}, {"x": 0.0, "z": round(z_size * k_s, 3)}]
+            # polygon edges: z = 0 (side 1), x = max (side 2), z = max (side 3), x = 0 (side 0)
+            sides = [{"status": room.status[k], **({"support": room.support[k]} if k in room.support else {})} for k in (1, 2, 3, 0)]
+            room_status = "partial" if any(s["status"] != "observed" for s in sides) else "estimated"
+        else:
+            polygon, sides, room_status = None, [], "unknown"
+        ceilings = [by_index[i].ceiling * placed[i][0].scale for i in order if by_index[i].ceiling]
+        if ceilings:
+            height, height_source = float(np.median(ceilings)) * k_s, "ceiling_plane"
+        elif hint.get("height_m"):
+            height, height_source = float(hint["height_m"]), "room_hint"
+        else:
+            height, height_source = 2.6, "assumed"
+        if not votes and floor_found:
+            warnings.append({"code": "walls_not_found"})
+        if room_status == "partial":
+            warnings.append({"code": "room_partial"})
+        if scale_method != "user_reference":
+            warnings.append({"code": "scale_unverified"})
+        if "assumed" in intrinsics_sources:
+            warnings.append({"code": "intrinsics_assumed"})
+        if not objects_json:
+            warnings.append({"code": "no_objects"})
+        registered = sum(1 for fs in states if fs.index in placed)
+        level = "L0" if not floor_found else ("L2" if registered >= 2 else "L1")
+        complete = (level != "L0" and registered == len(states) and room_status == "estimated"
+                    and all(o["geometry_status"] != "prior" for o in objects_json))
+        seg_version = getattr(self.segmenter, "version", "unknown")
+        models = [{"role": "segmentation", "name": getattr(self.segmenter, "name", "segmentation"), "version": seg_version,
+                   "license": "Apache-2.0"},
+                  {"role": "depth", "name": getattr(self.depth_estimator, "name", "depth"),
+                   "version": getattr(self.depth_estimator, "revision", "unknown"), "license": "Apache-2.0"},
+                  {"role": "features", "name": "opencv-sift", "version": _cv_version(), "license": "Apache-2.0"}]
+        unique_warnings = []
+        for w_ in warnings:
+            if w_ not in unique_warnings:
+                unique_warnings.append(w_)
+        return {
+            "schema_version": 2,
+            "kind": "scene_proposal",
+            "level": level,
+            "quality": "complete" if complete else "partial",
+            "pipeline": {"version": VERSION, "device": "cpu", "models": models, "timings_ms": {}},
+            "frames": frames_json,
+            "observations": observations_json[:160],
+            "room": {"floor_polygon_xz": polygon, "height_m": round(float(np.clip(height, 1.8, 6.0)), 3),
+                     "height_source": height_source, "sides": sides, "geometry_status": room_status,
+                     "uncertainty_m": round(0.1 + 0.08 * max(x_size, z_size, 0.0) * k_s, 3) if floor_found else 1.0},
+            "objects": objects_json[:40],
+            "calibration": {"scale_method": scale_method if floor_found else "none", "scale_factor": round(scale_factor, 4),
+                            "intrinsics_source": "mixed" if len(intrinsics_sources) > 1 else intrinsics_sources.pop(),
+                            "reference_frame_id": by_index[reference].frame_id if reference is not None else None},
+            "warnings": unique_warnings[:64],
+        }
+
+    @staticmethod
+    def _room(theta: float, votes, cameras: np.ndarray, interior: np.ndarray, margin: float = 0.3) -> RoomRect:
+        offsets, status, support = {}, {}, {}
+        for side in range(4):
+            d = np.array([math.cos(theta + side * math.pi / 2), math.sin(theta + side * math.pi / 2)])
+            mine = [v for v in votes if v.side == side]
+            if mine:
+                values = np.array([v.offset for v in mine])
+                counts = np.array([v.count for v in mine], dtype=float)
+                order = np.argsort(values)
+                cumulative = np.cumsum(counts[order]) / counts.sum()
+                offset = float(values[order][min(len(values) - 1, int(np.searchsorted(cumulative, 0.5)))])
+                if len(cameras):  # a wall cannot stand behind a camera that looked at it
+                    offset = min(offset, float((cameras @ d).min()) - 0.2)
+                offsets[side], status[side] = offset, "observed"
+                support[side] = round(min(1.0, counts.sum() / 3000.0), 3)
+            else:
+                inside = float((interior @ d).min()) if len(interior) else 0.0
+                offsets[side], status[side] = inside - margin, "bounded"
+        return RoomRect(theta, offsets, status, support)
+
+    @staticmethod
+    def _world_similarity(room: RoomRect) -> Similarity:
+        """Reference floor frame → contract world frame: rotate walls onto the axes, then move the inner corner to 0."""
+        return Similarity(1.0, 0.0, -room.offsets[0], -room.offsets[1]).compose(Similarity(1.0, -room.theta, 0.0, 0.0))
+
+
+def _cv_version() -> str:
+    try:
+        import cv2
+
+        return cv2.__version__
+    except ImportError:
+        return "unknown"

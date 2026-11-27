@@ -1,0 +1,156 @@
+"""End-to-end reconstruction on synthetic photos with exact ground truth (fake models, real geometry)."""
+
+import hashlib
+import io
+import json
+import math
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
+from movelogic_cv.geometry import Intrinsics
+from movelogic_cv.imageio import ASSUMED_FOCAL_35MM, FULL_FRAME_DIAGONAL_MM
+from movelogic_cv.models import Instance
+from movelogic_cv.pipeline import Reconstructor
+from tests.synthetic import Box, Room, look_at, render, render_image
+
+ROOT = Path(__file__).resolve().parents[2]
+SIZE = (640, 480)
+F = ASSUMED_FOCAL_35MM * math.hypot(*SIZE) / FULL_FRAME_DIAGONAL_MM  # what the pipeline assumes without EXIF
+K = Intrinsics(F, F, (SIZE[0] - 1) / 2, (SIZE[1] - 1) / 2, "assumed")
+ROOM = Room(width=5.0, depth=4.0, height=2.7, boxes=[
+    Box("sofa", (2.5, 0.6), (2.0, 0.85, 0.9), 0.0),
+    Box("table", (2.5, 2.0), (1.0, 0.45, 0.6), 0.0),
+    Box("chair", (4.2, 1.6), (0.55, 0.9, 0.55), 270.0),
+])
+# A person walking along one side of the room with overlapping views, as the capture screen asks.
+CAMERAS = [look_at((4.4, 1.45, 3.6), (1.6, 0.4, 0.8)), look_at((2.5, 1.4, 3.8), (2.4, 0.4, 0.6)),
+           look_at((0.6, 1.35, 3.6), (3.4, 0.4, 0.8))]
+
+
+def _key(image: Image.Image) -> str:
+    return hashlib.sha256(np.asarray(image).tobytes()).hexdigest()
+
+
+class FakeModels:
+    """Return ground truth for the synthetic photos the pipeline decodes."""
+
+    name, version, revision, max_depth = "fake", "fake", "fake", 20.0
+
+    def __init__(self):
+        self.scenes = {}
+        self.frames = []
+        for camera in CAMERAS:
+            rgb, depth, masks = render_image(ROOM, camera, K, SIZE)
+            buffer = io.BytesIO()
+            Image.fromarray(rgb).save(buffer, format="PNG")
+            self.frames.append(buffer.getvalue())
+            self.scenes[_key(Image.fromarray(rgb))] = (camera, masks)
+
+    def segment(self, image):
+        camera, masks = self.scenes[_key(image)]
+        found = []
+        for box, mask in zip(ROOM.boxes, masks):
+            if mask.sum() < 64:
+                continue
+            ys, xs = np.nonzero(mask)
+            found.append(Instance(box.category, 0.9, (float(xs.min()), float(ys.min()), float(xs.max()), float(ys.max())), mask))
+        return found
+
+    def depth(self, image, size):
+        camera, _ = self.scenes[_key(image)]
+        k = K.resized(SIZE, size)
+        depth, _ = render(ROOM, camera, k, size)
+        return depth
+
+
+def _run(capture=None):
+    models = FakeModels()
+
+    class Seg:
+        name, version = "fake-seg", "fake"
+
+        def __call__(self, image):
+            return models.segment(image)
+
+    class Depth:
+        name, revision, max_depth = "fake-depth", "fake", 20.0
+
+        def __call__(self, image, size):
+            return models.depth(image, size)
+
+    frames = [(f"f{i}", data) for i, data in enumerate(models.frames)]
+    stages = []
+    capture = capture or {"schema_version": 2, "request_id": "3f2b8c1e-5d4a-4c7b-9e21-0a6f4d2c8b17",
+                          "frames": [{"frame_id": fid, "order": i, "source": "camera", "byte_size": len(d)}
+                                     for i, (fid, d) in enumerate(frames)]}
+    return Reconstructor(Seg(), Depth()).run(capture, frames, stages.append), stages
+
+
+def _best_rotation(proposal):
+    """The world frame may differ from the ground-truth frame by a quarter or half turn; pick the best fit."""
+    corner = proposal["room"]["floor_polygon_xz"][2]
+    w, d = corner["x"], corner["z"]
+    maps = [lambda x, z: (x, z), lambda x, z: (w - x, d - z), lambda x, z: (z, w - x), lambda x, z: (d - z, x)]
+    best = None
+    for k, fn in enumerate(maps):
+        error = 0.0
+        for obj, truth in zip(sorted(proposal["objects"], key=lambda o: o["category"]), sorted(ROOM.boxes, key=lambda b: b.category)):
+            x, z = fn(obj["position"]["x"], obj["position"]["z"])
+            error = max(error, math.hypot(x - truth.centre[0], z - truth.centre[1]))
+        if best is None or error < best[0]:
+            best = (error, k)
+    return best
+
+
+def test_two_photos_register_and_fuse():
+    proposal, stages = _run()
+    assert stages == ["decode", "segmentation", "depth", "geometry", "registration", "fusion"]
+    assert proposal["level"] == "L2", proposal["warnings"]
+    poses = [f["pose"]["status"] for f in proposal["frames"]]
+    assert sorted(poses) == ["reference", "registered", "registered"], proposal["warnings"]
+    assert sorted(o["category"] for o in proposal["objects"]) == ["chair", "sofa", "table"]
+    polygon = proposal["room"]["floor_polygon_xz"]
+    sides = [s["status"] for s in proposal["room"]["sides"]]
+    # Three walls are seen; the one behind the person is only bounded by where the cameras stood.
+    assert sorted(sides) == ["bounded", "observed", "observed", "observed"], sides
+    observed_axis = polygon[2]["x"] if sides[1] == sides[3] == "observed" else polygon[2]["z"]
+    assert abs(observed_axis - 5.0) < 0.1, polygon
+    error, _ = _best_rotation(proposal)
+    assert error < 0.2, error
+    for obj in proposal["objects"]:
+        assert obj["frames_seen"] >= 2 and obj["geometry_source"] == "multi_view"
+        assert obj["yaw_deg"] % 90 < 1 or obj["yaw_deg"] % 90 > 89  # snapped to the walls
+
+
+def test_poses_are_rigid_and_consistent():
+    proposal, _ = _run()
+    for frame in proposal["frames"]:
+        assert "world_from_camera" in frame["pose"], frame["frame_id"]
+        m = np.array(frame["pose"]["world_from_camera"]).reshape(4, 4)
+        r = m[:3, :3]
+        assert np.abs(r.T @ r - np.eye(3)).max() < 1e-4 and abs(np.linalg.det(r) - 1) < 1e-4
+        assert np.allclose(m[3], [0, 0, 0, 1])
+        assert abs(m[1, 3] - frame["floor"]["camera_height_m"]) < 1e-3
+
+
+def test_proposal_matches_contract_schema():
+    import jsonschema
+
+    proposal, _ = _run()
+    schema = json.loads((ROOT / "contracts" / "scene-proposal.schema.json").read_text())
+    jsonschema.Draft202012Validator(schema).validate(proposal)
+
+
+def test_room_hint_rescales():
+    proposal, _ = _run()
+    polygon = proposal["room"]["floor_polygon_xz"]
+    sides = [s["status"] for s in proposal["room"]["sides"]]
+    longest = polygon[2]["x"] if sides[1] == sides[3] == "observed" else polygon[2]["z"]
+    capture = {"schema_version": 2, "request_id": "3f2b8c1e-5d4a-4c7b-9e21-0a6f4d2c8b17",
+               "frames": [{"frame_id": f"f{i}", "order": i, "source": "camera", "byte_size": 1} for i in range(len(CAMERAS))],
+               "room_hint": {"width_m": round(longest * 1.1, 3)}}
+    scaled, _ = _run(capture)
+    assert scaled["calibration"]["scale_method"] == "user_reference"
+    assert abs(scaled["calibration"]["scale_factor"] - 1.1) < 0.02

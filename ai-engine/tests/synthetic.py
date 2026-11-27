@@ -76,3 +76,22 @@ def render(room: Room, world_from_camera: np.ndarray, k: Intrinsics, size: tuple
     depth = best_t  # dirs_cam has z = 1, so the ray parameter is planar depth
     masks = [label == i for i in range(len(room.boxes))]
     return depth, masks
+
+
+_FREQ = np.concatenate([np.random.default_rng(42).normal(0, 12.0, (24, 3)), np.random.default_rng(44).normal(0, 45.0, (24, 3))])
+_PHASE = np.random.default_rng(43).uniform(0, 2 * np.pi, 48)
+
+
+def render_image(room: Room, world_from_camera: np.ndarray, k: Intrinsics, size: tuple[int, int]):
+    """Grayscale-textured RGB image (texture is a function of the world point) plus depth and masks."""
+    depth, masks = render(room, world_from_camera, k, size)
+    w, h = size
+    u, v = np.meshgrid(np.arange(w, dtype=float), np.arange(h, dtype=float))
+    cam = np.stack([(u - k.cx) / k.fx * depth, (v - k.cy) / k.fy * depth, depth], axis=-1)
+    world = cam @ world_from_camera[:3, :3].T + world_from_camera[:3, 3]
+    texture = np.sin(world @ _FREQ.T + _PHASE).sum(axis=-1)
+    shade = np.zeros((h, w))
+    for i, m in enumerate(masks):
+        shade[m] = 25 * ((i % 3) - 1)
+    gray = np.clip(128 + 70 * np.tanh(texture / 2) + shade, 0, 255).astype(np.uint8)
+    return np.repeat(gray[..., None], 3, axis=-1), depth, masks
