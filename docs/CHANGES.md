@@ -51,6 +51,12 @@ Times are Moscow time. The LeCodes48 contest stage starts on 2026-11-27 at 20:00
 - Backend end-to-end on a real photo (`prep/labs/e2e/backend_e2e.py`): `/ready` 200 (database, storage, worker ready); upload 0.38 s, `ready` after 2.4 s; L1 proposal with sofa and chair; private preview served as JPEG; no token → 401, repeated `request_id` → same scan, another owner → 404, tampered preview signature → 404.
 - Follow-ups from the Rust review: the CV worker now enforces reference consistency after filtering and size limits (`enforce_references`, 3 tests); Caddy body limit corrected to 66 MiB with 300 s proxy timeouts. Open: deleting a scan frees a slot in the 30-per-day quota; `docker build` and the `rust:1.100` image tag are unverified (no Docker daemon and a slow link here).
 
+### Quota and planner (19:30–19:33, `c44d9f5`, `21c1298`)
+
+- Daily scan quota counts an append-only `scan_uploads` log (migration 0003: owner ids and times only, pruned after two days), so deleting scans or signing in no longer frees slots. Regression test added.
+- Planner: when every order of direct moves fails, one moving object may be parked at a free pose (grid 0.3 m, nearest 10 candidates that keep other goals clear), the others move, then it continues to its goal; parked steps carry `temporary: true`. `no_path_in_model` is reported only after both phases ran without hitting the time budget. Ten scenario tests (swap via parking, free order without parking, turning through a 0.8 m gap, start collision, goal on an item or through a wall, non-finite input, duplicate ids and too many moves, rotation sweep hitting a neighbour, deterministic output) with an independent replay check of every segment. Rust totals: 61 unit + 12 integration tests, clippy clean.
+- Integration note: clients must allow a repeated object id in `ordered_steps` (a parked object appears twice).
+
 ### In progress
 
 - App v2 and LeCodes backend by a five-track workflow, then integration and review.
