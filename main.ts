@@ -1,3 +1,3 @@
-import { home } from "./src/home"
+import { welcome } from "./src/home"
 
-Router.init(home())
+Router.init(welcome())

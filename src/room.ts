@@ -47,7 +47,8 @@ export function loadVariant(): Furniture[] | null {
       ids.add(item.object_id)
       const base = original.find(object => object.object_id === item.object_id)
       if (!base && !/^extra_[0-9]+$/.test(item.object_id)) return null
-      if (!original.some(object => object.category === item.category) || typeof item.name !== "string" ||
+      if (!original.some(object => object.category === item.category) && item.category !== "bed") return null
+      if (typeof item.name !== "string" ||
           typeof item.fixed !== "boolean" || ![item.x, item.z, item.yaw_deg].every(Number.isFinite) ||
           item.yaw_deg < 0 || item.yaw_deg >= 360 ||
           ![item.width_m, item.depth_m, item.height_m].every(n => Number.isFinite(n) && n >= 0.25 && n <= 3)) return null

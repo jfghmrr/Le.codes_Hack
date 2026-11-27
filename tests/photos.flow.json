@@ -1,6 +1,7 @@
 {
   "name": "photos",
   "steps": [
+    {"tap":"welcome-continue","expect":{"screen":"spaces"}},
     {"tap":"open-scan","expect":{"screen":"scan","text":"Добавлено 0 из 3"}},
     {"tap":"scan-pick","expect":{"text":"Выбор отменён."}},
     {"tap":"scan-pick","pick":{"name":"room.png","width":320,"height":240},"expect":{"text":"Добавлено 1 из 3"}},

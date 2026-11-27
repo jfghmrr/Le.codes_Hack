@@ -1,11 +1,12 @@
 import { apiOrigin } from "./planner"
 
 export type Category = "sofa" | "bed" | "chair" | "table"
-type Observation = { category: Category; photo_index: number; confidence: number }
+export type Observation = { category: Category; photo_index: number; confidence: number;
+  bbox: { x_min: number; y_min: number; x_max: number; y_max: number } }
 
 export async function recognize(
   photos: File[], current: () => boolean, progress: (message: string) => void,
-): Promise<Category[]> {
+): Promise<Observation[]> {
   const origin = apiOrigin()
   if (!origin) throw new Error("Укажите адрес сервера в настройках пространства")
   const body = new FormData()
@@ -33,12 +34,15 @@ export async function recognize(
       for (const observation of observations) {
         if (observation && ["sofa", "chair", "bed", "table"].includes(observation.category) &&
             Number.isInteger(observation.photo_index) && frames[observation.photo_index] &&
-            Number.isFinite(observation.confidence) && observation.confidence >= 0 && observation.confidence <= 1)
+            Number.isFinite(observation.confidence) && observation.confidence >= 0 && observation.confidence <= 1
+            && observation.bbox && [observation.bbox.x_min, observation.bbox.y_min, observation.bbox.x_max, observation.bbox.y_max]
+              .every(value => Number.isFinite(value) && value >= 0 && value <= 1)
+            && observation.bbox.x_min < observation.bbox.x_max && observation.bbox.y_min < observation.bbox.y_max)
           frames[observation.photo_index].push(observation)
       }
       const score = (entries: Observation[]) => entries.reduce((sum, item) => sum + item.confidence, 0)
       frames.sort((a, b) => score(b) - score(a))
-      return frames[0].slice(0, 12).map(item => item.category)
+      return frames[0].slice(0, 12)
     }
     if (payload.status !== "processing") throw new Error("Неизвестное состояние обработки")
     await new Promise<void>(resolve => setTimeout(resolve, 1000))

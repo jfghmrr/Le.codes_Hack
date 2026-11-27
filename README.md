@@ -12,7 +12,7 @@ MOVELOGIC_VISION_ORIGIN=http://127.0.0.1:7317 cargo run --locked --manifest-path
 lecodes dev --entry main.ts
 ~~~
 
-При первом запуске Python скачивает pretrained-веса Seg Nano. После готовности `/health` Python возвращает `ready`. Для локального браузера в настройках пространства укажите `http://127.0.0.1:7318`. Перед запуском API задайте `MOVELOGIC_BROWSER_ORIGIN` с точным origin браузерного приложения, если требуется CORS. На телефоне укажите доступный с него HTTPS-адрес Rust API. Сервер по умолчанию слушает только loopback. Статусы задач распознавания хранятся в памяти до 10 минут, фотографии не сохраняются в PostgreSQL.
+При первом запуске Python скачивает pretrained-веса Seg Nano. После готовности `/health` Python возвращает `ready`. Для локального браузера укажите `http://127.0.0.1:7318` в разделе «Профиль» → «Настройки подключения». Перед запуском API задайте `MOVELOGIC_BROWSER_ORIGIN` с точным origin браузерного приложения, если требуется CORS. На телефоне укажите доступный с него HTTPS-адрес Rust API. Сервер по умолчанию слушает только loopback. Статусы задач распознавания хранятся в памяти до 10 минут, фотографии не сохраняются в PostgreSQL.
 
 Если задан `DATABASE_URL`, сервер применит миграции и проверит соединение через `/ready`. Docker Compose описывает локальные PostgreSQL, Rust и Python. Перед запуском задайте `POSTGRES_PASSWORD` и соответствующий `DATABASE_URL` с хостом `db`. Сборка контейнеров требует Docker Engine и Compose. Публичный запуск требует HTTPS, аутентификацию и права доступа.
 
@@ -20,12 +20,12 @@ lecodes dev --entry main.ts
 
 ~~~sh
 lecodes compile --entry main.ts -o /tmp/movelogic.js
-lecodes test --entry main.ts --no-flows
+lecodes test --entry main.ts
 cargo test --locked --manifest-path backend/Cargo.toml
 lecodes test prep/labs/planner-live.flow.json --entry main.ts --no-flows --wait-network
 ~~~
 
-Headless проверяет навигацию, состояние сцены и изменения объектов. Для 3D-пикселей, камеры и запуска из LeStore нужен штатный Viewer на устройстве.
+Headless проверяет навигацию, состояние сцены и изменения объектов. Для визуальной проверки WebGL откройте адрес `/web/` из вывода `lecodes dev`. Камеру, нативный рендеринг и запуск из LeStore проверяйте на устройстве.
 
 Для сквозного теста с фото запустите Python как выше и вторую копию Rust API с `MOVELOGIC_LISTEN=127.0.0.1:7320` и `MOVELOGIC_VISION_ORIGIN=http://127.0.0.1:7317`. Тест использует открытое фото только во временной директории.
 

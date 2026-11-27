@@ -1,8 +1,10 @@
 {
   "name": "scan-live",
   "steps": [
+    {"tap":"welcome-continue"}, {"tap":"tab-profile"},
     {"tap":"configure-api"}, {"type":"backend-url","text":"http://127.0.0.1:7320"},
     {"tap":"save-api","expect":{"text":"Адрес сохранён"}},
+    {"tap":"tab-spaces"},
     {"tap":"open-scan","expect":{"screen":"scan"}},
     {"tap":"scan-pick","pick":"movelogic-test-sofa.jpg","expect":{"text":"Добавлено 1 из 3"}},
     {"tap":"recognize","timeout":15000,"expect":{"screen":"review","text":"Диван"}},

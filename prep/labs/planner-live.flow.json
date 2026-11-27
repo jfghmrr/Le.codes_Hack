@@ -1,12 +1,15 @@
 {
   "name": "planner-live",
   "steps": [
+    {"tap":"welcome-continue"}, {"tap":"tab-profile"},
     {"tap":"configure-api","expect":{"node":"backend-url"}},
     {"type":"backend-url","text":"http://127.0.0.1:7318"},
     {"tap":"save-api","expect":{"text":"Адрес сохранён"}},
+    {"tap":"tab-spaces"},
     {"tap":"open-editor","expect":{"node":"move-right"}},
     {"tap":"move-right","expect":{"text":"Диван · 1.75 × 0.75 м · 0°"}},
     {"tap":"plan","timeout":8000,"expect":{"text":"Маршрут рассчитан · 2 точек"}},
+    {"expect":{"text":"Сдвиньте на 25 см"}},
     {"tap":"next-point","expect":{"text":"Точка 2 из 2"}},
     {"tap":"prev-point","expect":{"text":"Точка 1 из 2"}},
     {"tap":"play-path","expect":{"text":"Маршрут завершён"}}

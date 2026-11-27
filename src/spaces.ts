@@ -1,7 +1,7 @@
 import { fits, type Room, type Furniture } from "./room"
 
 const key = "movelogic.prototype.spaces.v1"
-type Space = { id: string; room: Room; variants: Furniture[][] }
+export type Space = { id: string; room: Room; variants: Furniture[][]; updated_at?: number }
 
 function validLayout(value: unknown, room: Room): value is Furniture[] {
   if (!Array.isArray(value) || value.length < 1 || value.length > 12) return false
@@ -38,5 +38,5 @@ export function storeSpace(id: string, room: Room, variant: Furniture[]) {
   if (!previous && current.length >= 20) throw new Error("Достигнут лимит в 20 пространств")
   if ((previous?.variants.length ?? 0) >= 8) throw new Error("Достигнут лимит в 8 вариантов")
   const variants = [variant, ...(previous?.variants ?? [])]
-  localStorage.setItem(key, JSON.stringify([{ id, room, variants }, ...current.filter(space => space.id !== id)]))
+  localStorage.setItem(key, JSON.stringify([{ id, room, variants, updated_at: Date.now() }, ...current.filter(space => space.id !== id)]))
 }
