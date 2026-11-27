@@ -1,3 +1,5 @@
-import { welcome } from "./src/home"
+import { startScreen } from "./src/home"
+import { applyTheme } from "./src/ui"
 
-Router.init(welcome())
+applyTheme()
+Router.init(startScreen())

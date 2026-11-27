@@ -1,14 +1,21 @@
-import { copy, demo, fits, original as catalog, saveVariant, type Furniture, type Pose, type Room } from "./room"
-import { BottomSheet, FilterChip, IconButton, PrimaryButton, SecondaryButton, TextField, card, color, icon, label, motion, muted, space } from "./ui"
-import { angleTo, getPath, type PathFrame } from "./planner"
-import { routeGuide } from "./scene-guide"
-import { furniturePreview } from "./furniture-preview"
-import { storeSpace } from "./spaces"
-
-const categoryColors = { sofa: "#C7BEB0", chair: "#AC7655", table: "#8C6E57", wardrobe: "#5E5D62", bed: "#9BA5B4" }
-const templates: Furniture[] = [...catalog, { ...catalog[0], object_id: "bed", name: "Кровать", category: "bed", width_m: 1.45, depth_m: 1.95, height_m: 0.68 }]
-const groupNames = { sofa: "Мягкая мебель", chair: "Мягкая мебель", table: "Столы", wardrobe: "Хранение", bed: "Спальня" }
-const row = (...children: UINodeChild[]) => UIRow(children).style({ gap: 6, flexWrap: "wrap" })
+/**
+ * Scene editor v2. Edits rooms[0] of a SceneDocument on top of an immutable source scene: move, rotate, resize,
+ * lock, add / replace / delete catalog items, undo / redo, 2D and 3D views, "До / После", the Rust route with
+ * exact playback, saving variants with optimistic revisions and publishing. The source is never written.
+ */
+import type { SceneDocument, SceneObject, Pose } from "./scene/types"
+import { roomBounds } from "./scene/geometry"
+import { getSpace, saveVariant } from "./server/spaces.server"
+import { me } from "./server/auth.server"
+import { publishScreen } from "./publish"
+import { Stage, type ObjectState, type ViewMode } from "./editor-stage"
+import { catalogSheet, dialogs, mainPanel, topBar, type EditorController, type Notice, type PlanView, type SaveInfo, type SizeAxis } from "./editor-ui"
+import { addFromCatalog, cloneScene, confirmGeometry, confirmRoomGeometry, findObject, formatNumber, History, MAX_SIZE_M, MIN_SIZE_M, moveTo,
+  nudge, NUDGE_M, placementIssue, removeObject, replaceWithCatalog, resize, rotateBy, sameScene, scanIssues, setMobility, sizeNames,
+  usableStatus, withRoom, type EditOutcome, type Issue } from "./editor-model"
+import { poseAt, prepareRoute, requestRoute, segmentDuration, type RoutePlan } from "./planner"
+import type { CatalogGroup, CatalogItem } from "./catalog"
+import { demo, legacyScene, type Furniture, type Room } from "./room"
 
 /** v2 entry point used by review, spaces and gallery screens. `space_id` null = unsaved demo or read-only view. */
 export type EditorInput = {
@@ -18,455 +25,689 @@ export type EditorInput = {
   variant: import("./server/types").VariantSummary | null
   read_only: boolean
 }
-export async function openSceneEditor(input: EditorInput): Promise<void> { throw new Error("not implemented") }
 
-export async function openEditor(initial = demo.objects, room: Room = demo, existingId?: string) {
-  if (!Scene.supported) { toast("Для редактора откройте MoveLogic в LeCodes Viewer"); return }
-  const { width, depth, height } = room
-  let original = copy(room.objects)
-  const confirmed = signal(room.demo || !!existingId)
-  const spaceId = existingId ?? `room_${Date.now()}_${Math.floor(Math.random() * 1000000)}`
-  const wide = signal(device.width >= 760)
-  const scene = new Scene({ skybox: color.sceneBackground, environmentIntensity: 17000, antialias: 2 })
-  const floor = Material.lit({ color: "#D0BA9D", roughness: 0.85 })
-  const wall = Material.lit({ color: "#E6E5E2", roughness: 0.85 })
-  const glass = Material.lit({ color: "#A8BAC7", roughness: 0.4 })
-  const box = (size: [number, number, number], position: [number, number, number], material: Material, name?: string) =>
-    Mesh.box({ size, position, material, name })
-  const side = box([0.1, height, depth], [0, height / 2, depth / 2], wall, "left-wall")
-  const back = new Node()
-  back.name = "window-wall"
-  if (room.demo) back.add(box([1.4, height, 0.1], [0.7, height / 2, 0], wall),
-    box([2.0, height, 0.1], [4.4, height / 2, 0], wall),
-    box([2, 0.9, 0.1], [2.4, 0.45, 0], wall),
-    box([2, 0.55, 0.1], [2.4, 2.425, 0], wall),
-    box([2, 1.25, 0.045], [2.4, 1.525, 0], glass, "window"))
-  else back.add(box([width, height, 0.1], [width / 2, height / 2, 0], wall))
-  scene.add(Light.sun({ direction: [-0.45, -1, -0.55], intensity: 36000, shadowsQuality: 2, shadowDistance: 24 }), side, back,
-    box([width, 0.08, depth], [width / 2, -0.04, depth / 2], floor, "floor"),
-    box([width, 0.14, 0.09], [width / 2, 0.07, depth], wall),
-    ...(room.demo ? [box([0.09, 0.14, 1.0], [width, 0.07, 0.5], wall),
-      box([0.09, 0.14, 2.25], [width, 0.07, 3.075], wall)] :
-      [box([0.09, 0.14, depth], [width, 0.07, depth / 2], wall)]))
+export async function openSceneEditor(input: EditorInput): Promise<void> {
+  await launch(input, null)
+}
 
-  const items = signal(copy(initial))
-  const selected = signal(initial[0]?.object_id ?? "")
-  const picked = () => items.value.find(object => object.object_id === selected.value)
-  const collision = signal(false)
-  const tool = signal<"move" | "size">("move")
-  const axis = signal<"width_m" | "depth_m" | "height_m">("width_m")
-  const browsing = signal(false)
-  const replacing = signal(false)
-  const filter = signal<Furniture["category"] | "all">("all")
-  const search = signal("")
-  const notice = signal(room.demo ? "Выберите предмет, чтобы изменить его положение" : "Уточните примерные размеры и положение мебели")
-  const poseText = () => {
-    const item = items.value.find(object => object.object_id === selected.value)
-    return item ? `${item.name} · ${item.fixed ? "закреплён" : `${item.x.toFixed(2)} × ${item.z.toFixed(2)} м · ${item.yaw_deg}°`}` : "Выберите предмет"
+/** @deprecated Pre-v2 entry kept only while home.ts and review.ts still call it; opens the room without saving. */
+export async function openEditor(initial: Furniture[] = demo.objects, room: Room = demo, _existingId?: string) {
+  let source: SceneDocument, working: SceneDocument | null
+  try {
+    source = legacyScene(room, room.objects)
+    working = initial === room.objects ? null : legacyScene(room, initial)
+  } catch {
+    toast("Не удалось открыть сцену")
+    return
   }
-  const nodes = new Map<string, { root: Node; model: Node; outline: Node; highlight: Material }>()
-  const past: Furniture[][] = [], future: Furniture[][] = []
-  const path = signal<PathFrame[]>([])
-  const comparing = signal(false)
-  const activeStep = signal(0)
-  let guide: Node | undefined
-  let segment = 0, progress = 0, requestVersion = 0
-  let timer: ReturnType<typeof setInterval> | undefined
-  let nextId = Math.max(0, ...initial.map(item => Number(item.object_id.slice(6)) || 0))
-  let top = false, orbit = 0, zoom = 1
-  const aim = () => {
-    side.visible = !top
-    back.visible = !top
-    const angle = [0.57, 0.15, 0.88][orbit]
-    const viewportFit = device.width / Math.max(1, device.height) < 0.63 ? 1.57 : 1
-    const scale = Math.max(width, depth) / 5.4 * viewportFit
-    const targetX = width / 2 + (wide.value ? width * 0.21 : 0)
-    const targetZ = depth / 2 - (wide.value && !top ? depth * 0.08 : 0)
-    scene.camera.position = top ? [targetX, 10 * zoom * scale, targetZ + 0.001] :
-      [width / 2 + 7 * zoom * scale * Math.sin(angle), 5.8 * zoom * scale, depth / 2 + 7 * zoom * scale * Math.cos(angle)]
-    scene.camera.lookAt([targetX, top ? 0 : wide.value ? 0.25 : -0.85, targetZ])
-  }
+  await launch({ space_id: null, title: room.title, source, variant: null, read_only: false }, working)
+}
 
-  /** Обновляет трансформации и сохраняет ID существующих узлов. */
-  const sync = () => {
-    const presented = comparing.value ? original : items.value
-    const active = new Set(presented.map(item => item.object_id))
-    for (const [id, node] of nodes) if (!active.has(id)) { node.root.destroy(); nodes.delete(id) }
-    for (const item of presented) {
-      let node = nodes.get(item.object_id)
-      if (!node) {
-        const root = new Node(), model = new Node()
-        root.name = item.object_id
-        const material = Material.lit({ color: categoryColors[item.category], roughness: 0.75 })
-        if (item.category === "table") {
-          model.add(box([1, 0.2, 1], [0, 0.9, 0], material))
-          for (const x of [-0.37, 0.37]) for (const z of [-0.35, 0.35]) model.add(box([0.1, 0.85, 0.12], [x, 0.425, z], material))
-        } else if (item.category === "wardrobe" || item.category === "bed") model.add(box([1, 1, 1], [0, 0.5, 0], material))
-        else model.add(box([1, 0.5, 1], [0, 0.25, 0], material),
-          box([1, 0.52, 0.25], [0, 0.74, -0.375], material),
-          box([0.12, 0.25, 0.72], [0.44, 0.58, 0.08], material),
-          box([0.12, 0.25, 0.72], [-0.44, 0.58, 0.08], material))
-        const outline = new Node()
-        const highlight = Material.unlit({ color: color.accent })
-        for (const edge of [-0.52, 0.52]) outline.add(
-          box([1.07, 0.025, 0.027], [0, 0.022, edge], highlight),
-          box([0.027, 0.025, 1.07], [edge, 0.022, 0], highlight),
-        )
-        root.add(model, outline)
-        model.aspect(Shape, { box: [0.5, 0.5, 0.5], origin: [0, 0.5, 0] })
-        model.addEventListener("click", () => { if (!browsing.value && !path.value.length) select(item.object_id) })
-        model.addEventListener("touchstart", event => {
-          if (browsing.value || path.value.length) return
-          select(item.object_id)
-          const current = items.value.find(entry => entry.object_id === item.object_id)
-          if (!current || current.fixed || path.value.length || comparing.value) return
-          const start = floorPoint(event.clientX, event.clientY)
-          if (!start) return
-          let pending: Furniture | null = null
-          event.track({
-            onMove(point) {
-              const world = floorPoint(point.clientX, point.clientY)
-              if (!world || !items.value.includes(current)) return
-              const candidate = { ...current, x: current.x + world.x - start.x, z: current.z + world.z - start.z }
-              if (!fits(candidate, items.value, width, depth)) { showCollision(); return }
-              collision.value = false
-              highlight.color = color.accent
-              pending = candidate
-              root.position = [candidate.x, 0, candidate.z]
-            },
-            onEnd() {
-              if (pending && items.value.includes(current)) commit(items.value.map(entry => entry === current ? pending as Furniture : entry))
-              else sync()
-            },
-            onCancel: sync,
-          })
-        })
-        scene.add(root)
-        node = { root, model, outline, highlight }
-        nodes.set(item.object_id, node)
-      }
-      const base = original.find(object => object.object_id === item.object_id)
-      node.root.visible = !path.value.length || !!base
-      if (!path.value.length) {
-        node.root.position = [item.x, 0, item.z]
-        node.root.eulerAngles = [0, item.yaw_deg, 0]
-      }
-      const dimensions = path.value.length && base ? base : item
-      node.model.scale = [dimensions.width_m, dimensions.height_m, dimensions.depth_m]
-      node.outline.scale = [dimensions.width_m, 1, dimensions.depth_m]
-      node.outline.visible = selected.value === item.object_id && !path.value.length
-      node.highlight.color = collision.value ? color.error : color.accent
+async function launch(input: EditorInput, working: SceneDocument | null) {
+  if (!Scene.supported) { toast("3D-редактор недоступен на этом устройстве"); return }
+  if (!input.source?.rooms?.length) { toast("В сцене нет комнаты"); return }
+  let editor: Editor
+  try {
+    editor = new Editor(input, working)
+  } catch (error) {
+    console.log("editor: open failed", error instanceof Error ? error.message : String(error))
+    toast("Не удалось открыть сцену")
+    return
+  }
+  await Router.push(editor.stage.scene)
+}
+
+type Route = {
+  plan: RoutePlan
+  base: SceneObject[]
+  /** Segment index range of each planner step, in planner order (an object parked aside has two). */
+  ranges: { object_id: string; first: number; last: number; start: Pose; end: Pose }[]
+  segment: number
+  t: number
+  playing: boolean
+  loop: number | null
+}
+
+const failureTitles: Record<string, string> = {
+  invalid_goal: "Новое место не подходит", insufficient_data: "Не хватает данных", search_budget_exhausted: "Время расчёта вышло",
+  no_path_in_model: "Пути нет в модели", invalid_response: "Ответ не совпал с запросом", error: "Планировщик недоступен",
+}
+
+
+function today(): string {
+  const date = new Date()
+  return `${String(date.getDate()).padStart(2, "0")}.${String(date.getMonth() + 1).padStart(2, "0")}`
+}
+
+function saveErrorText(error: unknown): string {
+  const status = error instanceof RpcError ? error.status : -1
+  if (status === 0) return "Нет связи с сервером. Изменения не потеряны, попробуйте ещё раз."
+  if (status === 401 || status === 403) return "Нет доступа к этому пространству."
+  if (status === 404) return "Пространство не найдено: возможно, его удалили."
+  if (status === 400 || status === 422) return "Сервер не принял сцену. Проверьте предметы и попробуйте ещё раз."
+  if (status === 413) return "Сцена слишком большая для сохранения."
+  if (status === 429) return "Слишком много запросов. Подождите немного."
+  return "Не удалось сохранить. Попробуйте ещё раз."
+}
+
+class Editor implements EditorController {
+  readonly title: string
+  readonly readOnly: boolean
+  /** Editable but not in the person's spaces (`space_id` null): nothing is saved remotely. */
+  readonly local: boolean
+  /** The labelled demo room, a local scene with reconstruction.level "demo". */
+  readonly demo: boolean
+  readonly source: SceneDocument
+  readonly stage: Stage
+  readonly wide = signal(device.width >= 768)
+  readonly doc: Signal<SceneDocument>
+  readonly selected = signal<string | null>(null)
+  readonly notice = signal<Notice>({ text: "", tone: "info" })
+  readonly mode = signal<"edit" | "compare" | "plan">("edit")
+  readonly compareSide = signal<"before" | "after">("before")
+  readonly view = signal<ViewMode>("3d")
+  readonly tool = signal<"none" | "size">("none")
+  readonly sizeAxis = signal<SizeAxis>("width_m")
+  readonly catalog = signal<"closed" | "add" | "replace">("closed")
+  readonly catalogQuery = signal("")
+  readonly catalogGroup = signal<CatalogGroup | "all">("all")
+  readonly block = signal<import("./planner").RouteBlock | null>(null)
+  readonly plan = signal<PlanView | null>(null)
+  readonly history = signal({ undo: false, redo: false })
+  readonly saved: Signal<SaveInfo>
+  readonly savedDoc: Signal<SceneDocument>
+  readonly dirty: Computed<boolean>
+  readonly issues: Computed<Map<string, Issue>>
+  readonly signedIn = signal(false)
+  readonly saving = signal(false)
+  readonly measureAsk = signal(false)
+  readonly saveAsk = signal(false)
+  readonly conflictAsk = signal(false)
+  readonly leaveAsk = signal(false)
+  private readonly refused = signal<string | null>(null)
+  private readonly planActive = signal<string | null>(null)
+  private readonly planVersion = signal(0)
+  private readonly undoStack = new History<SceneDocument>()
+  private readonly approved = new Set<string>()
+  private pendingSize: { id: string; dimensions: SceneObject["dimensions"] } | null = null
+  private refuseTimer: number | null = null
+  private route: Route | null = null
+  private planToken = 0
+  private conflictTitle = ""
+
+  constructor(private readonly input: EditorInput, working: SceneDocument | null) {
+    this.title = input.title || "Комната"
+    this.readOnly = input.read_only
+    this.source = cloneScene(input.source)
+    this.local = input.space_id === null && !input.read_only
+    this.demo = this.local && this.source.reconstruction.level === "demo"
+    const start = cloneScene(working ?? input.variant?.scene ?? input.source)
+    this.doc = signal(start)
+    this.saved = signal<SaveInfo>(input.variant ? { variant_id: input.variant.variant_id, revision: input.variant.revision, title: input.variant.title } : null)
+    this.savedDoc = signal(input.variant ? cloneScene(input.variant.scene) : this.source)
+    this.dirty = computed(() => !sameScene(this.doc.value, this.savedDoc.value))
+    this.issues = computed(() => scanIssues(this.doc.value.rooms[0]))
+
+    const room = start.rooms[0]
+    this.stage = new Stage({
+      select: id => this.select(id),
+      canDrag: id => this.canMove(id),
+      dragMove: (id, x, z) => this.dragMove(id, x, z),
+      dragEnd: (id, x, z) => this.dragEnd(id, x, z),
+      dragCancel: () => this.resync(),
+    }, this.wide.value)
+    this.stage.setRoom(room, roomBounds(room))
+    this.notice.value = this.openingNotice(start)
+
+    effect(() => {
+      this.stage.sync(this.displayStates())
+      if (this.mode.value === "plan") this.applyPlayback()
+    })
+    this.buildWidgets()
+    const resize = (width: number) => { this.wide.value = width >= 768 }
+    this.stage.scene.onOpen(() => { resize(device.width); device.addEventListener("resize", resize) })
+    this.stage.scene.onClose(() => { this.pausePlayback(); device.removeEventListener("resize", resize) })
+    this.stage.scene.onBack(() => this.back(true))
+    if (input.space_id !== null && !input.read_only) {
+      me().then(user => { this.signedIn.value = !!user }).catch(() => { this.signedIn.value = false })
     }
   }
 
-  const select = (id: string) => {
-    selected.value = id
-    collision.value = false
-    sync()
-  }
-  const showCollision = () => {
-    collision.value = true
-    notice.value = "Мешает стена или другой предмет"
-    const node = nodes.get(selected.value)
-    if (node) node.highlight.color = color.error
+  private openingNotice(doc: SceneDocument): Notice {
+    const extra = doc.rooms.length > 1 ? ` Показана первая комната из ${doc.rooms.length}.` : ""
+    if (this.readOnly) return { text: `Только просмотр.${extra}`, tone: "info" }
+    if (this.issues.peek().size) return { text: `Некоторые предметы пересекаются или задевают стены. Поправьте их перед расчётом маршрута.${extra}`, tone: "error" }
+    if (this.demo) return { text: `Демо-комната. Выберите предмет, чтобы двигать его.${extra}`, tone: "info" }
+    return { text: `Выберите предмет, чтобы изменить его положение.${extra}`, tone: "info" }
   }
 
-  const floorPoint = (x: number, y: number) => {
-    const ray = scene.camera.getRay(x, y)
-    if (Math.abs(ray.dir.y) < 0.001) return null
-    const t = -ray.origin.y / ray.dir.y
-    return t >= 0 ? { x: ray.origin.x + ray.dir.x * t, z: ray.origin.z + ray.dir.z * t } : null
+  // ---- Layout --------------------------------------------------------------------------------------------------
+
+  private buildWidgets() {
+    const panelHeight = () => Math.round(Math.min(430, Math.max(280, device.height * 0.42)))
+    const barBottom = signal(0)
+    const side = (height: () => number) => ({
+      left: () => this.wide.value ? undefined : 12, right: () => this.wide.value ? 16 : 12, bottom: "safe-bottom" as const, pb: 8,
+      top: () => this.wide.value ? Math.max(96, barBottom.value + 8) : undefined, width: () => this.wide.value ? 380 : undefined,
+      height: () => this.wide.value ? undefined : height(),
+    })
+    const bar = UIWidget(topBar(this)).style({ top: "safe-top", left: 12, right: 12, pt: 8 })
+    const panel = UIWidget(mainPanel(this)).style({ ...side(panelHeight), display: () => this.catalog.value === "closed" ? "flex" : "none" })
+    const sheet = UIWidget(catalogSheet(this)).style({ ...side(() => Math.round(device.height * 0.62)),
+      display: () => this.catalog.value === "closed" ? "none" : "flex" })
+    let panelTop = 0, panelLeft = 0
+    const refit = () => {
+      const [w, h] = this.stage.scene.camera.displaySize
+      const width = w || device.width, height = h || device.height, top = barBottom.peek() + 8
+      this.stage.setInsets(this.wide.value
+        ? { top, bottom: 16, right: panelLeft > 0 ? Math.max(0, width - panelLeft + 8) : 404 }
+        : { top, bottom: panelTop > 0 ? Math.max(0, height - panelTop + 8) : panelHeight() + 24, right: 0 })
+    }
+    bar.onLayout(box => {
+      if (Math.abs(box.top + box.height - barBottom.peek()) > 2) { barBottom.value = box.top + box.height; refit() }
+    })
+    panel.onLayout(box => {
+      if (Math.abs(box.top - panelTop) > 2 || Math.abs(box.left - panelLeft) > 2) { panelTop = box.top; panelLeft = box.left; refit() }
+    })
+    effect(() => { this.wide.value; refit() })
+    this.stage.scene.widgets(bar, panel, sheet, ...dialogs(this, () => this.defaultTitle()))
   }
 
-  const commit = (next: Furniture[]) => {
-    collision.value = false
-    clearPath()
-    past.push(items.value)
-    future.length = 0
-    items.value = next
-    notice.value = "Изменение применено"
-    sync()
+  // ---- What the stage shows ------------------------------------------------------------------------------------
+
+  private displayStates(): ObjectState[] {
+    const mode = this.mode.value
+    if (mode === "plan" && this.planVersion.value && this.route) {
+      const active = this.planActive.value
+      return this.route.base.map(object => ({ object, selected: object.object_id === active, blocked: false, estimate: false, visible: true }))
+    }
+    const estimate = (object: SceneObject) => object.physical_kind === "existing" && !usableStatus(object.geometry_status)
+    if (mode === "compare" && this.compareSide.value === "before") {
+      return this.source.rooms[0].objects.map(object => ({ object, selected: false, blocked: false, estimate: estimate(object), visible: true }))
+    }
+    const issues = this.issues.value, selected = this.selected.value, refused = this.refused.value
+    return this.doc.value.rooms[0].objects.map(object => ({
+      object, selected: mode === "edit" && object.object_id === selected,
+      blocked: issues.has(object.object_id) || refused === object.object_id, estimate: estimate(object), visible: true,
+    }))
   }
-  const edit = (patch: Partial<Furniture>) => {
-    const item = items.value.find(object => object.object_id === selected.value)
-    if (!item || item.fixed) { notice.value = "Этот предмет закреплён"; return }
-    const candidate = { ...item, ...patch }
-    candidate.yaw_deg = (candidate.yaw_deg + 360) % 360
-    if (!fits(candidate, items.value, width, depth)) { showCollision(); return }
-    commit(items.value.map(object => object === item ? candidate : object))
+
+  private resync() { this.stage.sync(this.displayStates()) }
+
+  // ---- Editing -------------------------------------------------------------------------------------------------
+
+  private get room() { return this.doc.value.rooms[0] }
+  private get current() { return findObject(this.room, this.selected.value) }
+  private editable() { return !this.readOnly && this.mode.value === "edit" }
+
+  private canMove(id: string) {
+    const object = findObject(this.room, id)
+    return this.editable() && this.selected.value === id && !!object && object.mobility !== "fixed"
   }
-  const nudge = (x: number, z: number) => {
-    const item = items.value.find(object => object.object_id === selected.value)
-    if (item) edit({ x: item.x + x, z: item.z + z })
+
+  private afterChange() {
+    this.closePlan(false)
+    this.block.value = null
+    this.history.value = { undo: this.undoStack.canUndo, redo: this.undoStack.canRedo }
   }
-  const adjust = (delta: number) => {
-    const item = picked(), key = axis.value
-    if (item) edit({ [key]: Math.min(3, Math.max(0.25, item[key] + delta)) })
+
+  private apply(room: SceneDocument["rooms"][number], notice: Notice) {
+    this.undoStack.record(this.doc.value)
+    this.doc.value = withRoom(this.doc.value, room)
+    this.afterChange()
+    this.notice.value = notice
   }
-  const add = (template: Furniture) => {
-    const previous = replacing.value ? picked() : undefined
-    if (!previous && items.value.length >= 12) { notice.value = "В этой комнате можно разместить до 12 предметов"; return }
-    const item = { ...template, object_id: `extra_${nextId + 1}`, fixed: false }
-    if (previous) {
-      const remaining = items.value.filter(other => other !== previous)
-      const replacement = { ...item, x: previous.x, z: previous.z, yaw_deg: previous.yaw_deg }
-      if (!fits(replacement, remaining, width, depth)) { notice.value = "Новый предмет не помещается на этом месте"; return }
-      nextId++
-      selected.value = item.object_id
-      browsing.value = false
-      commit([...remaining, replacement])
+
+  private commit(outcome: EditOutcome, success: string): boolean {
+    if (outcome.ok === false) { this.refuse(outcome.issue); return false }
+    this.apply(outcome.room, outcome.warning ? { text: outcome.warning.message, tone: "error" } : { text: success, tone: "success" })
+    return true
+  }
+
+  private refuse(issue: Issue) {
+    this.notice.value = { text: issue.message, tone: "error" }
+    if (!issue.object_id) return
+    this.refused.value = issue.object_id
+    if (this.refuseTimer !== null) clearTimeout(this.refuseTimer)
+    this.refuseTimer = setTimeout(() => { this.refused.value = null; this.refuseTimer = null }, 1600)
+    this.resync()
+  }
+
+  select(id: string | null) {
+    if (id === null || this.mode.value !== "edit") return
+    const object = findObject(this.room, id)
+    if (!object) return
+    this.selected.value = id
+    this.block.value = null
+    if (this.readOnly) { this.notice.value = { text: object.name, tone: "info" }; return }
+    const hint = object.mobility === "fixed" ? "Предмет закреплён." :
+      object.physical_kind === "existing" && !usableStatus(object.geometry_status) ? "Размер и место — оценка." :
+      "Двигайте пальцем или кнопками."
+    this.notice.value = { text: `${object.name}. ${hint}`, tone: "info" }
+  }
+
+  /** `screenX` / `screenY` are -1, 0 or 1: the arrow's direction on screen, mapped to the nearest room axis. */
+  nudge(screenX: number, screenY: number) {
+    const object = this.current
+    if (!object || !this.editable()) return
+    const axis = this.stage.floorAxis(screenX, screenY)
+    this.commit(nudge(this.room, object.object_id, axis.x * NUDGE_M, axis.z * NUDGE_M), "Сдвинуто на 10 см")
+  }
+
+  rotate(degrees: number) {
+    const object = this.current
+    if (!object || !this.editable()) return
+    this.commit(rotateBy(this.room, object.object_id, degrees), `Повёрнуто на ${Math.abs(degrees)}°`)
+  }
+
+  toggleLock() {
+    const object = this.current
+    if (!object || !this.editable()) return
+    const fixed = object.mobility !== "fixed"
+    this.apply(setMobility(this.room, object.object_id, fixed ? "fixed" : "movable"),
+      { text: fixed ? "Закреплено: предмет останется на месте" : "Закрепление снято", tone: "success" })
+  }
+
+  toggleTool(tool: "size") {
+    this.tool.value = this.tool.value === tool ? "none" : tool
+  }
+
+  adjustSize(delta: number) {
+    const object = this.current
+    if (!object || !this.editable()) return
+    const axis = this.sizeAxis.value
+    const dimensions = { ...object.dimensions, [axis]: Math.round((object.dimensions[axis] + delta) * 1000) / 1000 }
+    if (object.physical_kind === "existing" && !this.approved.has(object.object_id)) {
+      this.pendingSize = { id: object.object_id, dimensions }
+      this.measureAsk.value = true
       return
     }
-    for (let z = 0.65; z < depth; z += 0.25) for (let x = 0.65; x < width; x += 0.25) {
-      const candidate = { ...item, x, z }
-      if (!fits(candidate, items.value, width, depth)) continue
-      nextId++
-      selected.value = item.object_id
-      browsing.value = false
-      commit([...items.value, candidate])
-      return
-    }
-    notice.value = `Нет свободного места для предмета «${template.name}»`
-  }
-  const history = (from: Furniture[][], to: Furniture[][], message: string) => {
-    const value = from.pop()
-    if (!value) { notice.value = "Нет изменений"; return }
-    collision.value = false
-    clearPath()
-    to.push(items.value)
-    items.value = value
-    if (!value.some(item => item.object_id === selected.value)) selected.value = value[0]?.object_id ?? ""
-    sync()
-    notice.value = message
+    this.commit(resize(this.room, object.object_id, dimensions, object.physical_kind === "existing"),
+      `${sizeNames[axis]}: ${formatNumber(Math.min(MAX_SIZE_M, Math.max(MIN_SIZE_M, dimensions[axis])))} м`)
   }
 
-  function pause() {
-    if (timer !== undefined) clearInterval(timer)
-    timer = undefined
+  answerMeasure(confirmed: boolean) {
+    this.measureAsk.value = false
+    const pending = this.pendingSize
+    this.pendingSize = null
+    if (!confirmed || !pending) { this.notice.value = { text: "Размер не изменён", tone: "info" }; return }
+    this.approved.add(pending.id)
+    if (this.commit(resize(this.room, pending.id, pending.dimensions, true), "Размер исправлен и подтверждён")) this.selected.value = pending.id
   }
-  function clearPath() {
-    pause()
-    guide?.destroy()
-    guide = undefined
-    requestVersion++
-    comparing.value = false
-    path.value = []
-    segment = 0
-    activeStep.value = 0
-    progress = 0
-    sync()
+
+  confirmEstimates(ids: string[]) {
+    if (this.readOnly || !ids.length) return
+    this.apply(confirmGeometry(this.room, ids), { text: "Размеры подтверждены", tone: "success" })
   }
-  const displayPose = (id: string, pose: Pose) => {
-    const view = nodes.get(id)?.root
-    if (!view) return
-    view.position = [pose.x, 0, pose.z]
-    view.eulerAngles = [0, pose.yaw_deg, 0]
+
+  confirmRoom() {
+    if (this.readOnly) return
+    this.apply(confirmRoomGeometry(this.room), { text: "Размеры комнаты подтверждены", tone: "success" })
   }
-  const jump = (index: number) => {
-    pause()
-    segment = Math.max(0, Math.min(index, path.value.length - 1))
-    activeStep.value = segment
-    progress = 0
-    for (const object of original) displayPose(object.object_id, object)
-    for (let i = 0; i <= segment; i++) {
-      const point = path.value[i]
-      if (point) displayPose(point.object_id, point)
+
+  remove() {
+    const object = this.current
+    if (!object || !this.editable()) return
+    this.selected.value = null
+    this.apply(removeObject(this.room, object.object_id), object.physical_kind === "existing"
+      ? { text: `«${object.name}» убран из варианта. В маршруте считаем, что его вынесут.`, tone: "success" }
+      : { text: `«${object.name}» удалён`, tone: "success" })
+  }
+
+  openCatalog(mode: "add" | "replace") {
+    if (!this.editable() || (mode === "replace" && !this.current)) return
+    this.catalogQuery.value = ""
+    this.catalog.value = mode
+  }
+
+  closeCatalog() { this.catalog.value = "closed" }
+
+  pick(item: CatalogItem) {
+    if (!this.editable()) return
+    const replacing = this.catalog.value === "replace" ? this.current : null
+    const outcome = replacing ? replaceWithCatalog(this.room, replacing.object_id, item) : addFromCatalog(this.room, item)
+    const name = outcome.ok ? outcome.object.name : item.name
+    if (!this.commit(outcome, replacing ? `«${replacing.name}» заменён на «${name}»` : `Добавлено: «${name}». Сдвиньте его кнопками или пальцем.`)) return
+    if (outcome.ok) this.selected.value = outcome.object.object_id
+    this.catalog.value = "closed"
+  }
+
+  undo() {
+    if (!this.editable()) return
+    const previous = this.undoStack.undo(this.doc.value)
+    if (!previous) { this.notice.value = { text: "Нечего отменять", tone: "info" }; return }
+    this.restore(previous, "Отменено")
+  }
+
+  redo() {
+    if (!this.editable()) return
+    const next = this.undoStack.redo(this.doc.value)
+    if (!next) { this.notice.value = { text: "Нечего возвращать", tone: "info" }; return }
+    this.restore(next, "Возвращено")
+  }
+
+  private restore(doc: SceneDocument, text: string) {
+    this.doc.value = doc
+    if (!findObject(doc.rooms[0], this.selected.value)) this.selected.value = null
+    this.afterChange()
+    this.notice.value = { text, tone: "info" }
+  }
+
+  // ---- Dragging ------------------------------------------------------------------------------------------------
+
+  private dragMove(id: string, x: number, z: number): boolean {
+    const object = findObject(this.room, id)
+    if (!object) return false
+    const issue = placementIssue(this.room, { ...object, position: { ...object.position, x, z } })
+    this.notice.value = issue ? { text: issue.message, tone: "error" } : { text: `${formatNumber(x)} × ${formatNumber(z)} м`, tone: "info" }
+    return !issue
+  }
+
+  private dragEnd(id: string, x: number, z: number) {
+    if (!this.commit(moveTo(this.room, id, x, z), "Перемещено")) this.resync()
+  }
+
+  // ---- Views ---------------------------------------------------------------------------------------------------
+
+  setView(view: ViewMode) {
+    this.view.value = view
+    this.stage.setView(view)
+  }
+
+  turn() {
+    this.stage.turn()
+    this.view.value = "3d"
+  }
+
+  zoom(factor: number) { this.stage.zoomBy(factor) }
+
+  toggleCompare() {
+    if (this.mode.value === "plan") return
+    if (this.mode.value === "compare") {
+      this.mode.value = "edit"
+      this.notice.value = { text: "Ваш вариант", tone: "info" }
+      return
     }
-    notice.value = `Точка ${segment + 1} из ${path.value.length}`
+    this.catalog.value = "closed"
+    this.mode.value = "compare"
+    this.compareSide.value = "before"
   }
-  const play = () => {
-    if (timer !== undefined || path.value.length < 2) return
-    if (segment >= path.value.length - 1) jump(0)
-    timer = setInterval(() => {
-      const from = path.value[segment], to = path.value[segment + 1]
-      if (!from || !to) { pause(); return }
-      if (from.object_id !== to.object_id) {
-        segment++
-        activeStep.value = segment
-        displayPose(to.object_id, to)
+
+  showSide(side: "before" | "after") { this.compareSide.value = side }
+
+  // ---- Route ---------------------------------------------------------------------------------------------------
+
+  requestPlan() {
+    if (!this.editable()) return
+    this.block.value = null
+    const prepared = prepareRoute(this.source, this.doc.value)
+    if (prepared.ok === false) { this.block.value = prepared.block; this.notice.value = { text: "", tone: "info" }; return }
+    const token = ++this.planToken
+    const requested = this.doc.value
+    this.mode.value = "plan"
+    this.plan.value = { phase: "loading", title: "Считаем маршрут…", message: "Ищем путь без столкновений со стенами и мебелью.",
+      instructions: [], current: 0, playing: false, done: false, notes: prepared.request.notes }
+    void requestRoute(prepared.request).then(outcome => {
+      if (token !== this.planToken || this.doc.value !== requested || this.mode.value !== "plan") return
+      if (outcome.ok === false) {
+        this.plan.value = { phase: "failed", title: failureTitles[outcome.status] ?? "Расчёт не удался", message: outcome.message,
+          instructions: [], current: 0, playing: false, done: false, notes: prepared.request.notes }
         return
       }
-      const angle = angleTo(from.yaw_deg, to.yaw_deg)
-      const duration = Math.max(65, Math.hypot(to.x - from.x, to.z - from.z) * 480, Math.abs(angle) * 7)
-      progress = Math.min(1, progress + 32 / duration)
-      displayPose(from.object_id, { x: from.x + (to.x - from.x) * progress, z: from.z + (to.z - from.z) * progress,
-        yaw_deg: (from.yaw_deg + angle * progress + 360) % 360 })
-      if (progress === 1) {
-        segment++
-        activeStep.value = segment
-        progress = 0
-        if (segment === path.value.length - 1) { pause(); notice.value = "Маршрут завершён" }
-      }
-    }, 32)
-  }
-  const calculate = async () => {
-    clearPath()
-    if (!confirmed.value) { notice.value = "Сначала подтвердите исходную расстановку"; return }
-    if (original.some(base => {
-      const item = items.value.find(goal => goal.object_id === base.object_id)
-      return !item || item.width_m !== base.width_m || item.depth_m !== base.depth_m || item.height_m !== base.height_m
-    })) { notice.value = "Для маршрута восстановите исходные предметы и их размеры"; return }
-    const changes = items.value.filter(item => {
-      const base = original.find(object => object.object_id === item.object_id)
-      return base && (base.x !== item.x || base.z !== item.z || base.yaw_deg !== item.yaw_deg)
+      this.startRoute(outcome.plan)
     })
-    if (changes.length < 1 || changes.length > 4) { notice.value = "Измените положение от одного до четырёх исходных предметов"; return }
-    if (changes.some(goal => goal.fixed)) { notice.value = "Снимите закрепление с перемещаемых предметов"; return }
-    const request = requestVersion
-    notice.value = "Расчёт маршрута…"
-    try {
-      const points = await getPath(changes, original, width, depth)
-      if (request !== requestVersion) return
-      path.value = points
-      guide = routeGuide(points, original)
-      scene.add(guide)
-      sync()
-      jump(0)
-      notice.value = `Маршрут рассчитан · ${points.length} точек`
-    } catch (error) {
-      if (request === requestVersion) notice.value = error instanceof Error ? error.message : "Ошибка сети"
+  }
+
+  /** The planner's own action for a block: confirm draft geometry or the room. */
+  resolveBlock() {
+    const block = this.block.value
+    if (!block) return
+    if (block.code === "unconfirmed") this.confirmEstimates(block.object_ids)
+    else if (block.code === "room_unconfirmed") this.confirmRoom()
+  }
+
+  private startRoute(plan: RoutePlan) {
+    const room = this.room
+    const base = this.source.rooms[0].objects.flatMap(start => {
+      const current = findObject(room, start.object_id)
+      return current && current.physical_kind === "existing"
+        ? [{ ...current, position: { ...start.position }, yaw_deg: start.yaw_deg }] : []
+    })
+    const ranges = plan.steps.map((step, index) => {
+      const segments = plan.segments.map((segment, i) => segment.step === index ? i : -1).filter(i => i >= 0)
+      return { object_id: step.object_id, first: segments[0] ?? Infinity, last: segments[segments.length - 1] ?? -1,
+        start: step.waypoints[0], end: step.waypoints[step.waypoints.length - 1] }
+    })
+    this.route = { plan, base, ranges, segment: 0, t: 0, playing: false, loop: null }
+    this.stage.showRoute(plan, new Map(base.map(object => [object.object_id, object])))
+    this.planVersion.value++
+    this.updatePlanView()
+  }
+
+  /**
+   * Puts every moving object where the playback is. Steps run in planner order: an object stands at the start
+   * of its first step, follows the step in progress and stays at the end of the last step it finished.
+   */
+  private applyPlayback() {
+    const route = this.route
+    if (!route) return
+    const poses = new Map<string, Pose>()
+    for (const range of route.ranges) {
+      if (route.segment > range.last) poses.set(range.object_id, range.end)
+      else if (route.segment >= range.first) poses.set(range.object_id, poseAt(route.plan.segments[route.segment], route.t))
+      else if (!poses.has(range.object_id)) poses.set(range.object_id, range.start)
+    }
+    for (const [id, pose] of poses) this.stage.setPose(id, pose)
+  }
+
+  private currentInstruction(): number {
+    const route = this.route
+    if (!route) return 0
+    const list = route.plan.instructions
+    if (route.segment >= route.plan.segments.length) return Math.max(0, list.length - 1)
+    const index = list.findIndex(item => route.segment >= item.first && route.segment <= item.last)
+    return Math.max(0, index)
+  }
+
+  private updatePlanView() {
+    const route = this.route
+    if (!route) return
+    const done = route.segment >= route.plan.segments.length
+    const current = this.currentInstruction()
+    const view = this.plan.peek()
+    this.planActive.value = done ? null : route.plan.segments[route.segment]?.object_id ?? null
+    if (view && view.phase === "ready" && view.current === current && view.playing === route.playing && view.done === done) return
+    this.plan.value = { phase: "ready", title: "Как переставить", message: "", instructions: route.plan.instructions, current,
+      playing: route.playing, done, notes: route.plan.notes }
+  }
+
+  private tick(seconds: number) {
+    const route = this.route
+    if (!route || !route.playing) return
+    let budget = seconds * 1000
+    const segments = route.plan.segments
+    while (budget > 0 && route.segment < segments.length) {
+      const duration = segmentDuration(segments[route.segment])
+      const left = (1 - route.t) * duration
+      if (budget < left) { route.t += budget / duration; budget = 0 }
+      else { budget -= left; route.segment++; route.t = 0 }
+    }
+    if (route.segment >= segments.length) {
+      route.segment = segments.length
+      route.t = 0
+      this.pausePlayback()
+      this.notice.value = { text: "Перестановка завершена", tone: "success" }
+    }
+    this.applyPlayback()
+    this.updatePlanView()
+  }
+
+  private pausePlayback() {
+    const route = this.route
+    if (!route) return
+    route.playing = false
+    if (route.loop !== null) { clearLoop(route.loop); route.loop = null }
+    this.updatePlanView()
+  }
+
+  private jump(segment: number) {
+    const route = this.route
+    if (!route) return
+    this.pausePlayback()
+    route.segment = Math.max(0, Math.min(segment, route.plan.segments.length))
+    route.t = 0
+    this.applyPlayback()
+    this.updatePlanView()
+  }
+
+  togglePlay() {
+    const route = this.route
+    if (!route) return
+    if (route.playing) { this.pausePlayback(); return }
+    if (route.segment >= route.plan.segments.length) this.jump(0)
+    route.playing = true
+    route.loop = setLoop(dt => this.tick(dt))
+    this.updatePlanView()
+  }
+
+  step(delta: number) {
+    const route = this.route
+    if (!route || !route.plan.instructions.length) return
+    const list = route.plan.instructions
+    const done = route.segment >= route.plan.segments.length
+    const index = this.currentInstruction()
+    if (delta > 0) {
+      if (done) return
+      this.jump(index + 1 < list.length ? list[index + 1].first : route.plan.segments.length)
+    } else {
+      const atStart = !done && route.t === 0 && route.segment === list[index].first
+      this.jump(list[done ? index : atStart ? Math.max(0, index - 1) : index].first)
     }
   }
-  const resize = (viewWidth: number) => { wide.value = viewWidth >= 760; aim() }
-  scene.addEventListener("click", event => { if (!event.target && !browsing.value && !path.value.length) select("") })
-  scene.onClose(() => { pause(); requestVersion++; device.removeEventListener("resize", resize) })
 
-  const save = () => {
-    if (!confirmed.value) { notice.value = "Сначала подтвердите исходную расстановку"; return }
+  repeat() {
+    if (!this.route) return
+    this.jump(0)
+    this.togglePlay()
+  }
+
+  closePlan(notify = true) {
+    this.planToken++
+    if (this.route) {
+      this.pausePlayback()
+      this.route = null
+      this.stage.clearRoute()
+    }
+    if (this.mode.value === "plan") {
+      this.mode.value = "edit"
+      if (notify) this.notice.value = { text: "Можно продолжать правку", tone: "info" }
+    }
+    this.plan.value = null
+    this.planActive.value = null
+  }
+
+  // ---- Saving and publishing -----------------------------------------------------------------------------------
+
+  private defaultTitle() {
+    return this.saved.value?.title ?? `Вариант от ${today()}`
+  }
+
+  askSave() {
+    if (this.readOnly || this.saving.value) return
+    if (this.local) {
+      this.notice.value = { text: this.demo
+        ? "Демо-комната не сохраняется. Отсканируйте свою комнату, чтобы сохранять варианты."
+        : "Эта комната не сохранена в пространства, поэтому вариант сохранить нельзя.", tone: "info" }
+      return
+    }
+    this.saveAsk.value = true
+  }
+
+  save(asNew: boolean, title: string) {
+    this.saveAsk.value = false
+    void this.persist(asNew, title.trim().slice(0, 60) || this.defaultTitle())
+  }
+
+  private async persist(asNew: boolean, title: string) {
+    const space_id = this.input.space_id
+    if (space_id === null || this.readOnly || this.saving.value) return
+    const target = asNew ? null : this.saved.value
+    const scene = this.doc.value
+    this.saving.value = true
+    this.notice.value = { text: "Сохраняем вариант…", tone: "info" }
     try {
-      if (room.demo) saveVariant(items.value)
-      else storeSpace(spaceId, { ...room, objects: original }, items.value)
-      notice.value = "Вариант сохранён на устройстве"
-    } catch (error) { notice.value = error instanceof Error ? error.message : "Не удалось сохранить вариант" }
+      const result = await saveVariant({ space_id, variant_id: target?.variant_id ?? null,
+        expected_revision: target ? target.revision : null, title, scene })
+      this.saved.value = { variant_id: result.variant_id, revision: result.revision, title: result.title }
+      this.savedDoc.value = scene
+      this.notice.value = { text: asNew || !target ? `Сохранено как «${result.title}»` : "Изменения сохранены", tone: "success" }
+    } catch (error) {
+      if (error instanceof RpcError && error.status === 409) {
+        this.conflictTitle = title
+        this.conflictAsk.value = true
+        this.notice.value = { text: "Вариант изменили в другом месте", tone: "error" }
+      } else this.notice.value = { text: saveErrorText(error), tone: "error" }
+    } finally {
+      this.saving.value = false
+    }
   }
-  const compare = () => {
-    if (!confirmed.value) { notice.value = "Сначала подтвердите исходную расстановку"; return }
-    const previous = comparing.value
-    clearPath()
-    comparing.value = !previous
-    sync()
-    notice.value = comparing.value ? "Исходная расстановка" : "Новый вариант"
-  }
-  const scroller = (children: UINodeChild[]) => UIScrollable(UIRow(children).style({ gap: 6 }))
-    .style({ height: 45, scrollDirection: "horizontal" })
-  const nextAction = () => {
-    const point = path.value[activeStep.value], next = path.value[activeStep.value + 1]
-    if (!point) return ""
-    if (!next) return "Целевое положение достигнуто"
-    if (next.object_id !== point.object_id) return "Дальше — следующий предмет"
-    const cm = Math.round(Math.hypot(next.x - point.x, next.z - point.z) * 100)
-    const rotation = Math.round(angleTo(point.yaw_deg, next.yaw_deg))
-    if (!cm) return rotation ? `Поверните на ${Math.abs(rotation)}°` : ""
-    return `Сдвиньте на ${cm} см${rotation ? ` и поверните на ${Math.abs(rotation)}°` : ""}`
-  }
-  const openCatalog = (replace: boolean) => {
-    replacing.value = replace
-    browsing.value = true
-    catalogSheet.animateFrom({ opacity: 0, duration: motion.panel })
-  }
-  const editorTools = () => !comparing.value && !!picked() && !picked()?.fixed
-  const originalFixed = () => original.some(item => item.object_id === selected.value && item.fixed)
-  const panel = BottomSheet(
-    label(poseText, 17).named("pose").style({ display: () => path.value.length ? "none" : "flex" }),
-    label(() => notice.value, 13, () => collision.value ? color.errorText : muted).named("notice"),
-    UIColumn(
-      UIScrollable(UIRow(() => items.value.map(item => FilterChip(item.name, `select-${item.object_id}`,
-        () => selected.value === item.object_id, () => select(item.object_id)))).style({ gap: 6 }))
-        .style({ height: 44, scrollDirection: "horizontal" }),
-      row(FilterChip("Позиция", "edit-position", () => tool.value === "move", () => { tool.value = "move" }),
-        FilterChip("Свойства", "edit-size", () => tool.value === "size", () => { tool.value = "size" }),
-        IconButton("Каталог мебели", "plus", "open-catalog", () => openCatalog(false))),
-      row(IconButton("Сдвинуть влево", "left", "move-left", () => nudge(-0.25, 0)),
-        IconButton("Сдвинуть вверх", "up", "move-up", () => nudge(0, -0.25)),
-        IconButton("Сдвинуть вниз", "down", "move-down", () => nudge(0, 0.25)),
-        IconButton("Сдвинуть вправо", "right", "move-right", () => nudge(0.25, 0)),
-        IconButton("Повернуть на 15 градусов", "rotate", "rotate", () => {
-          const item = picked()
-          if (item) edit({ yaw_deg: item.yaw_deg + 15 })
-        })).style({ display: () => tool.value === "move" && editorTools() ? "flex" : "none" }),
-      UIColumn(
-        row(...([ ["Ширина", "width_m"], ["Глубина", "depth_m"], ["Высота", "height_m"] ] as const).map(([name, key]) =>
-          FilterChip(name, `size-${key}`, () => axis.value === key, () => { axis.value = key }))),
-        row(IconButton("Уменьшить на 10 сантиметров", "minus", "narrower", () => adjust(-0.1)),
-          label(() => `${picked()?.[axis.value].toFixed(2) ?? ""} м`, 14).style({ alignSelf: "center", minWidth: 52 }),
-          IconButton("Увеличить на 10 сантиметров", "plus", "wider", () => adjust(0.1)),
-          IconButton("Заменить предмет", "replace", "replace-object", () => openCatalog(true)),
-          IconButton("Удалить предмет", "trash", "remove-object", () => {
-            if (items.value.length === 1) { notice.value = "В комнате должен остаться хотя бы один предмет"; return }
-            const remaining = items.value.filter(item => item.object_id !== selected.value)
-            selected.value = ""
-            commit(remaining)
-          })),
-      ).style({ gap: 6, display: () => tool.value === "size" && editorTools() ? "flex" : "none" }),
-      FilterChip("Закрепить", "toggle-lock", () => !!picked()?.fixed, () => {
-        const item = picked()
-        if (item) commit(items.value.map(other => other === item ? { ...item, fixed: !item.fixed } : other))
-      }).style({ alignSelf: "flex-start", display: () => tool.value === "size" && !!picked() && !originalFixed() && !comparing.value ? "flex" : "none" }),
-    ).style({ gap: 6, display: () => path.value.length ? "none" : "flex" }),
-    PrimaryButton("Принять исходную расстановку", "confirm-layout", () => {
-      original = copy(items.value)
-      confirmed.value = true
-      past.length = 0
-      future.length = 0
-      notice.value = "Исходная расстановка подтверждена"
-    }).style({ display: () => confirmed.value ? "none" : "flex" }),
-    PrimaryButton("Как переставить", "plan", () => { void calculate() }, "route")
-      .style({ display: () => confirmed.value && !path.value.length ? "flex" : "none" }),
-    UIColumn(label("План перестановки", 18), label(() => {
-      const point = path.value[activeStep.value]
-      if (!point) return ""
-      const order = [...new Set(path.value.map(frame => frame.object_id))]
-      const name = original.find(item => item.object_id === point.object_id)?.name ?? point.object_id
-      return `${order.indexOf(point.object_id) + 1} из ${order.length} · ${name}`
-    }, 15, color.accentPressed), label(nextAction, 13, muted),
-    row(IconButton("Предыдущая точка", "left", "prev-point", () => jump(segment - 1)),
-      IconButton("Воспроизвести", "play", "play-path", play), IconButton("Пауза", "pause", "pause-path", pause),
-      IconButton("Следующая точка", "right", "next-point", () => jump(segment + 1)),
-      IconButton("Сначала", "rotate", "replay-path", () => { jump(0); play() })),
-    SecondaryButton("К редактору", "close-path", () => { clearPath(); notice.value = "Редактирование" }))
-      .style({ gap: 6, display: () => path.value.length ? "flex" : "none" }),
-  ).style({ padding: space.sm, gap: 7, width: "100%", maxWidth: 530, alignSelf: "center",
-    display: () => browsing.value ? "none" : "flex" })
 
-  const available = () => templates.filter(item => (filter.value === "all" || item.category === filter.value) &&
-    item.name.toLowerCase().includes(search.value.trim().toLowerCase()))
-  const catalogSheet = BottomSheet(
-    UIRow(label(() => replacing.value ? "Заменить предмет" : "Каталог мебели", 22).style({ flex: 1 }),
-      IconButton("Закрыть каталог", "x", "close-catalog", () => { browsing.value = false }))
-      .style({ alignItems: "center" }),
-    TextField("catalog-search", "Поиск мебели").onChange(value => { search.value = value }),
-    scroller([FilterChip("Всё", "category-all", () => filter.value === "all", () => { filter.value = "all" }),
-      ...templates.map(item => FilterChip(item.name, `category-${item.category}`, () => filter.value === item.category,
-        () => { filter.value = item.category }))]),
-    label(() => available().length ? "" : "По вашему запросу ничего не найдено", 14, muted)
-      .style({ display: () => available().length ? "none" : "flex" }),
-    UIScrollable(UIRow(() => available().map(item => UIButton(UIColumn(
-      furniturePreview(item.category), label(item.name, 16), label(groupNames[item.category], 12, muted),
-      label(`${item.width_m} × ${item.depth_m} м`, 13, muted),
-    ).style({ gap: 5, alignItems: "flex-start", pointerEvents: "none" })).named(`add-${item.category}`)
-      .onClick(() => add(item)).style({ width: 112, alignItems: "flex-start", padding: 10,
-        backgroundColor: color.background, borderRadius: 12, $pressed: { backgroundColor: color.accentSoft } })))
-      .style({ gap: 8, flexWrap: "wrap" })).style({ maxHeight: 235 }),
-    label(() => notice.value, 13, muted),
-  ).style({ width: "100%", maxWidth: 530, alignSelf: "center", display: () => browsing.value ? "flex" : "none" })
+  resolveConflict(choice: "reload" | "new" | "cancel") {
+    this.conflictAsk.value = false
+    if (choice === "new") void this.persist(true, this.conflictTitle || this.defaultTitle())
+    else if (choice === "reload") void this.reloadLatest()
+  }
 
-  const toolbar = card(
-    UIRow(IconButton("Назад", "left", "back", () => Router.pop()), label(room.title, 21).style({ flex: 1, flexShrink: 1 }),
-      PrimaryButton("Сохранить", "save", save)).style({ gap: 10, alignItems: "center" }),
-    row(SecondaryButton("2D / 3D", "view", () => { top = !top; aim() }),
-      IconButton("Следующий ракурс", "orbit", "orbit", () => { top = false; orbit = (orbit + 1) % 3; aim() }),
-      IconButton("Масштаб", "zoom", "zoom", () => { zoom = zoom === 1 ? 0.78 : 1; aim() }),
-      IconButton("До / После", "replace", "compare", compare),
-      IconButton("Отменить", "undo", "undo", () => history(past, future, "Изменение отменено")),
-      IconButton("Восстановить", "redo", "redo", () => history(future, past, "Изменение восстановлено"))),
-  ).style({ padding: 8, gap: 6 })
+  private async reloadLatest() {
+    const space_id = this.input.space_id, saved = this.saved.value
+    if (space_id === null || !saved) return
+    this.notice.value = { text: "Загружаем последнюю версию…", tone: "info" }
+    try {
+      const detail = await getSpace(space_id)
+      const latest = detail.variants.find(variant => variant.variant_id === saved.variant_id)
+      if (!latest) {
+        this.saved.value = null
+        this.savedDoc.value = this.source
+        this.notice.value = { text: "Этот вариант удалили. Сохраните свои изменения как новый.", tone: "error" }
+        return
+      }
+      this.undoStack.record(this.doc.value)
+      this.doc.value = cloneScene(latest.scene)
+      this.saved.value = { variant_id: latest.variant_id, revision: latest.revision, title: latest.title }
+      this.savedDoc.value = this.doc.value
+      if (!findObject(this.room, this.selected.value)) this.selected.value = null
+      this.afterChange()
+      this.notice.value = { text: "Загружена последняя версия. Ваши правки можно вернуть кнопкой «Отменить».", tone: "success" }
+    } catch (error) {
+      this.notice.value = { text: saveErrorText(error), tone: "error" }
+    }
+  }
 
-  scene.widgets(UIWidget(toolbar).style({ top: "safe-top", left: 12, right: 12, paddingTop: 8 }),
-    UIWidget(UIScrollable(UIColumn(panel, catalogSheet)).style({ width: "100%", maxHeight: () => Math.round(device.height * (wide.value ? 0.75 : 0.51)) }))
-      .style({ right: 12, left: () => wide.value ? undefined : 12, top: () => wide.value ? 126 : undefined,
-        width: () => wide.value ? 310 : undefined, bottom: () => wide.value ? undefined : "safe-bottom", paddingBottom: 8 }))
-  aim()
-  sync()
-  device.addEventListener("resize", resize)
-  await Router.push(scene)
+  publish() {
+    const saved = this.saved.value, space_id = this.input.space_id
+    if (!saved || space_id === null || this.dirty.value || !this.signedIn.value) return
+    try {
+      void Router.push(publishScreen({ space_id, variant_id: saved.variant_id, scene: this.savedDoc.value, title: saved.title }))
+    } catch {
+      this.notice.value = { text: "Публикация сейчас недоступна", tone: "error" }
+    }
+  }
+
+  // ---- Leaving -------------------------------------------------------------------------------------------------
+
+  /** `system` = the hardware back: it closes what is open first. */
+  back(system = false) {
+    if (system && this.catalog.value !== "closed") { this.closeCatalog(); return }
+    if (system && this.mode.value === "plan") { this.closePlan(); return }
+    if (system && this.mode.value === "compare") { this.toggleCompare(); return }
+    if (this.input.space_id !== null && !this.readOnly && this.dirty.value) { this.leaveAsk.value = true; return }
+    this.leave(true)
+  }
+
+  leave(confirmed: boolean) {
+    this.leaveAsk.value = false
+    if (!confirmed) return
+    this.closePlan(false)
+    Router.pop()
+  }
 }

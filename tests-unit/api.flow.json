@@ -1,0 +1,10 @@
+{
+  "name": "api",
+  "fixtures": "api.fixtures.json",
+  "timeout": 20000,
+  "steps": [
+    {"expect": {"screen": "unit-tests", "text": "OK", "notText": "FAIL"}},
+    {"tap": "pick-photo", "pick": {"name": "room.png", "width": 320, "height": 240}, "expect": {"text": "Снимок готов"}},
+    {"tap": "run-api", "expect": {"node": "api-result", "text": "API OK", "notText": "FAIL"}}
+  ]
+}

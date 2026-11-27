@@ -1,0 +1,467 @@
+/**
+ * The editor's widgets over the 3D stage: top bar, view controls, the edit / compare / plan panel, the catalog
+ * and dialogs. Everything reads the controller's signals and calls its actions; no editing logic lives here.
+ */
+import type { Dimensions, SceneDocument, SceneObject } from "./scene/types"
+import type { RouteBlock, RouteInstruction } from "./planner"
+import type { ViewMode } from "./editor-stage"
+import { groupNames, searchCatalog, type CatalogGroup, type CatalogItem } from "./catalog"
+import { furniturePreview } from "./furniture-preview"
+import { estimatedObjects, findObject, formatNumber, formatPose, formatSize, kindLabel, sizeNames, statusLabels, summarizeChanges,
+  uncertaintyText, usableStatus, type Issue } from "./editor-model"
+import { color, radius, space } from "./ui"
+
+export type Tone = "info" | "error" | "success"
+export type Notice = { text: string; tone: Tone }
+export type PlanView = {
+  phase: "loading" | "ready" | "failed"
+  title: string
+  message: string
+  instructions: RouteInstruction[]
+  current: number
+  playing: boolean
+  done: boolean
+  notes: string[]
+}
+export type SaveInfo = { variant_id: string; revision: number; title: string } | null
+export type SizeAxis = keyof Dimensions
+
+export type EditorController = {
+  title: string
+  readOnly: boolean
+  local: boolean
+  demo: boolean
+  source: SceneDocument
+  wide: Signal<boolean>
+  doc: Signal<SceneDocument>
+  selected: Signal<string | null>
+  notice: Signal<Notice>
+  mode: Signal<"edit" | "compare" | "plan">
+  compareSide: Signal<"before" | "after">
+  view: Signal<ViewMode>
+  tool: Signal<"none" | "size">
+  sizeAxis: Signal<SizeAxis>
+  catalog: Signal<"closed" | "add" | "replace">
+  catalogQuery: Signal<string>
+  catalogGroup: Signal<CatalogGroup | "all">
+  block: Signal<RouteBlock | null>
+  plan: Signal<PlanView | null>
+  history: Signal<{ undo: boolean; redo: boolean }>
+  saved: Signal<SaveInfo>
+  dirty: Computed<boolean>
+  issues: Computed<Map<string, Issue>>
+  signedIn: Signal<boolean>
+  saving: Signal<boolean>
+  measureAsk: Signal<boolean>
+  saveAsk: Signal<boolean>
+  conflictAsk: Signal<boolean>
+  leaveAsk: Signal<boolean>
+  select(id: string | null): void
+  nudge(screenX: number, screenY: number): void
+  rotate(degrees: number): void
+  toggleLock(): void
+  toggleTool(tool: "size"): void
+  adjustSize(delta: number): void
+  answerMeasure(confirmed: boolean): void
+  confirmEstimates(ids: string[]): void
+  confirmRoom(): void
+  remove(): void
+  openCatalog(mode: "add" | "replace"): void
+  closeCatalog(): void
+  pick(item: CatalogItem): void
+  undo(): void
+  redo(): void
+  setView(view: ViewMode): void
+  turn(): void
+  zoom(factor: number): void
+  toggleCompare(): void
+  showSide(side: "before" | "after"): void
+  requestPlan(): void
+  resolveBlock(): void
+  closePlan(): void
+  togglePlay(): void
+  step(delta: number): void
+  repeat(): void
+  askSave(): void
+  save(asNew: boolean, title: string): void
+  resolveConflict(choice: "reload" | "new" | "cancel"): void
+  back(): void
+  leave(confirmed: boolean): void
+  publish(): void
+}
+
+// ---- Primitives ------------------------------------------------------------------------------------------------
+
+const icons = {
+  back: assetIcon("lucide:arrow-left"), left: assetIcon("lucide:arrow-left"), right: assetIcon("lucide:arrow-right"),
+  up: assetIcon("lucide:arrow-up"), down: assetIcon("lucide:arrow-down"), ccw: assetIcon("lucide:rotate-ccw"),
+  cw: assetIcon("lucide:rotate-cw"),
+  ruler: assetIcon("lucide:ruler"), replace: assetIcon("lucide:repeat-2"), trash: assetIcon("lucide:trash-2"),
+  plus: assetIcon("lucide:plus"), minus: assetIcon("lucide:minus"), close: assetIcon("lucide:x"),
+  undo: assetIcon("lucide:undo-2"), redo: assetIcon("lucide:redo-2"), route: assetIcon("lucide:route"),
+  play: assetIcon("lucide:play"), pause: assetIcon("lucide:pause"), prev: assetIcon("lucide:skip-back"),
+  next: assetIcon("lucide:skip-forward"), repeat: assetIcon("lucide:repeat"), turn: assetIcon("lucide:rotate-3d"),
+  zoomIn: assetIcon("lucide:zoom-in"), zoomOut: assetIcon("lucide:zoom-out"),
+  check: assetIcon("lucide:check"), alert: assetIcon("lucide:circle-alert"), info: assetIcon("lucide:info"),
+  share: assetIcon("lucide:share-2"), save: assetIcon("lucide:bookmark"),
+} as const
+type Glyph = keyof typeof icons
+
+const glyph = (name: Glyph, tint: string | (() => string) = color.textPrimary, size = 20) =>
+  UIImage(icons[name]).style({ width: size, height: size, tintColor: tint, flexShrink: 0 })
+
+const text = (value: string | (() => string), size = 15, tint: string | (() => string) = color.textPrimary, weight: "400" | "600" = "400") =>
+  UIText(value).style({ color: tint, fontSize: size, fontWeight: weight })
+
+const shown = (condition: () => boolean) => () => condition() ? "flex" as const : "none" as const
+
+/** Square 44 px tool; the long press says what it does. `alternate` swaps the icon while its condition holds. */
+function tool(name: string, icon: Glyph, title: string, action: () => void, active: () => boolean = () => false,
+  alternate: { icon: Glyph; when: () => boolean } | null = null) {
+  const tint = () => active() ? color.accentPressed : color.textPrimary
+  const iconNode = alternate
+    ? UIRow(glyph(icon, tint).style({ display: shown(() => !alternate.when()) }), glyph(alternate.icon, tint).style({ display: shown(alternate.when) }))
+    : UIRow(glyph(icon, tint))
+  return UIButton(iconNode.style({ pointerEvents: "none" })).named(name).onClick(action).onLongPress(() => toast(title))
+    .style({ width: 44, height: 44, borderRadius: radius.control, borderWidth: 1, alignItems: "center", justifyContent: "center",
+      borderColor: () => active() ? color.accent : color.border, backgroundColor: () => active() ? color.accentSoft : color.surface,
+      $pressed: { backgroundColor: color.accentSoft }, $focused: { borderColor: color.accentPressed, borderWidth: 2 } })
+}
+
+/** 44 px high button with an icon and a short label. */
+function action(name: string, icon: Glyph | null, label: string | (() => string), run: () => void, kind: "primary" | "secondary" | "danger" = "secondary") {
+  const tint = kind === "primary" ? color.surface : kind === "danger" ? color.error : color.textPrimary
+  return UIButton(UIRow(icon ? glyph(icon, tint, 18) : null, text(label, 14, tint, "600").style({ flexShrink: 1 }))
+    .style({ gap: space.xs, alignItems: "center", justifyContent: "center", pointerEvents: "none" }))
+    .named(name).onClick(run)
+    .style({ minHeight: 44, px: space.sm, borderRadius: radius.control, borderWidth: 1, alignItems: "center", justifyContent: "center",
+      borderColor: kind === "primary" ? color.accent : color.border,
+      backgroundColor: kind === "primary" ? color.accent : color.surface,
+      $pressed: { backgroundColor: kind === "primary" ? color.accentPressed : color.surfaceSecondary },
+      $focused: { borderColor: color.accentPressed, borderWidth: 2 } })
+}
+
+function chip(name: string, label: () => string, selected: () => boolean, run: () => void, marker: () => string | null = () => null) {
+  return UIButton(UIRow(
+    UIColumn().style({ width: 8, height: 8, borderRadius: 4, backgroundColor: () => marker() ?? "transparent", display: () => marker() ? "flex" : "none" }),
+    text(label, 14, () => selected() ? color.accentPressed : color.textPrimary, "600"),
+  ).style({ gap: 6, alignItems: "center", pointerEvents: "none" }))
+    .named(name).onClick(run)
+    .style({ minHeight: 44, px: space.sm, borderRadius: radius.control, borderWidth: 1, justifyContent: "center",
+      borderColor: () => selected() ? color.accent : color.border,
+      backgroundColor: () => selected() ? color.accentSoft : color.surface,
+      $pressed: { backgroundColor: color.accentSoft }, $focused: { borderColor: color.accentPressed, borderWidth: 2 } })
+}
+
+const strip = (...children: UINodeChild[]) =>
+  UIScrollable(UIRow(children).style({ gap: space.xs, pr: space.xs, alignItems: "center" }))
+    .style({ scrollDirection: "horizontal", height: 46, flexShrink: 0 })
+
+const surfaceStyle = { backgroundColor: color.surface, borderColor: color.border, borderWidth: 1, borderRadius: radius.card,
+  boxShadow: "0 8px 24px rgba(23, 23, 23, 0.08)" } as const
+
+// ---- Top bar and view controls ---------------------------------------------------------------------------------
+
+function subtitle(ctl: EditorController): string {
+  if (ctl.demo) return "Демо · не сохраняется"
+  if (ctl.local) return "Черновик · не сохраняется"
+  if (ctl.readOnly) return "Просмотр"
+  if (ctl.saving.value) return "Сохраняем…"
+  const saved = ctl.saved.value
+  if (ctl.dirty.value) return "Есть несохранённые изменения"
+  return saved ? `Сохранено · ${saved.title}` : "Новый вариант"
+}
+
+export function topBar(ctl: EditorController) {
+  const canPublish = () => !ctl.local && !ctl.readOnly && ctl.signedIn.value && !!ctl.saved.value && !ctl.dirty.value
+  const canSave = () => !ctl.readOnly && !canPublish()
+  const segment = (view: ViewMode, label: string) =>
+    UIButton(text(label, 14, () => ctl.view.value === view ? color.accentPressed : color.textPrimary, "600")).named(`view-${view}`)
+      .onClick(() => ctl.setView(view)).style({ width: 44, height: 44, borderRadius: radius.control, justifyContent: "center", alignItems: "center",
+        borderWidth: 1, borderColor: () => ctl.view.value === view ? color.accent : "transparent",
+        backgroundColor: () => ctl.view.value === view ? color.accentSoft : "transparent",
+        $focused: { borderColor: color.accentPressed, borderWidth: 2 } })
+  const views = UIRow(segment("3d", "3D"), segment("2d", "2D"))
+    .style({ borderRadius: radius.control, backgroundColor: color.surfaceSecondary, flexShrink: 0 })
+  return UIScrollable(UIColumn(
+    UIRow(
+      tool("editor-back", "back", "Назад", () => ctl.back()),
+      UIColumn(
+        text(ctl.title, 17, color.textPrimary, "600").named("editor-title").style({ lineClamp: 1 }),
+        text(() => subtitle(ctl), 13, color.textSecondary).named("editor-subtitle").style({ lineClamp: 1 }),
+      ).style({ flex: 1, flexShrink: 1, gap: 2 }),
+      UIColumn(action("editor-save", "save", () => ctl.saving.value ? "Сохраняем…" : "Сохранить", () => ctl.askSave(), "primary"))
+        .style({ display: shown(canSave) }),
+      UIColumn(action("editor-publish", "share", "Опубликовать", () => ctl.publish(), "secondary"))
+        .style({ display: shown(canPublish) }),
+    ).style({ gap: space.xs, alignItems: "center" }),
+    strip(
+      views,
+      tool("view-turn", "turn", "Повернуть вид", () => ctl.turn()),
+      tool("view-zoom-out", "zoomOut", "Отдалить", () => ctl.zoom(1.25)),
+      tool("view-zoom-in", "zoomIn", "Приблизить", () => ctl.zoom(0.8)),
+      UIColumn(action("view-compare", null, "До / После", () => ctl.toggleCompare()))
+        .style({ display: shown(() => ctl.mode.value !== "plan") }),
+    ),
+  ).style({ ...surfaceStyle, padding: space.xs, gap: space.xs }))
+}
+
+// ---- Edit panel ------------------------------------------------------------------------------------------------
+
+
+function selectedCard(ctl: EditorController) {
+  const object = () => findObject(ctl.doc.value.rooms[0], ctl.selected.value)
+  const editable = () => !ctl.readOnly && ctl.mode.value === "edit"
+  const estimate = () => {
+    const o = object()
+    return !!o && o.physical_kind === "existing" && !usableStatus(o.geometry_status)
+  }
+  const statusTint = () => estimate() ? color.warning : color.textSecondary
+  const status = (o: SceneObject | null) => !o ? "" :
+    [statusLabels[o.geometry_status], o.mobility === "fixed" ? "закреплён" : ""].filter(Boolean).join(" · ")
+  return UIColumn(
+    UIRow(
+      text(() => object()?.name ?? "", 17, color.textPrimary, "600").named("selected-name").style({ flex: 1, flexShrink: 1, lineClamp: 1 }),
+      text(() => status(object()), 13, statusTint, "600").named("selected-status"),
+    ).style({ alignItems: "center", gap: space.xs }),
+    text(() => { const o = object(); return o ? `${kindLabel(o)} · ${formatSize(o.dimensions)}` : "" }, 13, color.textSecondary).named("selected-size"),
+    text(() => { const o = object(); return o ? formatPose(o) : "" }, 13, color.textSecondary).named("pose"),
+    UIColumn(
+      text(() => {
+        const o = object(), u = o ? uncertaintyText(o) : ""
+        return `Размер и место — оценка${u ? ` (${u})` : ""}. Проверьте в комнате и подтвердите.`
+      }, 13, color.warning),
+      action("confirm-geometry", "check", "Размеры верны", () => { const o = object(); if (o) ctl.confirmEstimates([o.object_id]) }),
+    ).style({ gap: space.xs, display: shown(() => estimate() && editable()) }),
+    UIColumn(
+      UIRow(
+        tool("nudge-left", "left", "Сдвинуть влево на 10 см", () => ctl.nudge(-1, 0)),
+        tool("nudge-up", "up", "Сдвинуть вверх на 10 см", () => ctl.nudge(0, -1)),
+        tool("nudge-down", "down", "Сдвинуть вниз на 10 см", () => ctl.nudge(0, 1)),
+        tool("nudge-right", "right", "Сдвинуть вправо на 10 см", () => ctl.nudge(1, 0)),
+        tool("rotate-ccw", "ccw", "Повернуть на 15° против часовой стрелки", () => ctl.rotate(15)),
+        tool("rotate-cw", "cw", "Повернуть на 15° по часовой стрелке", () => ctl.rotate(-15)),
+      ).style({ gap: 6, flexWrap: "wrap" }),
+      strip(
+        action("rotate-90", "cw", "90°", () => ctl.rotate(-90)),
+        action("toggle-lock", null, () => object()?.mobility === "fixed" ? "Открепить" : "Закрепить", () => ctl.toggleLock()),
+        action("tool-size", "ruler", "Размер", () => ctl.toggleTool("size")),
+        action("replace-object", "replace", "Заменить", () => ctl.openCatalog("replace")),
+        action("remove-object", "trash", "Удалить", () => ctl.remove(), "danger"),
+      ),
+      UIColumn(
+        UIRow((["width_m", "depth_m", "height_m"] as SizeAxis[]).map(axis =>
+          chip(`size-${axis}`, () => sizeNames[axis], () => ctl.sizeAxis.value === axis, () => { ctl.sizeAxis.value = axis }))).style({ gap: 6 }),
+        UIRow(
+          tool("size-minus", "minus", "Меньше на 5 см", () => ctl.adjustSize(-0.05)),
+          text(() => { const o = object(); return o ? `${formatNumber(o.dimensions[ctl.sizeAxis.value])} м` : "" }, 16, color.textPrimary, "600")
+            .named("size-value").style({ minWidth: 72, textAlign: "center" }),
+          tool("size-plus", "plus", "Больше на 5 см", () => ctl.adjustSize(0.05)),
+        ).style({ gap: space.xs, alignItems: "center" }),
+        text(() => object()?.physical_kind === "existing"
+          ? "Предмет уже стоит в комнате: новый размер — это исправление замера." : "Размер нового предмета можно менять свободно.", 12, color.textSecondary),
+      ).style({ gap: space.xs, display: shown(() => ctl.tool.value === "size") }),
+    ).style({ gap: space.xs, display: shown(editable) }),
+  ).style({ gap: 6, display: shown(() => !!object()) })
+}
+
+function noticeLine(ctl: EditorController) {
+  const tint = () => ({ info: color.textSecondary, error: color.error, success: color.accentPressed })[ctl.notice.value.tone]
+  const error = () => ctl.notice.value.tone === "error"
+  return UIRow(
+    UIRow(glyph("alert", tint, 16).style({ display: shown(error) }), glyph("info", tint, 16).style({ display: shown(() => !error()) }))
+      .style({ display: shown(() => !!ctl.notice.value.text) }),
+    text(() => ctl.notice.value.text, 13, tint).named("notice").style({ flex: 1, flexShrink: 1, lineClamp: 3 }),
+  ).style({ gap: 6, alignItems: "flex-start", minHeight: 18 })
+}
+
+function blockBox(ctl: EditorController) {
+  const actionLabel = () => {
+    const code = ctl.block.value?.code
+    return code === "unconfirmed" ? "Подтвердить размеры" : code === "room_unconfirmed" ? "Подтвердить комнату" : ""
+  }
+  return UIColumn(
+    text(() => ctl.block.value?.message ?? "", 13, color.textPrimary).named("block-message"),
+    UIColumn(action("block-action", "check", actionLabel, () => ctl.resolveBlock())).style({ display: shown(() => !!actionLabel()) }),
+  ).style({ gap: space.xs, padding: space.sm, borderRadius: radius.control, backgroundColor: color.surfaceSecondary,
+    display: shown(() => !!ctl.block.value) })
+}
+
+function editPanel(ctl: EditorController) {
+  const room = () => ctl.doc.value.rooms[0]
+  const issues = () => ctl.issues.value
+  const roomEstimate = () => !usableStatus(room().geometry_status)
+  const marker = (object: SceneObject) => issues().has(object.object_id) ? color.error
+    : object.physical_kind === "existing" && !usableStatus(object.geometry_status) ? color.warning
+    : object.physical_kind === "virtual" ? color.accent : null
+  const editable = () => !ctl.readOnly
+  const estimates = () => estimatedObjects(room()).length
+  return UIColumn(
+    text(() => `Оценённых предметов: ${estimates()}. Они отмечены жёлтой точкой.`, 13, color.warning)
+      .style({ display: shown(() => estimates() > 0) }),
+    strip(
+      UIRow(() => room().objects.map(object => chip(`object-${object.object_id}`, () => object.name,
+        () => ctl.selected.value === object.object_id, () => ctl.select(object.object_id), () => marker(object)))).style({ gap: space.xs }),
+      editable() ? action("open-catalog", "plus", "Добавить", () => ctl.openCatalog("add")) : null,
+    ),
+    UIColumn(
+      text("Размеры комнаты — оценка. Проверьте их и подтвердите.", 13, color.warning),
+      action("confirm-room", "check", "Комната верна", () => ctl.confirmRoom()),
+    ).style({ gap: space.xs, display: shown(() => roomEstimate() && editable()) }),
+    text("Выберите предмет в списке или на плане.", 14, color.textSecondary)
+      .style({ display: shown(() => !ctl.selected.value) }),
+    selectedCard(ctl),
+  ).style({ gap: space.sm })
+}
+
+/** Feedback, the planner's reason and the main actions stay visible under the scrolling part of the panel. */
+function editFooter(ctl: EditorController) {
+  return UIColumn(
+    UIColumn(noticeLine(ctl), blockBox(ctl)).style({ gap: space.xs, px: space.md, pt: space.xs }),
+    UIRow(
+      tool("undo", "undo", "Отменить", () => ctl.undo()).style({ opacity: () => ctl.history.value.undo ? 1 : 0.4 }),
+      tool("redo", "redo", "Вернуть", () => ctl.redo()).style({ opacity: () => ctl.history.value.redo ? 1 : 0.4 }),
+      UIColumn(action("plan", "route", "Как переставить", () => ctl.requestPlan(), "primary")).style({ flex: 1 }),
+    ).style({ gap: space.xs, alignItems: "center", px: space.md, pb: space.md, display: shown(() => !ctl.readOnly) }),
+  ).style({ gap: space.xs, flexShrink: 0, borderTopWidth: 1, borderColor: color.border, display: shown(() => ctl.mode.value === "edit") })
+}
+
+// ---- Compare and plan panels -----------------------------------------------------------------------------------
+
+function comparePanel(ctl: EditorController) {
+  const summary = () => {
+    const changes = summarizeChanges(ctl.source.rooms[0], ctl.doc.value.rooms[0])
+    return `Передвинуто: ${changes.moved.length} · новых: ${changes.added.length} · убрано: ${changes.removed.length}`
+  }
+  return UIColumn(
+    text("До / После", 17, color.textPrimary, "600"),
+    UIRow(
+      chip("compare-before", () => "До", () => ctl.compareSide.value === "before", () => ctl.showSide("before")),
+      chip("compare-after", () => "После", () => ctl.compareSide.value === "after", () => ctl.showSide("after")),
+    ).style({ gap: space.xs }),
+    text(() => ctl.compareSide.value === "before" ? "Исходная расстановка" : "Ваш вариант", 15, color.textPrimary).named("compare-caption"),
+    text(summary, 13, color.textSecondary),
+    action("compare-close", null, "Вернуться к правке", () => ctl.toggleCompare()),
+  ).style({ gap: space.sm })
+}
+
+function planPanel(ctl: EditorController) {
+  const plan = () => ctl.plan.value
+  const ready = () => plan()?.phase === "ready"
+  const current = () => { const p = plan(); return p && p.phase === "ready" ? p.instructions[p.current] ?? null : null }
+  return UIColumn(
+    UIRow(
+      text(() => plan()?.title ?? "", 17, color.textPrimary, "600").named("plan-title").style({ flex: 1 }),
+      tool("plan-close", "close", "К редактору", () => ctl.closePlan()),
+    ).style({ alignItems: "center", gap: space.xs }),
+    text(() => { const p = plan(); return p && p.phase !== "ready" ? p.message : "" }, 14, () => plan()?.phase === "failed" ? color.error : color.textSecondary)
+      .named("plan-message").style({ display: shown(() => !ready()) }),
+    UIColumn(
+      text(() => {
+        const p = plan(), step = current()
+        if (!p || !step) return ""
+        return p.done ? "Готово: предметы на новых местах" : `Шаг ${p.current + 1} из ${p.instructions.length} · ${step.name}${step.temporary ? ", временно в сторону" : ""}`
+      }, 15, color.accentPressed, "600").named("plan-step"),
+      text(() => plan()?.done ? "Повторите, чтобы посмотреть ещё раз." : current()?.text ?? "", 15, color.textPrimary).named("plan-text"),
+      UIRow(
+        tool("plan-prev", "prev", "Предыдущий шаг", () => ctl.step(-1)),
+        tool("plan-play", "play", "Воспроизвести или пауза", () => ctl.togglePlay(), () => !!plan()?.playing,
+          { icon: "pause", when: () => !!plan()?.playing }),
+        tool("plan-next", "next", "Следующий шаг", () => ctl.step(1)),
+        tool("plan-repeat", "repeat", "С начала", () => ctl.repeat()),
+      ).style({ gap: space.xs }),
+    ).style({ gap: space.xs, display: shown(ready) }),
+    UIColumn(() => (plan()?.notes ?? []).map(note => text(note, 13, color.textSecondary))).style({ gap: 4 }),
+  ).style({ gap: space.sm })
+}
+
+export function mainPanel(ctl: EditorController) {
+  // one scroll area per mode, so switching modes never lands in the middle of another list
+  const area = (content: UINode, mode: "edit" | "compare" | "plan") =>
+    UIScrollable(UIColumn(content).style({ padding: space.md })).style({ flex: 1, display: shown(() => ctl.mode.value === mode) })
+  return UIColumn(
+    area(editPanel(ctl), "edit"),
+    area(comparePanel(ctl), "compare"),
+    area(planPanel(ctl), "plan"),
+    editFooter(ctl),
+  ).named("editor-panel").style({ ...surfaceStyle, borderRadius: radius.sheet, flex: 1, overflow: "hidden" })
+}
+
+// ---- Catalog ---------------------------------------------------------------------------------------------------
+
+export function catalogSheet(ctl: EditorController) {
+  const items = () => searchCatalog(ctl.catalogQuery.value, ctl.catalogGroup.value)
+  const search = UIInput().named("catalog-search").onChange(value => { ctl.catalogQuery.value = value })
+    .style({ minHeight: 44, width: "100%", px: space.sm, borderWidth: 1, borderColor: color.border, borderRadius: radius.control,
+      fontSize: 16, placeholder: "Поиск: диван, стол, шкаф", placeholderColor: color.textSecondary, color: color.textPrimary,
+      backgroundColor: color.surface, $focused: { borderColor: color.accentPressed, borderWidth: 2 } })
+  const groups: (CatalogGroup | "all")[] = ["all", "soft", "tables", "bedroom", "storage"]
+  const card = (item: CatalogItem) => UIButton(UIColumn(
+    UIColumn(furniturePreview(item.category)).style({ width: "100%", backgroundColor: color.background, borderRadius: 10 }),
+    text(item.name, 14, color.textPrimary, "600").style({ lineClamp: 2 }),
+    text(`${formatNumber(item.dimensions.width_m)} × ${formatNumber(item.dimensions.depth_m)} м`, 12, color.textSecondary),
+  ).style({ gap: 4, width: "100%", pointerEvents: "none" }))
+    .named(`add-${item.asset_id}`).onClick(() => ctl.pick(item))
+    .style({ width: "48%", padding: space.xs, borderRadius: radius.control, borderWidth: 1, borderColor: color.border,
+      backgroundColor: color.surface, alignItems: "flex-start", $pressed: { backgroundColor: color.accentSoft },
+      $focused: { borderColor: color.accentPressed, borderWidth: 2 } })
+  return UIScrollable(UIColumn(
+    UIRow(
+      text(() => ctl.catalog.value === "replace" ? "Заменить на" : "Каталог", 20, color.textPrimary, "600").style({ flex: 1 }),
+      tool("catalog-close", "close", "Закрыть каталог", () => ctl.closeCatalog()),
+    ).style({ alignItems: "center" }),
+    text("Размеры типовые, из каталога. Новый предмет в маршрут не входит.", 13, color.textSecondary),
+    search,
+    strip(...groups.map(group => chip(`catalog-group-${group}`, () => group === "all" ? "Всё" : groupNames[group],
+      () => ctl.catalogGroup.value === group, () => { ctl.catalogGroup.value = group }))),
+    text("Ничего не нашли. Измените запрос.", 14, color.textSecondary).style({ display: shown(() => items().length === 0) }),
+    UIRow(() => items().map(card)).style({ gap: space.xs, flexWrap: "wrap", justifyContent: "space-between" }),
+    noticeLine(ctl),
+  ).style({ padding: space.md, gap: space.sm })).named("catalog").style({ ...surfaceStyle, borderRadius: radius.sheet, flex: 1 })
+}
+
+// ---- Dialogs ---------------------------------------------------------------------------------------------------
+
+function dialog(...children: UINodeChild[]) {
+  return UIModal(UIColumn(children).style({ gap: space.sm })).style({ left: space.lg, right: space.lg, maxWidth: 460,
+    padding: space.lg, backgroundColor: color.surface, borderRadius: radius.sheet })
+}
+
+export function dialogs(ctl: EditorController, defaultTitle: () => string) {
+  const measure = dialog(
+    text("Это исправление замера?", 18, color.textPrimary, "600"),
+    text("Предмет уже стоит в комнате. Новый размер заменит оценку во всех расчётах и станет подтверждённым.", 14, color.textSecondary),
+    action("measure-confirm", "check", "Да, исправить", () => ctl.answerMeasure(true), "primary"),
+    action("measure-cancel", null, "Отмена", () => ctl.answerMeasure(false)),
+  ).bindShow(ctl.measureAsk).onDismiss(() => ctl.answerMeasure(false))
+
+  const titleInput = UIInput().named("save-title").style({ minHeight: 44, width: "100%", px: space.sm, borderWidth: 1,
+    borderColor: color.border, borderRadius: radius.control, fontSize: 16, color: color.textPrimary, maxLength: 60,
+    placeholder: "Название варианта", placeholderColor: color.textSecondary, $focused: { borderColor: color.accentPressed, borderWidth: 2 } })
+  const save = dialog(
+    text("Сохранить вариант", 18, color.textPrimary, "600"),
+    text("Исходная сцена не меняется: вариант сохраняется отдельно.", 14, color.textSecondary),
+    titleInput,
+    action("save-confirm", "check", () => ctl.saved.value ? "Сохранить изменения" : "Сохранить", () => ctl.save(false, titleInput.value), "primary"),
+    UIColumn(action("save-as-new", null, "Сохранить как новый", () => ctl.save(true, titleInput.value)))
+      .style({ display: shown(() => !!ctl.saved.value) }),
+    action("save-cancel", null, "Отмена", () => { ctl.saveAsk.value = false }),
+  ).bindShow(ctl.saveAsk).onOpen(() => { titleInput.value = defaultTitle() })
+
+  const conflict = dialog(
+    text("Вариант изменили в другом месте", 18, color.textPrimary, "600"),
+    text("Загрузите последнюю версию (ваши правки останутся в истории отмены) или сохраните свои изменения как новый вариант.", 14, color.textSecondary),
+    action("conflict-reload", null, "Загрузить последнюю", () => ctl.resolveConflict("reload"), "primary"),
+    action("conflict-new", null, "Сохранить как новый", () => ctl.resolveConflict("new")),
+    action("conflict-cancel", null, "Отмена", () => ctl.resolveConflict("cancel")),
+  ).bindShow(ctl.conflictAsk).onDismiss(() => ctl.resolveConflict("cancel"))
+
+  const leave = dialog(
+    text("Выйти без сохранения?", 18, color.textPrimary, "600"),
+    text("Несохранённые изменения пропадут.", 14, color.textSecondary),
+    action("leave-confirm", null, "Выйти", () => ctl.leave(true), "danger"),
+    action("leave-cancel", null, "Остаться", () => ctl.leave(false)),
+  ).bindShow(ctl.leaveAsk).onDismiss(() => ctl.leave(false))
+
+  return [measure, save, conflict, leave]
+}
