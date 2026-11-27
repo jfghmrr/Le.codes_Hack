@@ -53,7 +53,8 @@ export async function openEditor(initial = demo.objects, room: Room = demo, exis
     side.visible = !top
     back.visible = !top
     const angle = [0.57, 0.15, 0.88][orbit]
-    const scale = Math.max(width, depth) / 5.4
+    const viewportFit = device.width / Math.max(1, device.height) < 0.63 ? 1.28 : 1
+    const scale = Math.max(width, depth) / 5.4 * viewportFit
     scene.camera.position = top ? [width / 2, 10 * zoom * scale, depth / 2 + 0.001] :
       [width / 2 + 7 * zoom * scale * Math.sin(angle), 5.8 * zoom * scale, depth / 2 + 7 * zoom * scale * Math.cos(angle)]
     scene.camera.lookAt([width / 2, top ? 0 : -1.10, depth / 2])
@@ -308,7 +309,7 @@ export async function openEditor(initial = demo.objects, room: Room = demo, exis
       sync()
       notice.value = comparing.value ? "Исходная расстановка" : "Новый вариант"
     }))).style({ gap: 4 }))
-    .style({ top: "safe-top", left: 14, right: 14 }),
+    .style({ top: "safe-top", left: 14, right: 14, paddingTop: 10 }),
   UIWidget(panel).style({ left: 12, right: 12, bottom: "safe-bottom" }))
   aim()
   sync()
