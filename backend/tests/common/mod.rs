@@ -69,7 +69,7 @@ pub struct Call {
 
 #[derive(Clone, Default)]
 pub struct FakeVision {
-    script: Arc<Mutex<VecDeque<(u16, Value)>>>,
+    script: Arc<Mutex<VecDeque<(Duration, u16, Value)>>>,
     calls: Arc<Mutex<Vec<Call>>>,
 }
 
@@ -77,7 +77,12 @@ impl FakeVision {
     /// Answers the next reconstruction with `status` and `body` instead of
     /// the golden proposal.
     pub fn then(&self, status: u16, body: Value) {
-        self.script.lock().unwrap().push_back((status, body));
+        self.then_after(Duration::ZERO, status, body);
+    }
+
+    /// Like [`FakeVision::then`], after working for `delay`.
+    pub fn then_after(&self, delay: Duration, status: u16, body: Value) {
+        self.script.lock().unwrap().push_back((delay, status, body));
     }
 
     pub fn calls(&self) -> Vec<Call> {
@@ -126,7 +131,10 @@ async fn reconstruct(
     fake.calls.lock().unwrap().push(Call { key, job, frames });
     let scripted = fake.script.lock().unwrap().pop_front();
     match scripted {
-        Some((status, body)) => (StatusCode::from_u16(status).unwrap(), Json(body)).into_response(),
+        Some((delay, status, body)) => {
+            tokio::time::sleep(delay).await;
+            (StatusCode::from_u16(status).unwrap(), Json(body)).into_response()
+        }
         None => Json(golden_proposal()).into_response(),
     }
 }
@@ -233,6 +241,11 @@ impl Harness {
 
     pub fn start_workers(&mut self) {
         self.workers = self.app.spawn_workers(self.stop.subscribe());
+    }
+
+    /// The runner and the retention sweep, which runs once at start.
+    pub fn start_background(&mut self) {
+        self.workers = self.app.spawn_background(self.stop.subscribe());
     }
 
     pub fn pool(&self) -> &PgPool {

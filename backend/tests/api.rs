@@ -3,9 +3,10 @@
 
 mod common;
 
-use common::{Harness, WORKER_KEY, Workers, capture, eventually, jpeg, pair};
+use common::{Harness, WORKER_KEY, Workers, capture, eventually, golden_proposal, jpeg, pair};
 use reqwest::{Method, StatusCode};
 use serde_json::{Value, json};
+use std::time::{Duration, SystemTime};
 use uuid::Uuid;
 
 fn previews_of(status: &Value) -> Vec<(String, String)> {
@@ -622,5 +623,122 @@ async fn planner_health_and_errors() {
         ready,
         json!({"status": "ready", "database": "ok", "storage": "ok", "worker": "ready"})
     );
+    h.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn cancel_while_running_discards_the_result() {
+    let Some(h) = Harness::start(Workers::On).await else {
+        return;
+    };
+    h.vision
+        .then_after(Duration::from_millis(1500), 200, golden_proposal());
+    let owner = h.token("session-a", None);
+    let (body, frames) = pair(60);
+    let (_, queued) = h.submit(&owner, &body, &frames).await;
+    let scan_id = queued["scan_id"].as_str().unwrap().to_owned();
+    let path = format!("/api/v2/scans/{scan_id}");
+    let mut running = Value::Null;
+    for _ in 0..100 {
+        running = h.call(Method::GET, &path, Some(&owner)).await.1;
+        if running["state"] == "running" && running["stage"] == "depth" {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(
+        running["stage"], "depth",
+        "the stage comes from the worker: {running}"
+    );
+    let (status, pending) = h
+        .call(Method::POST, &format!("{path}/cancel"), Some(&owner))
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(pending["state"], "running");
+    let done = h.wait(&owner, &scan_id).await;
+    assert_eq!(done["state"], "cancelled", "{done}");
+    assert_eq!(done["result"], Value::Null);
+    assert_eq!(done["error"]["code"], "CANCELLED");
+    let frames_dir = h.scan_dir(&scan_id).join("frames");
+    assert!(eventually(|| !frames_dir.exists()).await);
+    assert_eq!(h.vision.calls().len(), 1);
+    h.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn retention_removes_expired_scans_and_leftovers() {
+    let Some(mut h) = Harness::start(Workers::Off).await else {
+        return;
+    };
+    let owner = h.token("session-a", None);
+    let (body, frames) = pair(70);
+    let expired = h.submit(&owner, &body, &frames).await.1["scan_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let (body, frames) = pair(71);
+    let leftover = h.submit(&owner, &body, &frames).await.1["scan_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    h.call(
+        Method::POST,
+        &format!("/api/v2/scans/{expired}/cancel"),
+        Some(&owner),
+    )
+    .await;
+    sqlx::query(
+        "UPDATE scan_jobs SET expires_at = now() - interval '1 second' WHERE id = $1::uuid",
+    )
+    .bind(&expired)
+    .execute(h.pool())
+    .await
+    .unwrap();
+    // Ended two minutes ago, but its originals are still on disk.
+    sqlx::query(
+        "UPDATE scan_jobs SET state = 'failed', error_code = 'INTERNAL',
+             finished_at = now() - interval '2 minutes'
+         WHERE id = $1::uuid",
+    )
+    .bind(&leftover)
+    .execute(h.pool())
+    .await
+    .unwrap();
+    assert!(h.scan_dir(&leftover).join("frames").exists());
+    // Directories without a job: one old, one possibly still uploading.
+    let old_orphan = h.scan_dir(&Uuid::new_v4().to_string());
+    let young_orphan = h.scan_dir(&Uuid::new_v4().to_string());
+    for dir in [&old_orphan, &young_orphan] {
+        std::fs::create_dir_all(dir.join("previews")).unwrap();
+    }
+    std::fs::File::open(&old_orphan)
+        .unwrap()
+        .set_modified(SystemTime::now() - Duration::from_secs(7 * 3600))
+        .unwrap();
+
+    h.start_background();
+    let expired_dir = h.scan_dir(&expired);
+    let leftover_frames = h.scan_dir(&leftover).join("frames");
+    assert!(
+        eventually(|| !expired_dir.exists() && !leftover_frames.exists() && !old_orphan.exists())
+            .await
+    );
+    assert!(young_orphan.exists());
+    assert!(h.scan_dir(&leftover).join("previews/f0.jpg").exists());
+    let rows: Vec<(String, bool)> = sqlx::query_as(
+        "SELECT id::text, originals_deleted_at IS NOT NULL FROM scan_jobs ORDER BY id",
+    )
+    .fetch_all(h.pool())
+    .await
+    .unwrap();
+    assert_eq!(rows, [(leftover.clone(), true)]);
+    let (status, _) = h
+        .call(
+            Method::GET,
+            &format!("/api/v2/scans/{expired}"),
+            Some(&owner),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
     h.finish().await;
 }

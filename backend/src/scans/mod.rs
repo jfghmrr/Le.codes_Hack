@@ -153,7 +153,8 @@ impl ScanApi {
         if !is_frame_id(frame_id) || !self.previews.verify(id, frame_id, exp, sig, unix_now()) {
             return Err(ApiError::not_found());
         }
-        if self.jobs.get(id).await?.is_none() {
+        // A deleted or expired scan has no previews, even if a file lingers.
+        if !self.jobs.existing(&[id]).await?.contains(&id) {
             return Err(ApiError::not_found());
         }
         match tokio::fs::read(self.storage.scan(id).preview(frame_id)).await {
