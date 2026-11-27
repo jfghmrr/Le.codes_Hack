@@ -31,7 +31,8 @@
     {"tap": "compare-close", "expect": {"node": "nudge-right"}},
     {"tap": "open-catalog", "expect": {"node": "catalog-search"}},
     {"type": "catalog-search", "text": "стул", "expect": {"node": "add-chair", "notNode": "add-sofa_3"}},
-    {"tap": "add-chair", "expect": {"text": "Добавлено: «Стул»", "node": "object-new_chair_1"}},
+    {"tap": "add-chair", "expect": {"screen": "catalog-details", "node": "catalog-place"}},
+    {"tap": "catalog-place", "expect": {"text": "Добавлено: «Стул»", "node": "object-new_chair_1"}},
     {"tap": "plan", "expect": {"text": "Шаг 1 из 2 · Диван"}},
     {"expect": {"text": "Сдвиньте на 10 см", "node": "plan-play"}},
     {"expect": {"text": "Новые предметы в маршрут не входят: «Стул»"}},
@@ -60,6 +61,11 @@
     {"tap": "remove-object", "expect": {"text": "«Стул» удалён", "notNode": "object-new_chair_1"}},
     {"tap": "undo", "expect": {"node": "object-new_chair_1"}},
     {"expect": {"text": "Демо · не сохраняется", "notNode": "editor-save"}},
+    {"tap": "open-openings", "expect": {"screen": "room-openings", "text": "Окно · стена 1"}},
+    {"tap": "opening-add", "expect": {"node": "opening-width"}},
+    {"tap": "opening-wall-2"},
+    {"tap": "opening-save", "expect": {"text": "Дверь · стена 3"}},
+    {"tap": "openings-apply", "expect": {"node": "editor-panel", "text": "Проёмы обновлены"}},
     {"tap": "editor-back", "expect": {"screen": "spaces"}}
   ]
 }

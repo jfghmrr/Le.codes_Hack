@@ -4,9 +4,10 @@
  */
 import { account, handleSessionLoss, openSignIn, signInPrompt } from "./auth"
 import { openSceneEditor } from "./editor"
+import { galleryFiltersScreen } from "./gallery-filters"
 import { addComment, deleteComment, getProfile, getPublication, listPublications, report, toggleFavorite, toggleLike,
   unpublish } from "./server/gallery.server"
-import type { CommentItem, Profile, PublicationDetail, PublicationQuery, PublicationSummary, RoomType } from "./server/types"
+import type { CommentItem, GalleryBounds, Profile, PublicationDetail, PublicationQuery, PublicationSummary, RoomType } from "./server/types"
 import { Avatar, Badge, CardGrid, ChipRow, Content, DangerButton, DetailScreen, Dialog, EmptyState, ErrorState, FilterChip,
   IconButton, InlineLoading, InteriorCard, LoadFailed, MoreButton, Notice, PlanPreview, PrimaryButton, ScreenHeader,
   SecondaryButton, SectionHeader, Segment, SegmentedControl, TextArea, TextField, caption, card, color, confirmSheet, count,
@@ -41,16 +42,18 @@ export function galleryPage() {
   const roomType = signal<RoomType | null>(null)
   const sort = signal<PublicationQuery["sort"]>("new")
   const favoritesOnly = signal(false)
+  const bounds = signal<GalleryBounds>({})
   const list = pagedList<PublicationSummary>(async after => {
     try {
       return await listPublications(listQuery({ search: query.peek() || null, room_type: roomType.peek(), sort: sort.peek(),
-        favorites_only: favoritesOnly.peek() }, after))
+        favorites_only: favoritesOnly.peek(), bounds: bounds.peek() }, after))
     } catch (error) {
       handleSessionLoss(error)
       throw error
     }
   })
-  const filtered = () => !!query.value || roomType.value !== null || favoritesOnly.value
+  const hasBounds = () => Object.values(bounds.value).some(value => value !== undefined)
+  const filtered = () => !!query.value || roomType.value !== null || favoritesOnly.value || hasBounds()
   const change = (apply: () => void) => { apply(); void list.reload() }
   let typing = 0
   const search = TextField("gallery-search", "Поиск по названию", { type: "search", maxLength: 80 })
@@ -82,7 +85,12 @@ export function galleryPage() {
 
   const screen = UIScreen(UIScrollable(Content(960,
     UIColumn(heading("Галерея"), caption("Планы и расстановки, которыми поделились люди")).style({ gap: 4 }),
-    search,
+    UIRow(UIColumn(search).style({ flex: 1 }), IconButton("Фильтры галереи", "settings", "open-gallery-filters", () => {
+      void Router.push(galleryFiltersScreen(bounds.peek(), roomType.peek(), (value, type) => change(() => {
+        bounds.value = value
+        roomType.value = type
+      })))
+    }, () => hasBounds() ? color.accentPressed : color.textPrimary)).style({ gap: space.xs, alignItems: "center" }),
     ChipRow([
       FilterChip("Все", "room-all", () => roomType.value === null, () => change(() => { roomType.value = null })),
       ...roomTypes.map(type => FilterChip(roomTypeTitle[type], `room-${type}`, () => roomType.value === type,
@@ -138,13 +146,15 @@ function reportDialog(publicationId: string) {
   dialog.show()
 }
 
-function commentRow(comment: CommentItem, remove: (comment: CommentItem) => void) {
+function commentRow(comment: CommentItem, remove: (comment: CommentItem) => void, parent?: CommentItem, reply?: () => void) {
   return UIRow(
     Avatar(comment.author.nickname, 32),
     UIColumn(
       UIRow(label(comment.author.nickname, 14).style({ fontWeight: "600", flexShrink: 1, lineClamp: 1 }),
         caption(formatDate(comment.created_at))).style({ gap: space.xs, alignItems: "center" }),
+      comment.reply_to_id ? caption(parent ? `Ответ для ${parent.author.nickname}` : "Ответ на комментарий") : null,
       label(comment.text, 15),
+      reply ? SecondaryButton("Ответить", `reply-comment-${comment.comment_id}`, reply).style({ alignSelf: "flex-start" }) : null,
     ).style({ flex: 1, flexShrink: 1, gap: 2 }),
     comment.own ? IconButton("Удалить комментарий", "trash", `delete-comment-${comment.comment_id}`, () => remove(comment), color.error) : null,
   ).style({ gap: space.sm, alignItems: "flex-start", py: space.xs })
@@ -159,8 +169,6 @@ export function publicationScreen(publicationId: string) {
   const comments = signal<CommentItem[]>([])
   const sending = signal(false)
   const commentError = signal("")
-  /** The comment field of the signed-in form; rebuilt when the person signs in on this screen. */
-  let text: ReturnType<typeof TextArea> | null = null
 
   const load = async () => {
     if (!detail.peek()) status.value = "loading"
@@ -212,17 +220,17 @@ export function publicationScreen(publicationId: string) {
       saving = false
     }
   }
-  const send = async () => {
-    const field = text
-    const value = field?.value.trim() ?? ""
+  const send = async (field: ReturnType<typeof TextArea>, reply: Signal<CommentItem | null>) => {
+    const value = field.value.trim()
     if (!value) { commentError.value = "Напишите комментарий."; return }
     if (sending.peek()) return
     sending.value = true
     commentError.value = ""
     try {
-      const comment = await addComment(publicationId, value)
+      const comment = await addComment(publicationId, value, reply.peek()?.comment_id)
       comments.value = [...comments.peek(), comment]
-      if (field) field.value = ""
+      field.value = ""
+      reply.value = null
     } catch (failure) {
       if (!needsAccount(failure, "Войдите, чтобы оставлять комментарии.")) commentError.value = describeError(failure)
     } finally {
@@ -273,19 +281,35 @@ export function publicationScreen(publicationId: string) {
         justifyContent: "center", $pressed: { backgroundColor: color.accentSoft } })
 
   // Each part follows only its own signals, so a new comment does not rebuild the page.
-  const commentsBlock = () => card(
+  const replies = signal<CommentItem | null>(null)
+  const inlineReply = signal<CommentItem | null>(null)
+  const commentsBlock = (full = false) => {
+    const reply = full ? replies : inlineReply
+    return card(
     SectionHeader("Комментарии", UIRow(() => [Badge(String(comments.value.length))])),
     UIColumn(() => comments.value.length
-      ? comments.value.map(comment => commentRow(comment, item => { void removeComment(item) }))
+      ? (full ? comments.value : comments.value.slice(-3)).map(comment => commentRow(comment,
+        item => { void removeComment(item) }, comments.value.find(parent => parent.comment_id === comment.reply_to_id),
+        full && account.value ? () => { reply.value = comment } : undefined))
       : [caption("Комментариев пока нет.")]).style({ gap: 2 }),
     UIColumn(() => {
       if (account.value === null) return [Notice("Комментарии могут оставлять вошедшие пользователи.", "lock"),
         SecondaryButton("Войти по почте", "comment-signin", () => openSignIn("code"), "mail")]
-      text = TextArea("comment-text", "Ваш комментарий", 500)
-      return [text, ErrorState(() => commentError.value),
-        PrimaryButton(() => sending.value ? "Отправляем…" : "Отправить", "comment-send", () => { void send() }, "send", () => sending.value)]
+      const field = TextArea(full ? "discussion-text" : "comment-text", "Ваш комментарий", 500)
+      return [UIColumn(caption(() => `Ответ для ${reply.value?.author.nickname ?? ""}`),
+        SecondaryButton("Отменить ответ", "comment-cancel-reply", () => { reply.value = null }))
+        .style({ display: () => reply.value ? "flex" : "none", gap: space.xs }), field, ErrorState(() => commentError.value),
+        PrimaryButton(() => sending.value ? "Отправляем…" : "Отправить", full ? "discussion-send" : "comment-send",
+          () => { void send(field, reply) }, "send", () => sending.value)]
     }).style({ gap: space.xs }),
-  ).named("comments")
+    !full ? SecondaryButton("Открыть обсуждение", "publication-discussion", () => {
+      replies.value = null
+      commentError.value = ""
+      void Router.push(DetailScreen("discussion", ScreenHeader("Обсуждение", "discussion-back", () => Router.pop()),
+        Content(640, label(detail.peek()?.publication.title ?? "Публикация", 22), commentsBlock(true)), true))
+    }, "comment") : null,
+    ).named(full ? "discussion-comments" : "comments")
+  }
 
   const body = UIColumn(() => {
     const value = detail.value

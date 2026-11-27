@@ -90,6 +90,7 @@ export function welcomeScreen(enter: () => void) {
     PrimaryButton("Продолжить без входа", "welcome-continue", enter, "right"),
     SecondaryButton("Войти по почте", "welcome-email", () => signIn("code"), "mail"),
     TextButton("Войти с паролем", "welcome-password", () => signIn("password")),
+    TextButton("Создать аккаунт", "welcome-register", () => signIn("register")),
     caption("Пространства сохраняются в гостевой сессии. При входе по почте они перейдут в аккаунт.")
       .style({ textAlign: "center" }),
   ).style({ gap: space.xs })
@@ -106,7 +107,7 @@ export function welcomeScreen(enter: () => void) {
     .named("welcome").style({ backgroundColor: color.background, pt: "safe-top", pb: "safe-bottom" })
 }
 
-export type SignInMode = "code" | "password"
+export type SignInMode = "code" | "password" | "register" | "reset"
 type Step = "email" | "code" | "set-password"
 
 /**
@@ -114,6 +115,7 @@ type Step = "email" | "code" | "set-password"
  * the screen itself only pops on its back button.
  */
 export function signInScreen(mode: SignInMode, done: (user: Me) => void) {
+  const reset = mode === "reset", register = mode === "register"
   const step = signal<Step>("email")
   const busy = signal(false)
   const error = signal("")
@@ -161,7 +163,7 @@ export function signInScreen(mode: SignInMode, done: (user: Me) => void) {
     user = await verifyCode(sentTo.value, digits)
     signedIn(user)
     clearInterval(ticker)
-    if (localStorage.getItem(passwordOfferKey(user))) { finish(user); return }
+    if (!reset && !register && localStorage.getItem(passwordOfferKey(user))) { finish(user); return }
     localStorage.setItem(passwordOfferKey(user), "1")
     step.value = "set-password"
   })
@@ -187,7 +189,8 @@ export function signInScreen(mode: SignInMode, done: (user: Me) => void) {
   // Only the form of this mode is built: a node has one parent, and both forms hold the email field.
   const codeForm = () => UIColumn(
     UIColumn(
-      Field("Почта", email, "Пришлём код из 6 цифр. Первый вход создаёт аккаунт."),
+      Field("Почта", email, reset ? "Укажите почту аккаунта. Пришлём код для входа и смены пароля."
+        : "Пришлём код из 6 цифр. Первый вход создаёт аккаунт."),
       PrimaryButton(busyLabel("Получить код", "Отправляем…"), "signin-send-code", () => { void sendCode() }, "mail", () => busy.value),
     ).style({ gap: space.md, display: shown("email") }),
     UIColumn(
@@ -199,7 +202,7 @@ export function signInScreen(mode: SignInMode, done: (user: Me) => void) {
       TextButton("Изменить почту", "signin-change-email", () => { clearInterval(ticker); error.value = ""; step.value = "email" }),
     ).style({ gap: space.md, display: shown("code") }),
     UIColumn(
-      label("Задайте пароль", 20),
+      label(reset ? "Смените пароль" : "Задайте пароль", 20),
       label("С паролем можно входить без кода. Если задать его сейчас, другие устройства выйдут из аккаунта.", 15, muted),
       Field("Новый пароль", newPassword, "От 8 до 128 символов."),
       PrimaryButton(busyLabel("Сохранить пароль", "Сохраняем…"), "password-save", () => { void savePassword() }, "key", () => busy.value),
@@ -212,6 +215,7 @@ export function signInScreen(mode: SignInMode, done: (user: Me) => void) {
     Field("Пароль", password),
     PrimaryButton(busyLabel("Войти", "Входим…"), "signin-password-submit", () => { void passwordSignIn() }, "key", () => busy.value),
     caption("Пароль задаётся в профиле или сразу после входа по коду из письма."),
+    TextButton("Забыли пароль?", "signin-reset", () => { void Router.replace(signInScreen("reset", done)) }, "key"),
     TextButton("Войти по коду из письма", "signin-use-code", () => { void Router.replace(signInScreen("code", done)) }, "mail"),
   ).style({ gap: space.md })
 
@@ -221,10 +225,11 @@ export function signInScreen(mode: SignInMode, done: (user: Me) => void) {
     if (step.peek() === "set-password" && user) finish(user)
     else Router.pop()
   }
-  const screen = DetailScreen("sign-in",
-    ScreenHeader(mode === "code" ? "Вход по почте" : "Вход с паролем", "signin-back", leave),
+  const title = reset ? "Восстановление доступа" : register ? "Регистрация" : mode === "password" ? "Вход с паролем" : "Вход по почте"
+  const screen = DetailScreen(reset ? "password-reset" : register ? "registration" : "sign-in",
+    ScreenHeader(title, "signin-back", leave),
     Content(520,
-      mode === "code" ? codeForm() : passwordForm(),
+      mode === "password" ? passwordForm() : codeForm(),
       errorLine,
       Notice("Почту видите только вы. Другим людям показываем только никнейм.", "lock"),
     ), true)

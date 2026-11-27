@@ -3,7 +3,8 @@
   "steps": [
     {"tap": "welcome-continue", "expect": {"screen": "spaces"}},
     {"tap": "open-scan", "expect": {"screen": "scan", "text": "0 из 8", "notText": "Отправить на обработку"}},
-    {"expect": {"text": "Соседние кадры должны перекрываться примерно на треть.", "notText": "Есть незавершённый скан"}},
+    {"tap": "open-scan-guide", "expect": {"screen": "scan-guide", "text": "Соседние кадры должны перекрываться примерно на треть."}},
+    {"tap": "scan-guide-done", "expect": {"screen": "scan", "notText": "Есть незавершённый скан"}},
     {"expect": {"text": "Оригиналы удаляются после неё, уменьшенные превью хранятся до 7 дней."}},
     {"name": "a cancelled picker adds nothing", "tap": "scan-pick", "expect": {"text": "Выбор отменён", "notText": "1 из 8"}},
     {"tap": "scan-pick", "pick": [{"name": "room-1.png", "width": 640, "height": 480}, {"name": "room-2.png", "width": 640, "height": 480}],

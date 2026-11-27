@@ -12,6 +12,7 @@ Welcome → guest or sign-in → My spaces → new scan → 1–8 photos → upl
 2. The Rust API stores originals privately, makes previews, creates a `queued` job. A repeated `request_id` returns the same job; a different payload under it is a conflict.
 3. A worker task claims the job, calls the CV worker, polls its stage (`decode → segmentation → depth → geometry → registration → fusion`), validates the SceneProposal and stores it (`ready`) or fails with a code. Only transient errors are retried, at most three attempts.
 4. Originals are deleted when the job ends. Previews and the result expire after 7 days. Leaving the screen does not cancel the job; the app can resume waiting.
+5. A project keeps the initial scene and each confirmed additional capture as immutable snapshots. A new room gets a new key. Rescanning keeps the room key and saves another snapshot. A variant refers to the snapshot it was edited from.
 
 ## CV pipeline rules
 
@@ -31,7 +32,7 @@ Welcome → guest or sign-in → My spaces → new scan → 1–8 photos → upl
 
 Before playback, the client independently checks the swept rectangles against walls and the current pose of each obstacle, following the order of the plan, including temporary parking. The check uses a conservative clearance margin between samples and has a bounded sample count. A failed verification suppresses playback.
 
-Recommendations offer moves toward the walls or closer to a known window. Candidates use confirmed dimensions, leave fixed furniture in place and require a route accepted by Rust and the playback validator. The user compares the two plans and explicitly applies a proposal. It updates the editable variant, with undo, while the source stays immutable. The verified route is reused until the next edit.
+The assistant handles three goals: open the room center, move a table toward a known window, and improve access to a marked passage. The person can name furniture to leave in place or select it before searching. Candidates use confirmed dimensions and require a route accepted by Rust and the playback validator. The user compares the plans and explicitly applies a proposal. The editor keeps undo and reuses the verified route until the next edit.
 
 ## Identity, ownership and tokens
 
@@ -42,6 +43,8 @@ Recommendations offer moves toward the walls or closer to a known window. Candid
 ## Privacy
 
 Photos go only to the MoveLogic server, are processed, and the originals are deleted. Logs carry no image data, tokens or EXIF. The public gallery receives a sanitized copy of a scene (no scan ids, observation ids, confidences or uncertainty) and only after an explicit publish action.
+
+The optional hosted model receives only the typed search phrase. It classifies goals that the built-in rules did not recognise. It receives no scene, account profile or capture.
 
 ## Error handling
 

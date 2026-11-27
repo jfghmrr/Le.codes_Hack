@@ -41,4 +41,4 @@ curl -fsSL 'https://images.unsplash.com/photo-1555041469-a586c61ea9bc?w=640' -o 
 lecodes test "$case_dir/photo-app.flow.json" prep/labs/e2e/recommendations.flow.json --entry main.ts --no-flows --wait-network
 ~~~
 
-[Передача дел и что осталось сделать](docs/HANDOFF.md) · [Инструкции для агентов](AGENTS.md) · [Состояние прототипа](STATUS.md) · [Архитектура](docs/ARCHITECTURE.md) · [Логика и правила](docs/LOGIC.md) · [История изменений](docs/CHANGES.md) · [Контракты v2](contracts/README.md) · [Происхождение наработок](prep/provenance.md)
+[Карта экранов](docs/SCREENS.md) · [Передача дел и что осталось сделать](docs/HANDOFF.md) · [Инструкции для агентов](AGENTS.md) · [Состояние прототипа](STATUS.md) · [Архитектура](docs/ARCHITECTURE.md) · [Логика и правила](docs/LOGIC.md) · [История изменений](docs/CHANGES.md) · [Контракты v2](contracts/README.md) · [Происхождение наработок](prep/provenance.md)

@@ -6,8 +6,8 @@ import { openSceneEditor } from "./editor"
 import { confirmScene, proposalToDraft } from "./scene/convert"
 import { roomBounds } from "./scene/geometry"
 import type { Category, ProposalFrame, ScanStatus, SceneDocument, SceneObject } from "./scene/types"
-import type { SpaceSummary } from "./server/types"
-import { createSpace } from "./server/spaces.server"
+import { appendRoomScan, createSpace } from "./server/spaces.server"
+import type { ScanDestination } from "./server/types"
 import { FilterChip, IconButton, PrimaryButton, SecondaryButton, TextField, card, color, label, radius, space } from "./ui"
 import {
   categoryNames, describeError, heightSummary, metres, objectsSummary, parseMetres, pickableCategories, plural,
@@ -57,7 +57,7 @@ const frameText = (frame: ProposalFrame) =>
 const frameHasIssue = (frame: ProposalFrame) => frame.pose.status === "unregistered" || frame.quality.flags.length > 0
 
 /** What the review screen gets from processing. `files` are the local photos by frame_id while they are on the device. */
-export type ReviewInput = { status: ScanStatus; files: Record<string, File>; finish: () => void }
+export type ReviewInput = { status: ScanStatus; files: Record<string, File>; finish: () => void; target?: ScanDestination }
 
 export function reviewScreen(input: ReviewInput) {
   const proposal = input.status.result
@@ -649,7 +649,7 @@ export function reviewScreen(input: ReviewInput) {
   )
 
   const titleField = TextField("space-title", "Например, Гостиная")
-  titleField.value = "Моя комната"
+  titleField.value = input.target?.title || "Моя комната"
 
   const confirm = async () => {
     if (busy.peek()) return
@@ -672,9 +672,15 @@ export function reviewScreen(input: ReviewInput) {
       return
     }
     busy.value = true
-    let saved: SpaceSummary
+    let spaceId: string, captureId: string | undefined
     try {
-      saved = await createSpace({ request_id: requestId, title, scene: source, scan_id: scanId })
+      if (input.target) {
+        const saved = await appendRoomScan({ target: input.target, scan_id: scanId, title, scene: source })
+        spaceId = input.target.space_id
+        captureId = saved.capture_id
+      } else {
+        spaceId = (await createSpace({ request_id: requestId, title, scene: source, scan_id: scanId })).space_id
+      }
     } catch (error) {
       problem.value = describeError(error, "Не удалось сохранить комнату. Проверьте интернет и попробуйте ещё раз.")
       busy.value = false
@@ -684,7 +690,7 @@ export function reviewScreen(input: ReviewInput) {
     busy.value = false
     Router.pop(0, { transition: "none" })
     try {
-      await openSceneEditor({ space_id: saved.space_id, title: saved.title, source, variant: null, read_only: false })
+      await openSceneEditor({ space_id: spaceId, capture_id: captureId, title, source, variant: null, read_only: false })
     } catch (error) {
       console.warn("the editor did not open", String(error))
       toast("Комната сохранена. Откройте её в списке пространств.")

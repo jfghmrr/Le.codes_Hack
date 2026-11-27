@@ -4,12 +4,12 @@
  */
 import { apiBase, setApiBaseOverride } from "./api/rust"
 import { account, accountError, handleSessionLoss, openSignIn, privacyText, refreshAccount, signedOut } from "./auth"
-import { openPublication } from "./gallery"
+import { authorScreen, openPublication } from "./gallery"
 import { deleteAccount, setPassword, signOut } from "./server/auth.server"
 import { getProfile, listPublications, updateProfile } from "./server/gallery.server"
 import type { Me, Profile, PublicationSummary } from "./server/types"
-import { Avatar, CardGrid, Content, DangerButton, Dialog, ErrorState, Field, InlineLoading, InteriorCard, LoadFailed, MoreButton, Notice,
-  PrimaryButton, SecondaryButton, SectionHeader, Segment, SegmentedControl, TextArea, TextButton, TextField, caption, card, color,
+import { Avatar, CardGrid, Content, DangerButton, DetailScreen, Dialog, ErrorState, Field, InlineLoading, InteriorCard, LoadFailed, MoreButton, Notice,
+  PrimaryButton, ScreenHeader, SecondaryButton, SectionHeader, Segment, SegmentedControl, TextArea, TextButton, TextField, caption, card, color,
   confirmSheet, count, describeError, heading, label, muted, pagedList, space } from "./ui"
 
 function editProfileDialog(user: Me, saved: (profile: Profile) => void) {
@@ -95,6 +95,20 @@ function developerSection() {
   ).named("developer")
 }
 
+function settingsScreen(accountCard?: UINodeChild) {
+  const openPrivacy = () => {
+    void Router.push(DetailScreen("profile-privacy", ScreenHeader("Приватность", "profile-privacy-back", () => Router.pop()), Content(680,
+      Notice(privacyText, "shield"),
+      card(SectionHeader("Что видно в галерее"),
+        caption("Никнейм, описание профиля и опубликованные копии планов. Почта и личные проекты видны только вам.")),
+      card(SectionHeader("Как снять публикацию"),
+        caption("Откройте свою публикацию и выберите «Снять с публикации». Исходное пространство сохранится в профиле.")),
+    ), true))
+  }
+  return DetailScreen("profile-settings", ScreenHeader("Настройки", "profile-settings-back", () => Router.pop()), Content(680,
+    accountCard ?? null, SecondaryButton("Приватность", "open-profile-privacy", openPrivacy, "shield"), developerSection()), true)
+}
+
 function guestView() {
   return [
     card(
@@ -106,6 +120,7 @@ function guestView() {
       SecondaryButton("Войти с паролем", "profile-signin-password", () => openSignIn("password"), "key"),
       caption("При входе по коду из письма пространства гостя перейдут в аккаунт."),
     ).named("profile-guest"),
+    SecondaryButton("Настройки", "open-profile-settings", () => { void Router.push(settingsScreen()) }, "settings"),
   ]
 }
 
@@ -163,6 +178,16 @@ function memberView(user: Me, leave: () => void, register: (refresh: () => void)
     section.value = value
     void (value === "own" ? own : favorites).reload(true)
   }
+  const settings = () => {
+    void Router.push(settingsScreen(card(
+      SectionHeader("Аккаунт"),
+      UIColumn(caption("Почта"), label(user.email ?? "Не указана", 16), caption("Доступна только владельцу аккаунта."))
+        .style({ gap: 2 }).named("profile-email"),
+      SecondaryButton("Задать или сменить пароль", "profile-password", passwordDialog, "key"),
+      SecondaryButton("Выйти", "profile-signout", () => { void signOutFlow() }, "logout"),
+      DangerButton("Удалить аккаунт", "profile-delete", () => { void deleteFlow() }, "userOff"),
+    )))
+  }
 
   return [
     card(
@@ -178,6 +203,8 @@ function memberView(user: Me, leave: () => void, register: (refresh: () => void)
         if (current) account.value = { ...current, nickname: profile.nickname, bio: profile.bio }
         stats.value = profile
       }), "edit"),
+      SecondaryButton("Публичная страница", "profile-public", () => { void Router.push(authorScreen(user.user_id)) }, "globe"),
+      SecondaryButton("Настройки", "open-profile-settings", settings, "settings"),
     ).named("profile-card"),
     UIColumn(
       SegmentedControl([
@@ -189,14 +216,6 @@ function memberView(user: Me, leave: () => void, register: (refresh: () => void)
       UIColumn(publications(favorites, "В избранном пусто. Сохраняйте публикации кнопкой с закладкой.", "profile-favorites"))
         .style({ display: () => section.value === "favorites" ? "flex" : "none" }),
     ).style({ gap: space.md }),
-    card(
-      SectionHeader("Аккаунт"),
-      UIColumn(caption("Почта"), label(user.email ?? "Не указана", 16), caption("Видите только вы. В галерее её нет."))
-        .style({ gap: 2 }).named("profile-email"),
-      SecondaryButton("Задать или сменить пароль", "profile-password", passwordDialog, "key"),
-      SecondaryButton("Выйти", "profile-signout", () => { void signOutFlow() }, "logout"),
-      DangerButton("Удалить аккаунт", "profile-delete", () => { void deleteFlow() }, "userOff"),
-    ),
   ]
 }
 
@@ -224,8 +243,6 @@ export function profilePage(options: { signedOut: () => void }) {
   return UIScreen(UIScrollable(Content(720,
     heading("Профиль"),
     body,
-    developerSection(),
-    Notice(privacyText, "shield"),
   )).named("profile-scroll").style({ flexGrow: 1 })).named("profile").style({ backgroundColor: color.background, pt: "safe-top" })
     .onOpen(() => { shown = true; refreshMember?.() })
     .onClose(() => { shown = false })

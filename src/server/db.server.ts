@@ -53,9 +53,21 @@ const Variant = model({
   title: t.string(),
   /** Optimistic concurrency: every saved change adds one. */
   revision: t.int().default(1),
+  captureId: t.string().optional(),
   scene: t.json<SceneDocument>(),
   createdAt: t.date().default("now"),
   updatedAt: t.date().default("now"),
+})
+
+const RoomCapture = model({
+  id: t.uuid(),
+  space: t.one("Space").onDelete("cascade"),
+  requestKey: t.string().unique(),
+  roomKey: t.string(),
+  title: t.string(),
+  scene: t.json<SceneDocument>(),
+  preview: t.json<PlanPreview>(),
+  createdAt: t.date().default("now"),
 })
 
 const Publication = model({
@@ -99,6 +111,7 @@ const Comment = model({
   publication: t.one("Publication").onDelete("cascade"),
   author: t.one("User").onDelete("cascade"),
   text: t.string(),
+  replyToId: t.string().optional(),
   createdAt: t.date().default("now"),
 })
 
@@ -117,7 +130,7 @@ const Throttle = model({
   count: t.int(),
 })
 
-export const db = defineDb({ User, Space, Variant, Publication, Like, Favorite, Comment, Report, Throttle }).withAuth({ model: "User" })
+export const db = defineDb({ User, Space, Variant, RoomCapture, Publication, Like, Favorite, Comment, Report, Throttle }).withAuth({ model: "User" })
 
 /** A publication with this many reports is hidden from everyone but its author. */
 export const HIDE_AFTER_REPORTS = 3

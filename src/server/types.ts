@@ -23,9 +23,13 @@ export type SpaceSummary = {
 export type SpacePage = { items: SpaceSummary[]; next: string | null }
 export type SpaceQuery = { search: string | null; sort: "updated" | "title" | "area"; after: string | null }
 export type CreateSpaceInput = { request_id: string; title: string; scene: SceneDocument; scan_id: string | null }
-export type VariantSummary = { variant_id: string; title: string; revision: number; created_at: number; updated_at: number; scene: SceneDocument }
-export type SaveVariantInput = { space_id: string; variant_id: string | null; expected_revision: number | null; title: string; scene: SceneDocument }
+export type VariantSummary = { variant_id: string; title: string; revision: number; created_at: number; updated_at: number; scene: SceneDocument; capture_id?: string }
+export type SaveVariantInput = { space_id: string; variant_id: string | null; expected_revision: number | null; title: string; scene: SceneDocument; capture_id?: string }
 export type SpaceDetail = { space: SpaceSummary; source: SceneDocument; scan_id: string | null; variants: VariantSummary[] }
+export type ScanDestination = { space_id: string; room_key: string | null; title: string }
+export type RoomScan = { capture_id: string; room_key: string; title: string; created_at: number; preview: PlanPreview }
+export type RoomScanDetail = RoomScan & { scene: SceneDocument }
+export type AppendRoomScanInput = { target: ScanDestination; scan_id: string; title: string; scene: SceneDocument }
 
 export type Author = { user_id: string; nickname: string }
 export type PublicationSummary = {
@@ -46,9 +50,10 @@ export type PublicationSummary = {
   preview: PlanPreview
 }
 export type PublicationPage = { items: PublicationSummary[]; next: string | null }
+export type GalleryBounds = { min_area?: number; max_area?: number; rooms?: number }
 export type PublicationQuery = { search: string | null; room_type: RoomType | null; sort: "new" | "popular"; favorites_only: boolean;
-  author_id: string | null; after: string | null }
+  author_id: string | null; after: string | null; bounds?: GalleryBounds }
 export type PublishInput = { space_id: string; variant_id: string | null; title: string; description: string; room_type: RoomType }
-export type CommentItem = { comment_id: string; author: Author; text: string; created_at: number; own: boolean }
+export type CommentItem = { comment_id: string; author: Author; text: string; created_at: number; own: boolean; reply_to_id?: string }
 export type PublicationDetail = { publication: PublicationSummary; description: string; scene: SceneDocument; comments: CommentItem[] }
 export type Profile = { user_id: string; nickname: string; bio: string; publications: number; likes_received: number; own: boolean }

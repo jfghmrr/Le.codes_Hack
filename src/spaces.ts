@@ -3,6 +3,9 @@
  * and the one-time move of spaces saved by the pre-v2 prototype into the account or guest session.
  */
 import { openSceneEditor } from "./editor"
+import { openSpaceAssistant } from "./assistant-home"
+import { spaceComparisonScreen } from "./space-comparison"
+import { spaceHistoryScreen } from "./space-history"
 import { openPublication } from "./gallery"
 import { publishScreen } from "./publish"
 import { scanScreen } from "./scan"
@@ -10,7 +13,7 @@ import { legacyScenes } from "./scene/convert"
 import { demoScene } from "./scene/demo"
 import type { ScaleMethod, SceneDocument } from "./scene/types"
 import { similarTo } from "./server/gallery.server"
-import { createSpace, deleteSpace, deleteVariant, getSpace, listSpaces, renameSpace, saveVariant } from "./server/spaces.server"
+import { createSpace, deleteSpace, deleteVariant, getRoomScan, getSpace, listSpaces, renameSpace, saveVariant } from "./server/spaces.server"
 import type { PublicationSummary, SpaceDetail, SpaceQuery, SpaceSummary, VariantSummary } from "./server/types"
 import { handleSessionLoss } from "./auth"
 import { fits, type Furniture, type Room } from "./room"
@@ -35,10 +38,14 @@ const sortTitles: [SpaceQuery["sort"], string][] = [["updated", "Недавни�
 export function spacesPage() {
   const query = signal("")
   const sort = signal<SpaceQuery["sort"]>("updated")
+  const offline = signal(false)
   const list = pagedList<SpaceSummary>(async after => {
     try {
-      return await listSpaces({ search: query.peek() || null, sort: sort.peek(), after })
+      const page = await listSpaces({ search: query.peek() || null, sort: sort.peek(), after })
+      offline.value = false
+      return page
     } catch (error) {
+      offline.value = (error instanceof RpcError && error.status === 0) || (error as { offline?: boolean } | null)?.offline === true
       handleSessionLoss(error)
       throw error
     }
@@ -56,6 +63,19 @@ export function spacesPage() {
   const refresh = () => list.reload(true)
   const open = (summary: SpaceSummary) => UIPager.push(spaceDetailScreen(summary.space_id, summary.title, () => { void refresh() }))
   const hasItems = () => list.items.value.length > 0
+  const openOffline = () => {
+    const retry = async () => {
+      await list.reload()
+      if (list.status.peek() !== "failed" && Router.current === screen) Router.pop()
+    }
+    const screen = DetailScreen("system-offline", ScreenHeader("Нет связи", "offline-back", () => Router.pop()), Content(560,
+      Notice("Сейчас не удаётся загрузить проекты. Можно открыть демо или проверить подключение и повторить запрос.", "cube"),
+      PrimaryButton(() => list.status.value === "loading" ? "Проверяем…" : "Проверить связь", "offline-retry", () => { void retry() }, "refresh", () => list.status.value === "loading"),
+      ErrorState(() => list.error.value),
+      SecondaryButton("Открыть демо", "offline-demo", () => { void openDemo() }, "cube"),
+    ), true)
+    void Router.push(screen)
+  }
 
   const demoCard = () => card(
     UIRow(Badge("Демо", "accent", "cube"), label("Демо-комната", 17).style({ flex: 1, flexShrink: 1 })).style({ gap: space.xs, alignItems: "center" }),
@@ -67,7 +87,8 @@ export function spacesPage() {
     const status = list.status.value
     if (status === "idle" || (status === "loading" && !hasItems())) return [InlineLoading("Загружаем пространства…")]
     // The demo needs no server, so it stays reachable when the library cannot load.
-    if (status === "failed") return [LoadFailed(list.error.value, "spaces-retry", () => { void list.reload() }), demoCard()]
+    if (status === "failed") return [LoadFailed(list.error.value, "spaces-retry", () => { void list.reload() }),
+      offline.value ? SecondaryButton("Что доступно без связи", "open-offline", openOffline, "right") : null, demoCard()]
     if (!hasItems() && !query.value) return [EmptyState("Здесь появятся ваши пространства",
       "Сфотографируйте комнату, и MoveLogic соберёт её план и 3D-сцену. Или откройте демо, чтобы попробовать редактор.", "scan",
       PrimaryButton("Сканировать пространство", "open-scan", openScan, "scan"),
@@ -179,7 +200,9 @@ export function spaceDetailScreen(spaceId: string, initialTitle: string, changed
     const value = detail.peek()
     if (!value) return
     try {
-      await openSceneEditor({ space_id: spaceId, title: title.peek(), source: value.source, variant, read_only: false })
+      const capture = variant?.capture_id ? await getRoomScan(spaceId, variant.capture_id) : null
+      await openSceneEditor({ space_id: spaceId, capture_id: capture?.capture_id,
+        title: capture?.title ?? title.peek(), source: capture?.scene ?? value.source, variant, read_only: false })
     } catch (failure) {
       toast(describeError(failure, "Не удалось открыть редактор."))
     }
@@ -287,6 +310,8 @@ export function spaceDetailScreen(spaceId: string, initialTitle: string, changed
             count(summary.objects, ["предмет", "предмета", "предметов"])].join(" · "), 15, muted),
           caption(`Создано ${formatDate(summary.created_at)} · изменено ${formatDate(summary.updated_at)}`),
           PrimaryButton("Открыть исходную расстановку", "open-source", () => { void edit(null) }, "cube"),
+          SecondaryButton("Ассистент", "space-assistant", () => openSpaceAssistant(value, value.variants[value.variants.length - 1] ?? null), "ideas"),
+          SecondaryButton("Комнаты и сканирования", "space-history", () => { void Router.push(spaceHistoryScreen(value)) }, "scan"),
           SecondaryButton("Опубликовать в галерее", "space-publish", publish, "globe"),
         ).style({ flexGrow: isWide() ? 1 : 0, flexShrink: 1, flexBasis: isWide() ? 0 : "auto", gap: space.sm }),
       ).style({ gap: space.lg, flexDirection: isWide() ? "row" : "column" }),
@@ -294,6 +319,8 @@ export function spaceDetailScreen(spaceId: string, initialTitle: string, changed
       sourceFacts(value.source),
       card(
         SectionHeader("Варианты", Badge(String(value.variants.length))),
+        value.variants.some(variant => !variant.capture_id) ? SecondaryButton("Сравнить расстановки", "space-compare",
+          () => { void Router.push(spaceComparisonScreen(value, variant => { void edit(variant) })) }, "layers") : null,
         value.variants.length
           ? UIColumn(value.variants.map(variantRow)).style({ gap: 2 })
           : caption("Пока нет вариантов. Откройте исходную расстановку, переставьте мебель и сохраните вариант."),

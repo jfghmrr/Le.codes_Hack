@@ -102,7 +102,7 @@ export function refusedWrite(e: unknown, missing: string, conflict: string): nev
 
 // ---- write limits --------------------------------------------------------------------------------------------
 
-export type ThrottleGroup = "auth" | "token" | "space" | "variant" | "publish" | "social" | "comment" | "report" | "profile" | "remove"
+export type ThrottleGroup = "auth" | "token" | "space" | "variant" | "publish" | "social" | "comment" | "report" | "profile" | "remove" | "assistant"
 
 const MINUTE = 60_000
 /**
@@ -121,6 +121,7 @@ export const LIMITS: Record<ThrottleGroup, { max: number; windowMs: number }> = 
   report: { max: 10, windowMs: 60 * MINUTE },
   profile: { max: 30, windowMs: 10 * MINUTE },
   remove: { max: 300, windowMs: 10 * MINUTE },
+  assistant: { max: 8, windowMs: 10 * MINUTE },
 }
 
 /** A fixed window per device and group, kept in the database (a worker's memory does not survive a restart). */

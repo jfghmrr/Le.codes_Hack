@@ -54,6 +54,7 @@ const icons = {
   shield: assetIcon("lucide:shield-check"), info: assetIcon("lucide:info"), code: assetIcon("lucide:code-xml"),
   layers: assetIcon("lucide:layers"), globe: assetIcon("lucide:globe"), refresh: assetIcon("lucide:refresh-cw"),
   send: assetIcon("lucide:send"), warning: assetIcon("lucide:triangle-alert"), userOff: assetIcon("lucide:user-round-x"),
+  ideas: assetIcon("lucide:lightbulb"),
 } as const
 export type IconName = keyof typeof icons
 export const icon = (name: IconName, tint: string | (() => string) = ink, size = 18) =>

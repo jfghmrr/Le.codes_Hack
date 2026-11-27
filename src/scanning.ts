@@ -5,13 +5,14 @@ import { validateProposal } from "./scene/validate"
 import type { ScanCapture, ScanStage, ScanStatus } from "./scene/types"
 import { describeError, plural, scanFailure } from "./review-copy"
 import { reviewScreen } from "./review"
+import type { ScanDestination } from "./server/types"
 import { keyed } from "./review-ui"
 import { IconButton, PrimaryButton, SecondaryButton, card, color, icon, label, space } from "./ui"
 
 const ACTIVE_KEY = "movelogic.scan.active.v2"
 
 /** A scan this device submitted and has not finished with: it can be resumed after the app is reopened. */
-export type ActiveScan = { scan_id: string; frames_total: number; created_at: string }
+export type ActiveScan = { scan_id: string; frames_total: number; created_at: string; target?: ScanDestination }
 
 export function activeScan(): ActiveScan | null {
   try {
@@ -19,14 +20,18 @@ export function activeScan(): ActiveScan | null {
     if (!raw) return null
     const value = JSON.parse(raw)
     if (!value || typeof value.scan_id !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(value.scan_id)) return null
-    return { scan_id: value.scan_id, frames_total: Number(value.frames_total) || 0, created_at: String(value.created_at ?? "") }
+    const target = value.target
+    const validTarget = target && typeof target.space_id === "string" && typeof target.title === "string" &&
+      (target.room_key === null || typeof target.room_key === "string")
+    return { scan_id: value.scan_id, frames_total: Number(value.frames_total) || 0, created_at: String(value.created_at ?? ""),
+      ...(validTarget ? { target } : {}) }
   } catch {
     return null
   }
 }
 
-export function rememberScan(status: ScanStatus): void {
-  localStorage.setItem(ACTIVE_KEY, JSON.stringify({ scan_id: status.scan_id, frames_total: status.frames_total, created_at: status.created_at }))
+export function rememberScan(status: ScanStatus, target?: ScanDestination): void {
+  localStorage.setItem(ACTIVE_KEY, JSON.stringify({ scan_id: status.scan_id, frames_total: status.frames_total, created_at: status.created_at, target }))
 }
 
 /** Forgets the active scan (all of them, or only `scan_id` when it is the active one). */
@@ -59,8 +64,8 @@ type Phase = "upload" | "wait" | "error" | "failed" | "cancelled"
 type Step = "done" | "current" | "pending"
 
 export type ProcessingInput =
-  | { kind: "new"; frames: FrameUpload[]; roomHint: ScanCapture["room_hint"] | null }
-  | { kind: "resume"; scan_id: string }
+  | { kind: "new"; frames: FrameUpload[]; roomHint: ScanCapture["room_hint"] | null; target?: ScanDestination }
+  | { kind: "resume"; scan_id: string; target?: ScanDestination }
 
 export function processingScreen(input: ProcessingInput) {
   const files: Record<string, File> = {}
@@ -100,7 +105,7 @@ export function processingScreen(input: ProcessingInput) {
         return
       }
       const scan_id = ready.scan_id
-      void Router.replace(reviewScreen({ status: { ...ready, result: checked.value }, files, finish: () => forgetScan(scan_id) }),
+      void Router.replace(reviewScreen({ status: { ...ready, result: checked.value }, files, finish: () => forgetScan(scan_id), target: input.target }),
         { transition: "fade" })
     } catch (error) {
       console.warn("review did not open", String(error))
@@ -127,7 +132,7 @@ export function processingScreen(input: ProcessingInput) {
         startedAt.value = Date.now()
         const created = await submitScan(input.frames, input.roomHint)
         // The job exists even if the person left meanwhile: keep it so the scan screen can offer to resume it.
-        rememberScan(created)
+        rememberScan(created, input.target)
         scanId = created.scan_id
         known.value = true
         if (!current()) return

@@ -18,7 +18,7 @@ Rust API (Axum, Tokio, SQLx)  ── internal HTTP + worker key ──►  Pytho
 | Component | Location | Responsibility | State |
 |---|---|---|---|
 | App | `main.ts`, `src/**` | UI, capture, review, 3D/2D editor, collision preview, recommendations, plan playback, calls to both backends | v2 integrated; live local app flow passed |
-| LeCodes backend | `src/server/*.server.ts` | identity, spaces with immutable source scene, variants with revisions, gallery, profiles, API tokens | guest and token flows verified locally; hosted sign-in delivery pending |
+| LeCodes backend | `src/server/*.server.ts` | identity, spaces with immutable sources and additional captures, variants with revisions, gallery, profiles, API tokens | guest and token flows verified locally; hosted sign-in delivery pending |
 | Shared scene core | `src/scene/*` | v2 validation, footprint geometry and SAT, proposal conversion, demo scene | integrated and tested |
 | Rust API | `backend/` | auth by token, scan upload and validation, durable jobs, previews, retention, proposal validation, planner | real local photo flow and PostgreSQL integration tests passed |
 | CV worker | `ai-engine/movelogic_cv/` | decode and EXIF, masks, depth, per-photo geometry, registration, fusion | both pinned models ran on a real photo locally; accuracy on measured rooms remains open |
@@ -31,6 +31,7 @@ Rust API (Axum, Tokio, SQLx)  ── internal HTTP + worker key ──►  Pytho
 - **Rust owns scan jobs, Python owns pixels.** Jobs are durable in PostgreSQL (claim with `FOR UPDATE SKIP LOCKED`, leases, bounded retries) so a restart does not lose a scan. The worker is internal, authenticated by a shared key, and processes one job at a time.
 - **CV without sensors.** The SDK camera returns only a JPEG (no intrinsics, pose or depth). Intrinsics come from EXIF `FocalLengthIn35mmFilm` or an assumed 26 mm equivalent; scale comes from a metric depth model and is reported as unverified until the person gives one real length. ARScene (planes, hit tests, `captureFrame`) is a later option that needs a device test.
 - **One coordinate convention everywhere** (contracts/README.md), with golden fixtures checked by each runtime.
+- **Assistant and planner.** The assistant maps text and quick actions to supported goals, generates drafts with the shared scene core and calls the Rust planner. `src/server/assistant.server.ts` can use the LeCodes model to classify a phrase. Both the project owner and the signed-in user must enable it. The planner remains the gate for all proposed routes.
 - **Pretrained models only for now.** RF-DETR Seg Nano (Apache-2.0) and Depth Anything V2 Metric Indoor Small (Apache-2.0). Weights are pinned in `ai-engine/models.json` (URL, size, checksum) and fetched before the worker starts (`fetch_models.py`), never during a scan.
 
 ## CV worker modules

@@ -1,5 +1,5 @@
 /** Private spaces: the immutable source scene of a scan and its saved variants. Owner = account, else guest session. */
-import type { CreateSpaceInput, SaveVariantInput, SpaceDetail, SpacePage, SpaceQuery, SpaceSummary, VariantSummary } from "./types"
+import type { AppendRoomScanInput, CreateSpaceInput, RoomScan, RoomScanDetail, SaveVariantInput, SpaceDetail, SpacePage, SpaceQuery, SpaceSummary, VariantSummary } from "./types"
 import type { SceneDocument } from "../scene/types"
 import { db } from "./db.server"
 import { caller, fail, ownerTag, ownsSpace, refusedWrite, rowId, spaceOwner, textOf, throttle, type Caller } from "./access.server"
@@ -41,10 +41,11 @@ async function summaryOf(id: string): Promise<SpaceSummary> {
   return row ? toSummary(row) : fail(404, NO_SPACE)
 }
 
-const variantShape = { id: true, title: true, revision: true, createdAt: true, updatedAt: true, scene: true } as const
+const variantShape = { id: true, title: true, revision: true, createdAt: true, updatedAt: true, scene: true, captureId: true } as const
 
-const toVariant = (row: { id: string; title: string; revision: number; createdAt: number; updatedAt: number; scene: SceneDocument }): VariantSummary => ({
+const toVariant = (row: { id: string; title: string; revision: number; createdAt: number; updatedAt: number; scene: SceneDocument; captureId: string | null }): VariantSummary => ({
   variant_id: row.id, title: row.title, revision: row.revision, created_at: row.createdAt, updated_at: row.updatedAt, scene: row.scene,
+  ...(row.captureId ? { capture_id: row.captureId } : {}),
 })
 
 async function ownedSpaceId(who: Caller, raw: unknown): Promise<string> {
@@ -155,6 +156,54 @@ export async function getSpace(space_id: string): Promise<SpaceDetail> {
   }
 }
 
+const captureShape = { id: true, roomKey: true, title: true, createdAt: true, preview: true } as const
+const captureSummary = (row: { id: string; roomKey: string; title: string; createdAt: number; preview: SpaceSummary["preview"] }): RoomScan =>
+  ({ capture_id: row.id, room_key: row.roomKey, title: row.title, created_at: row.createdAt, preview: row.preview })
+
+export async function listRoomScans(space_id: string): Promise<RoomScan[]> {
+  const id = await ownedSpaceId(await caller(), space_id)
+  const rows = await db.roomCapture.where({ space: { id } }).order("createdAt", "desc").select(captureShape)
+  return rows.map(captureSummary)
+}
+
+export async function getRoomScan(space_id: string, capture_id: string): Promise<RoomScanDetail> {
+  const id = await ownedSpaceId(await caller(), space_id)
+  const row = await db.roomCapture.where({ id: rowId(capture_id, "Скан не найден"), space: { id } })
+    .select({ ...captureShape, scene: true }).first()
+  return row ? { ...captureSummary(row), scene: row.scene } : fail(404, "Скан не найден")
+}
+
+/** Every capture is an immutable snapshot. A new room gets a key; rescans of it keep that key. */
+export async function appendRoomScan(input: AppendRoomScanInput): Promise<RoomScan> {
+  const id = await ownedSpaceId(await caller(), input.target.space_id)
+  const scan = rowId(input.scan_id, "Скан не найден"), title = titleOf(input.title), scene = sceneOf(input.scene)
+  if (scene.rooms.length !== 1) fail(400, "Скан должен содержать одну комнату")
+  const requestedRoom = input.target.room_key
+  await throttle("space")
+  return ordered(`space:${id}`, async () => {
+    const roomKey = requestedRoom ?? scan
+    if (requestedRoom && requestedRoom !== "source" && !await db.roomCapture.where({ space: { id }, roomKey }).count())
+      fail(404, "Комната не найдена")
+    const requestKey = `${id}|${scan}`
+    const previous = await db.roomCapture.where({ requestKey }).select({ ...captureShape, scene: true }).first()
+    if (previous) {
+      if (previous.roomKey !== roomKey || previous.title !== title || canonicalJson(previous.scene) !== canonicalJson(scene))
+        fail(409, "Скан уже сохранён с другими параметрами")
+      return captureSummary(previous)
+    }
+    if (await db.roomCapture.where({ space: { id } }).count() >= 30) fail(409, "В пространстве можно хранить до 30 дополнительных съёмок")
+    const update = requestedRoom === null ? { rooms: { $increment: 1 }, updatedAt: Date.now() } : { updatedAt: Date.now() }
+    try {
+      const [created] = await db.$transaction([
+        db.roomCapture.insert({ space: { id }, requestKey, roomKey, title, scene, preview: planPreview(scene) }),
+        db.space.update(id, update),
+      ])
+      const row = await db.roomCapture.where({ id: created.id }).select(captureShape).first()
+      return row ? captureSummary(row) : fail(404, "Скан не найден")
+    } catch (error) { return refusedWrite(error, NO_SPACE, "Не удалось сохранить скан") }
+  })
+}
+
 export async function renameSpace(space_id: string, title: string): Promise<SpaceSummary> {
   const who = await caller()
   const id = rowId(space_id, NO_SPACE)
@@ -183,14 +232,16 @@ export async function saveVariant(input: SaveVariantInput): Promise<VariantSumma
   if (variantId !== null && (typeof expected !== "number" || !Number.isInteger(expected) || expected < 1)) fail(400, "Нужна текущая версия варианта")
   await throttle("variant")
   const spaceId = await ownedSpaceId(who, input.space_id)
+  const captureId = input.capture_id ? rowId(input.capture_id, "Скан не найден") : null
 
   return ordered(`space:${spaceId}`, async () => {
     const now = Date.now()
     if (variantId === null) {
+      if (captureId && !await db.roomCapture.where({ id: captureId, space: { id: spaceId } }).count()) fail(404, "Скан не найден")
       if (await db.variant.where({ space: { id: spaceId } }).count() >= MAX_VARIANTS) fail(409, `В пространстве может быть до ${MAX_VARIANTS} вариантов`)
       try {
         const [created] = await db.$transaction([
-          db.variant.insert({ space: { id: spaceId }, title, revision: 1, scene, createdAt: now, updatedAt: now }),
+          db.variant.insert({ space: { id: spaceId }, title, revision: 1, scene, captureId, createdAt: now, updatedAt: now }),
           db.space.update(spaceId, { updatedAt: now }),
         ])
         return variantOf(created.id)

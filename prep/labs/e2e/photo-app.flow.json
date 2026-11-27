@@ -21,8 +21,19 @@
     {"restart": "phone"},
     {"client": "phone", "expect": {"screen": "spaces", "text": "Моя комната"}},
     {"client": "phone", "tap": "Моя комната", "expect": {"text": "Вариант от"}},
+    {"client": "phone", "tap": "space-compare", "expect": {"screen": "space-comparison", "text": "Перемещено · 1"}},
+    {"client": "phone", "tap": "space-comparison-back", "expect": {"screen": "space-detail"}},
     {"client": "phone", "tap": "Открыть", "expect": {"node": "editor-panel"}},
     {"client": "phone", "tap": "view-compare", "expect": {"text": "Исходная расстановка"}},
-    {"client": "phone", "tap": "compare-after", "expect": {"text": "Ваш вариант"}}
+    {"client": "phone", "tap": "compare-after", "expect": {"text": "Ваш вариант"}},
+    {"client": "phone", "tap": "compare-close"},
+    {"client": "phone", "tap": "editor-back", "expect": {"screen": "space-detail"}},
+    {"client": "phone", "tap": "space-history", "expect": {"screen": "space-history", "node": "history-open-source"}},
+    {"client": "phone", "tap": "history-rescan-0", "expect": {"screen": "scan"}},
+    {"client": "phone", "tap": "scan-pick", "pick": "room.jpg", "expect": {"text": "1 из 8"}},
+    {"client": "phone", "tap": "scan-send", "expect": {"screen": "review", "text": "Диван"}},
+    {"client": "phone", "tap": "review-confirm", "expect": {"node": "editor-panel"}},
+    {"client": "phone", "tap": "editor-back", "expect": {"screen": "space-detail"}},
+    {"client": "phone", "tap": "space-history", "expect": {"screen": "space-history", "text": "сохранённый скан", "node": "history-open-source"}}
   ]
 }

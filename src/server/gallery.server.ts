@@ -136,6 +136,15 @@ export async function listPublications(query: PublicationQuery): Promise<Publica
   let rows = visibleTo(who.account)
   if (search) rows = rows.where({ titleKey: { $includes: search } })
   if (roomType) rows = rows.where({ roomType })
+  if (query.bounds) {
+    const { min_area: min, max_area: max, rooms } = query.bounds
+    if ([min, max].some(value => value !== undefined && (!Number.isFinite(value) || value <= 0 || value > 10000)) ||
+      (min !== undefined && max !== undefined && min > max) ||
+      (rooms !== undefined && (!Number.isInteger(rooms) || rooms < 1 || rooms > 30))) fail(400, "Проверьте диапазон площади и число комнат")
+    if (min !== undefined) rows = rows.where({ areaM2: { $gte: min } })
+    if (max !== undefined) rows = rows.where({ areaM2: { $lte: max } })
+    if (rooms !== undefined) rows = rows.where({ rooms })
+  }
   if (query.favorites_only === true) {
     if (!who.account) fail(401, "Войдите, чтобы видеть избранное")
     rows = rows.where({ favoriteRows: { $some: { user: { id: who.account.id } } } })
@@ -154,8 +163,10 @@ export async function listPublications(query: PublicationQuery): Promise<Publica
   return { items: await summaries(page, who), next: found.length > PAGE ? cursorOf(sort, page[PAGE - 1]) : null }
 }
 
-const toComment = (row: { id: string; text: string; createdAt: number; author: AuthorRow }, account: Account | null): CommentItem => ({
+const commentShape = { id: true, text: true, createdAt: true, author: authorShape, replyToId: true } as const
+const toComment = (row: { id: string; text: string; createdAt: number; author: AuthorRow; replyToId: string | null }, account: Account | null): CommentItem => ({
   comment_id: row.id, author: authorOf(row.author), text: row.text, created_at: row.createdAt, own: row.author.id === account?.id,
+  ...(row.replyToId ? { reply_to_id: row.replyToId } : {}),
 })
 
 export async function getPublication(publication_id: string): Promise<PublicationDetail> {
@@ -163,7 +174,7 @@ export async function getPublication(publication_id: string): Promise<Publicatio
   const id = rowId(publication_id, NO_PUBLICATION)
   const row = await visibleTo(who.account).where({ id }).select({
     ...pubShape(), description: true, scene: true,
-    commentRows: db.comment.order("createdAt", "desc").limit(COMMENTS_SHOWN).select({ id: true, text: true, createdAt: true, author: authorShape }),
+    commentRows: db.comment.order("createdAt", "desc").limit(COMMENTS_SHOWN).select(commentShape),
   }).first()
   if (!row) fail(404, NO_PUBLICATION)
   const [publication] = await summaries([row], who)
@@ -208,23 +219,25 @@ export async function toggleFavorite(publication_id: string): Promise<{ favorite
   })
 }
 
-export async function addComment(publication_id: string, text: string): Promise<CommentItem> {
+export async function addComment(publication_id: string, text: string, reply_to_id?: string): Promise<CommentItem> {
   const account = await requireAccount("Войдите, чтобы комментировать")
   const id = rowId(publication_id, NO_PUBLICATION)
   const body = textOf(text, { min: 1, max: 500, multiline: true }, "Комментарий — от 1 до 500 символов")
   await throttle("comment")
   await visibleAuthor(id, account)
+  const replyToId = reply_to_id ? rowId(reply_to_id, NO_COMMENT) : null
+  if (replyToId && !await db.comment.where({ id: replyToId, publication: { id } }).count()) fail(404, NO_COMMENT)
   let commentId = ""
   try {
     const [created] = await db.$transaction([
-      db.comment.insert({ publication: { id }, author: { id: account.id }, text: body }),
+      db.comment.insert({ publication: { id }, author: { id: account.id }, text: body, replyToId }),
       db.publication.update(id, { comments: { $increment: 1 } }),
     ])
     commentId = created.id
   } catch (e) {
     refusedWrite(e, NO_PUBLICATION, "Не удалось добавить комментарий")
   }
-  const row = await db.comment.where({ id: commentId }).select({ id: true, text: true, createdAt: true, author: authorShape }).first()
+  const row = await db.comment.where({ id: commentId }).select(commentShape).first()
   return row ? toComment(row, account) : fail(404, NO_COMMENT)
 }
 

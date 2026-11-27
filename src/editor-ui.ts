@@ -9,7 +9,7 @@ import { groupNames, searchCatalog, type CatalogGroup, type CatalogItem } from "
 import { furniturePreview } from "./furniture-preview"
 import { estimatedObjects, findObject, formatNumber, formatPose, formatSize, kindLabel, sizeNames, statusLabels, summarizeChanges,
   uncertaintyText, usableStatus, type Issue } from "./editor-model"
-import { color, radius, space } from "./ui"
+import { Content, DetailScreen, Notice as UiNotice, PrimaryButton, ScreenHeader, caption, color, radius, space } from "./ui"
 
 export type Tone = "info" | "error" | "success"
 export type Notice = { text: string; tone: Tone }
@@ -78,6 +78,7 @@ export type EditorController = {
   showSide(side: "before" | "after"): void
   requestPlan(): void
   openRecommendations(): void
+  openOpenings(): void
   resolveBlock(): void
   closePlan(): void
   togglePlay(): void
@@ -306,8 +307,8 @@ function editPanel(ctl: EditorController) {
         () => ctl.selected.value === object.object_id, () => ctl.select(object.object_id), () => marker(object)))).style({ gap: space.xs }),
       editable() ? action("open-catalog", "plus", "Добавить", () => ctl.openCatalog("add")) : null,
     ),
-    editable() ? action("open-recommendations", "ideas", "Рекомендации", () => ctl.openRecommendations())
-      .style({ alignSelf: "flex-start" }) : null,
+    editable() ? UIRow(action("open-recommendations", "ideas", "Ассистент", () => ctl.openRecommendations()),
+      action("open-openings", null, "Двери и окна", () => ctl.openOpenings())).style({ gap: 6, flexWrap: "wrap" }) : null,
     UIColumn(
       text("Размеры комнаты — оценка. Проверьте их и подтвердите.", 13, color.warning),
       action("confirm-room", "check", "Комната верна", () => ctl.confirmRoom()),
@@ -400,12 +401,27 @@ export function catalogSheet(ctl: EditorController) {
       fontSize: 16, placeholder: "Поиск: диван, стол, шкаф", placeholderColor: color.textSecondary, color: color.textPrimary,
       backgroundColor: color.surface, $focused: { borderColor: color.accentPressed, borderWidth: 2 } })
   const groups: (CatalogGroup | "all")[] = ["all", "soft", "tables", "bedroom", "storage"]
+  const openItem = (item: CatalogItem) => {
+    const { width_m, depth_m, height_m } = item.dimensions
+    const replace = ctl.catalog.peek() === "replace"
+    const details = DetailScreen("catalog-details", ScreenHeader(item.name, "catalog-details-back", () => Router.pop()), Content(560,
+      UIColumn(furniturePreview(item.category)).style({ backgroundColor: color.background, borderRadius: radius.control, alignItems: "center" }),
+      text(groupNames[item.group], 16, color.textPrimary, "600"),
+      caption(`Ширина ${formatNumber(width_m)} м · Глубина ${formatNumber(depth_m)} м · Высота ${formatNumber(height_m)} м`),
+      UiNotice("Указаны типовые размеры. Виртуальный предмет не участвует в маршруте перестановки.", "ruler"),
+      PrimaryButton(replace ? "Заменить предмет" : "Добавить на план", "catalog-place", () => {
+        ctl.pick(item)
+        Router.pop()
+      }, "check"),
+    ), true)
+    void Router.push(details)
+  }
   const card = (item: CatalogItem) => UIButton(UIColumn(
     UIColumn(furniturePreview(item.category)).style({ width: "100%", backgroundColor: color.background, borderRadius: 10 }),
     text(item.name, 14, color.textPrimary, "600").style({ lineClamp: 2 }),
     text(`${formatNumber(item.dimensions.width_m)} × ${formatNumber(item.dimensions.depth_m)} м`, 12, color.textSecondary),
   ).style({ gap: 4, width: "100%", pointerEvents: "none" }))
-    .named(`add-${item.asset_id}`).onClick(() => ctl.pick(item))
+    .named(`add-${item.asset_id}`).onClick(() => openItem(item))
     .style({ width: "48%", padding: space.xs, borderRadius: radius.control, borderWidth: 1, borderColor: color.border,
       backgroundColor: color.surface, alignItems: "flex-start", $pressed: { backgroundColor: color.accentSoft },
       $focused: { borderColor: color.accentPressed, borderWidth: 2 } })

@@ -6,6 +6,7 @@ import { confirmScene, legacyScenes, proposalToDraft, rescale, setRoomRectangle 
 import { demoScene } from "../src/scene/demo"
 import { interpretResult, prepareRoute } from "../src/planner"
 import { layoutCandidates } from "../src/recommendations"
+import { protectedCategories, readGoal } from "../src/assistant-intent"
 import type { PointXZ, SceneDocument, SceneObject, SceneProposal, SceneRoom } from "../src/scene/types"
 import type { Suite } from "./suite"
 
@@ -430,6 +431,9 @@ export function runSceneCases(s: Suite) {
   })
   s.group("recommendations", () => {
     const source = demoScene(), current = demoScene()
+    s.equal("free-form window request", readGoal("Поставь стол к окну"), "window")
+    s.equal("movement imperative does not lock furniture", protectedCategories("Поставь стол к окну"), [])
+    s.equal("explicit furniture constraint ends at punctuation", protectedCategories("Не трогай диван, подвинь стол"), ["sofa"])
     const candidates = layoutCandidates(source, current, "center")
     s.check("center has suggestions", candidates.length > 0 && candidates.length <= 4)
     s.check("recommendation keeps the fixed cabinet", candidates.every(candidate =>

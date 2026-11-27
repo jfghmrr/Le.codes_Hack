@@ -4,8 +4,9 @@ import { ApiError, deleteScan, type FrameUpload } from "./api/rust"
 import type { ScanCapture } from "./scene/types"
 import { describeError, parseMetres, plural } from "./review-copy"
 import { activeScan, forgetScan, processingScreen } from "./scanning"
+import type { ScanDestination } from "./server/types"
 import { glyph } from "./review-ui"
-import { FilterChip, IconButton, PrimaryButton, SecondaryButton, TextField, card, color, icon, label, radius, space } from "./ui"
+import { Content, DetailScreen, FilterChip, IconButton, Notice, PrimaryButton, ScreenHeader, SecondaryButton, TextField, card, color, icon, label, radius, space } from "./ui"
 
 export const MAX_PHOTOS = 8
 /** Limits of POST /api/v2/scans (contracts/README.md). */
@@ -40,7 +41,7 @@ function countHint(n: number): string {
   return n < MAX_PHOTOS ? "Можно отправлять" : "Это предел — 8 снимков"
 }
 
-export function scanScreen() {
+export function scanScreen(target?: ScanDestination) {
   const photos = signal<Photo[]>([])
   const notice = signal("")
   const errorText = signal("")
@@ -212,6 +213,22 @@ export function scanScreen() {
     }
   }
   const retake = (index: number) => { if (camera) void openCamera(index); else void pickFromGallery(index) }
+  const openGuide = () => {
+    void Router.push(DetailScreen("scan-guide", ScreenHeader("Как снимать комнату", "scan-guide-back", () => Router.pop()), Content(620,
+      label("Снимите комнату с 3–6 точек", 22),
+      ...captureTips.map((tip, index) => card(label(`${index + 1}. ${tip}`, 16))),
+      Notice("Известный размер одной стены или предмета поможет уточнить масштаб.", "ruler"),
+      PrimaryButton("К съёмке", "scan-guide-done", () => Router.pop(), "right"),
+    ), true))
+  }
+  const openPermission = () => {
+    const useGallery = () => { Router.pop(undefined, { transition: "none" }); void pickFromGallery() }
+    void Router.push(DetailScreen("camera-permission", ScreenHeader("Доступ к камере", "camera-permission-back", () => Router.pop()), Content(580,
+      Notice("Разрешите доступ к камере в настройках, чтобы снимать комнату. Можно продолжить со снимками из галереи.", "camera"),
+      PrimaryButton("Открыть настройки", "camera-settings", () => permissions.openSettings(), "settings"),
+      SecondaryButton("Выбрать из галереи", "camera-permission-gallery", useGallery, "photos"),
+    ), true))
+  }
 
   // ---- known room size, sending -------------------------------------------------------------------------------
   type Hint = { ok: true; hint: ScanCapture["room_hint"] | null } | { ok: false; error: string }
@@ -237,12 +254,12 @@ export function scanScreen() {
     const checked = roomHint()
     if ("error" in checked) { errorText.value = checked.error; return }
     const frames: FrameUpload[] = list.map((photo, i) => ({ frame_id: `f${i}`, file: photo.file, source: photo.source }))
-    void Router.push(processingScreen({ kind: "new", frames, roomHint: checked.hint }))
+    void Router.push(processingScreen({ kind: "new", frames, roomHint: checked.hint, target }))
   }
 
   const continueScan = () => {
     const scan = resume.peek()
-    if (scan) void Router.push(processingScreen({ kind: "resume", scan_id: scan.scan_id }))
+    if (scan) void Router.push(processingScreen({ kind: "resume", scan_id: scan.scan_id, target: scan.target }))
   }
   const dropScan = async () => {
     const scan = resume.peek()
@@ -322,14 +339,15 @@ export function scanScreen() {
     }).style({ gap: space.xs, flexWrap: "wrap" }),
     label(() => errorText.value, 14, color.error).named("scan-error").style({ display: () => errorText.value ? "flex" : "none" }),
     label(() => notice.value, 14, color.textSecondary).named("scan-notice").style({ display: () => notice.value && !errorText.value ? "flex" : "none" }),
-    UIColumn(SecondaryButton("Открыть настройки", "camera-settings", () => permissions.openSettings(), "settings"))
+    UIColumn(SecondaryButton("Как разрешить доступ", "open-camera-permission", openPermission, "settings"))
       .style({ display: () => cameraDenied.value ? "flex" : "none" }),
   ).style({ gap: space.md, width: () => wide.value ? "54%" : "100%" })
 
   const details = UIColumn(
     card(
       UIRow(glyph(tipIcon, color.accent, 22), label("Как снимать", 18)).style({ gap: space.xs, alignItems: "center" }),
-      ...captureTips.map(tip => UIRow(label("•", 15, color.accent), label(tip, 15).style({ flex: 1 })).style({ gap: space.xs })),
+      label(captureTips[0], 15),
+      SecondaryButton("Инструкция по съёмке", "open-scan-guide", openGuide, "right"),
     ).named("scan-tips"),
     card(
       FilterChip("Знаю размер комнаты", "room-hint-toggle", () => hintOn.value, () => { hintOn.value = !hintOn.peek() }),

@@ -16,14 +16,17 @@ import { addFromCatalog, cloneScene, confirmGeometry, confirmRoomGeometry, findO
 import { poseAt, prepareRoute, requestRoute, segmentDuration, type RoutePlan } from "./planner"
 import type { CatalogGroup, CatalogItem } from "./catalog"
 import { recommendationsScreen } from "./recommendations"
+import { roomOpeningsScreen } from "./room-openings"
 
 /** v2 entry point used by review, spaces and gallery screens. `space_id` null = unsaved demo or read-only view. */
 export type EditorInput = {
   space_id: string | null
+  capture_id?: string
   title: string
   source: import("./scene/types").SceneDocument
   variant: import("./server/types").VariantSummary | null
   read_only: boolean
+  draft?: { doc: SceneDocument; plan: RoutePlan }
 }
 
 export async function openSceneEditor(input: EditorInput): Promise<void> {
@@ -125,14 +128,16 @@ class Editor implements EditorController {
     this.source = cloneScene(input.source)
     this.local = input.space_id === null && !input.read_only
     this.demo = this.local && this.source.reconstruction.level === "demo"
-    const start = cloneScene(input.variant?.scene ?? input.source)
+    const start = cloneScene(input.draft?.doc ?? input.variant?.scene ?? input.source)
     this.doc = signal(start)
+    if (input.draft) this.recommendation = { doc: start, plan: input.draft.plan }
     this.saved = signal<SaveInfo>(input.variant ? { variant_id: input.variant.variant_id, revision: input.variant.revision, title: input.variant.title } : null)
     this.savedDoc = signal(input.variant ? cloneScene(input.variant.scene) : this.source)
     this.dirty = computed(() => !sameScene(this.doc.value, this.savedDoc.value))
     this.issues = computed(() => scanIssues(this.doc.value.rooms[0]))
 
     const room = start.rooms[0]
+    let shellRoom = room
     this.stage = new Stage({
       select: id => this.select(id),
       canDrag: id => this.canMove(id),
@@ -144,6 +149,11 @@ class Editor implements EditorController {
     this.notice.value = this.openingNotice(start)
 
     effect(() => {
+      const visibleRoom = (this.mode.value === "compare" && this.compareSide.value === "before" ? this.source : this.doc.value).rooms[0]
+      if (visibleRoom.openings !== shellRoom.openings || visibleRoom.floor_polygon_xz !== shellRoom.floor_polygon_xz || visibleRoom.height_m !== shellRoom.height_m) {
+        shellRoom = visibleRoom
+        this.stage.setRoom(shellRoom, roomBounds(shellRoom))
+      }
       this.stage.sync(this.displayStates())
       if (this.mode.value === "plan") this.applyPlayback()
     })
@@ -437,6 +447,16 @@ class Editor implements EditorController {
     }))
   }
 
+  openOpenings() {
+    if (!this.editable()) return
+    const current = this.doc.value
+    void Router.push(roomOpeningsScreen(current, next => {
+      if (this.doc.value !== current || !this.editable()) return false
+      if (!sameScene(current, next)) this.apply(next.rooms[0], { text: "Проёмы обновлены", tone: "success" })
+      return true
+    }))
+  }
+
   requestPlan() {
     if (!this.editable()) return
     this.block.value = null
@@ -642,7 +662,8 @@ class Editor implements EditorController {
     this.notice.value = { text: "Сохраняем вариант…", tone: "info" }
     try {
       const result = await saveVariant({ space_id, variant_id: target?.variant_id ?? null,
-        expected_revision: target ? target.revision : null, title, scene })
+        expected_revision: target ? target.revision : null, title, scene,
+        ...(this.input.capture_id ? { capture_id: this.input.capture_id } : {}) })
       this.saved.value = { variant_id: result.variant_id, revision: result.revision, title: result.title }
       this.savedDoc.value = scene
       this.notice.value = { text: asNew || !target ? `Сохранено как «${result.title}»` : "Изменения сохранены", tone: "success" }
