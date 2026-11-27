@@ -1,6 +1,6 @@
 """Download the pinned model files from models.json into MOVELOGIC_MODEL_DIR, resumably, and verify them.
 
-    python -I fetch_models.py [--check] [--experimental]
+    python -I fetch_models.py [--check] [--experimental] [--only NAME]
 
 Interrupted downloads continue from the partial file (HTTP Range). A file whose size or checksum
 differs from the manifest is never moved into place. `--check` only verifies what is there.
@@ -71,11 +71,13 @@ def fetch(entry: dict, target: Path, attempts: int = 40) -> None:
     raise SystemExit(f"could not download {entry['url']}")
 
 
-def main(check_only: bool, experimental: bool) -> int:
+def main(check_only: bool, experimental: bool, only: str | None = None) -> int:
     root = model_dir()
     ok = True
     for model in json.loads(MANIFEST.read_text())["models"]:
-        if model.get("experimental") and not experimental:
+        if only is not None and model["name"] != only:
+            continue
+        if model.get("experimental") and not experimental and only is None:
             continue
         for entry in model["files"]:
             target = root / entry["path"]
@@ -93,4 +95,6 @@ def main(check_only: bool, experimental: bool) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main("--check" in sys.argv[1:], "--experimental" in sys.argv[1:]))
+    argv = sys.argv[1:]
+    only = argv[argv.index("--only") + 1] if "--only" in argv and argv.index("--only") + 1 < len(argv) else None
+    sys.exit(main("--check" in argv, "--experimental" in argv, only))
