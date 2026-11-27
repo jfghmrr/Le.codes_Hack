@@ -10,6 +10,16 @@ const templates: Furniture[] = [...catalog, { ...catalog[0], object_id: "bed", n
 const groupNames = { sofa: "Мягкая мебель", chair: "Мягкая мебель", table: "Столы", wardrobe: "Хранение", bed: "Спальня" }
 const row = (...children: UINodeChild[]) => UIRow(children).style({ gap: 6, flexWrap: "wrap" })
 
+/** v2 entry point used by review, spaces and gallery screens. `space_id` null = unsaved demo or read-only view. */
+export type EditorInput = {
+  space_id: string | null
+  title: string
+  source: import("./scene/types").SceneDocument
+  variant: import("./server/types").VariantSummary | null
+  read_only: boolean
+}
+export async function openSceneEditor(input: EditorInput): Promise<void> { throw new Error("not implemented") }
+
 export async function openEditor(initial = demo.objects, room: Room = demo, existingId?: string) {
   if (!Scene.supported) { toast("Для редактора откройте MoveLogic в LeCodes Viewer"); return }
   const { width, depth, height } = room
