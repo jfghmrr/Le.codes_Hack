@@ -1,0 +1,1241 @@
+//! SceneProposal v2 (contracts/scene-proposal.schema.json) as strict serde
+//! types, plus the domain rules the schema cannot state: finite numbers,
+//! unique and resolvable ids, valid polygons and rigid camera poses. A
+//! proposal is stored only after it passes.
+
+use crate::schema::{is_frame_id, is_id, present};
+use serde::{
+    Deserialize, Deserializer, Serialize,
+    de::{self, Visitor},
+};
+use std::{
+    collections::{BTreeMap, HashMap, HashSet},
+    fmt,
+    hash::Hash,
+};
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct ProposalError(String);
+
+impl fmt::Display for ProposalError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+type Checked = Result<(), ProposalError>;
+
+/// Parses a worker response and checks it against the job's frames. Returns
+/// the proposal re-serialized from the checked types.
+pub fn validate(bytes: &[u8], frame_ids: &[&str]) -> Result<serde_json::Value, ProposalError> {
+    let proposal: SceneProposal =
+        serde_json::from_slice(bytes).map_err(|error| ProposalError(format!("shape: {error}")))?;
+    proposal.check(frame_ids)?;
+    serde_json::to_value(&proposal).map_err(|error| ProposalError(format!("serialize: {error}")))
+}
+
+// ---- model ---------------------------------------------------------------------------------------
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct SceneProposal {
+    schema_version: u32,
+    kind: Kind,
+    level: Level,
+    quality: Quality,
+    pipeline: Pipeline,
+    frames: Vec<Frame>,
+    observations: Vec<Observation>,
+    room: Room,
+    objects: Vec<Object>,
+    calibration: Calibration,
+    warnings: Vec<Warning>,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum Kind {
+    SceneProposal,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+enum Level {
+    L0,
+    L1,
+    L2,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum Quality {
+    Complete,
+    Partial,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Pipeline {
+    version: String,
+    device: String,
+    models: Vec<Model>,
+    timings_ms: BTreeMap<String, f64>,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Model {
+    role: ModelRole,
+    name: String,
+    version: String,
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    weights_sha256: Option<String>,
+    license: String,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum ModelRole {
+    Segmentation,
+    Depth,
+    Features,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Frame {
+    frame_id: String,
+    #[serde(deserialize_with = "whole")]
+    index: u32,
+    #[serde(deserialize_with = "whole")]
+    width: u32,
+    #[serde(deserialize_with = "whole")]
+    height: u32,
+    intrinsics: Intrinsics,
+    quality: FrameQuality,
+    floor: Floor,
+    pose: Pose,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Intrinsics {
+    fx: f64,
+    fy: f64,
+    cx: f64,
+    cy: f64,
+    source: FrameIntrinsicsSource,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum FrameIntrinsicsSource {
+    Exif,
+    Assumed,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct FrameQuality {
+    sharpness: f64,
+    brightness: f64,
+    flags: Vec<FrameFlag>,
+}
+
+#[derive(Debug, Deserialize, Serialize, PartialEq, Eq, Hash)]
+#[serde(rename_all = "snake_case")]
+enum FrameFlag {
+    Blurry,
+    Dark,
+    Overexposed,
+    Duplicate,
+    LowTexture,
+    NoFloor,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Floor {
+    status: FloorStatus,
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    inlier_ratio: Option<f64>,
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    camera_height_m: Option<f64>,
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pitch_deg: Option<f64>,
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    roll_deg: Option<f64>,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum FloorStatus {
+    Found,
+    NotFound,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Pose {
+    status: PoseStatus,
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    world_from_camera: Option<[f64; 16]>,
+    #[serde(
+        default,
+        deserialize_with = "present_whole",
+        skip_serializing_if = "Option::is_none"
+    )]
+    inliers: Option<u64>,
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    inlier_ratio: Option<f64>,
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    residual_m: Option<f64>,
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    scale_to_reference: Option<f64>,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum PoseStatus {
+    Reference,
+    Registered,
+    Unregistered,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Observation {
+    observation_id: String,
+    frame_id: String,
+    category: Category,
+    category_confidence: f64,
+    bbox: [f64; 4],
+    #[serde(deserialize_with = "Option::deserialize")]
+    mask: Option<Mask>,
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    depth_median_m: Option<f64>,
+    flags: Vec<ObservationFlag>,
+    #[serde(deserialize_with = "Option::deserialize")]
+    object_id: Option<String>,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Mask {
+    format: MaskFormat,
+    points: Vec<[f64; 2]>,
+    area_fraction: f64,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum MaskFormat {
+    Polygon,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum Category {
+    Chair,
+    Sofa,
+    Bed,
+    Table,
+}
+
+#[derive(Debug, Deserialize, Serialize, PartialEq, Eq, Hash)]
+#[serde(rename_all = "snake_case")]
+enum ObservationFlag {
+    TouchesBorder,
+    Small,
+    Elevated,
+    NoFloorContact,
+    NoDepth,
+    Unplaced,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Room {
+    #[serde(deserialize_with = "Option::deserialize")]
+    floor_polygon_xz: Option<Vec<PointXz>>,
+    height_m: f64,
+    height_source: HeightSource,
+    sides: Vec<Side>,
+    geometry_status: RoomGeometryStatus,
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    uncertainty_m: Option<f64>,
+}
+
+#[derive(Debug, Deserialize, Serialize, Clone, Copy, PartialEq)]
+#[serde(deny_unknown_fields)]
+struct PointXz {
+    x: f64,
+    z: f64,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum HeightSource {
+    CeilingPlane,
+    RoomHint,
+    Assumed,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Side {
+    status: SideStatus,
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    support: Option<f64>,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum SideStatus {
+    Observed,
+    Bounded,
+    Unknown,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum RoomGeometryStatus {
+    Unknown,
+    Estimated,
+    Partial,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Object {
+    object_id: String,
+    category: Category,
+    position: Position,
+    yaw_deg: f64,
+    yaw_ambiguous: bool,
+    dimensions: Dimensions,
+    geometry_status: ObjectGeometryStatus,
+    geometry_source: GeometrySource,
+    observation_ids: Vec<String>,
+    category_confidence: f64,
+    uncertainty: Uncertainty,
+    support: Support,
+    #[serde(deserialize_with = "whole")]
+    frames_seen: u32,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Position {
+    x: f64,
+    y: f64,
+    z: f64,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Dimensions {
+    width_m: f64,
+    depth_m: f64,
+    height_m: f64,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum ObjectGeometryStatus {
+    Prior,
+    Estimated,
+    Partial,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum GeometrySource {
+    MonocularDepth,
+    MultiView,
+    CategoryPrior,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Uncertainty {
+    position_m: f64,
+    width_m: f64,
+    depth_m: f64,
+    height_m: f64,
+    yaw_deg: f64,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum Support {
+    Floor,
+    Elevated,
+    Unknown,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Calibration {
+    scale_method: ScaleMethod,
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    scale_factor: Option<f64>,
+    intrinsics_source: IntrinsicsSource,
+    #[serde(deserialize_with = "Option::deserialize")]
+    reference_frame_id: Option<String>,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum ScaleMethod {
+    MonocularMetricPrior,
+    UserReference,
+    ArSession,
+    #[serde(rename = "none")]
+    Unscaled,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum IntrinsicsSource {
+    Exif,
+    Assumed,
+    Mixed,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Warning {
+    code: WarningCode,
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    frame_id: Option<String>,
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    object_id: Option<String>,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum WarningCode {
+    NoObjects,
+    ScaleUnverified,
+    IntrinsicsAssumed,
+    FramesUnregistered,
+    FloorNotFound,
+    WallsNotFound,
+    RoomPartial,
+    DuplicateFrames,
+    LowQualityFrame,
+    ObjectOutsideRoom,
+    ObjectFromPrior,
+    PossibleDuplicate,
+}
+
+/// JSON Schema `integer`: any number without a fractional part, so `1600.0`
+/// is accepted like `1600`.
+fn whole<'de, D, T>(deserializer: D) -> Result<T, D::Error>
+where
+    D: Deserializer<'de>,
+    T: TryFrom<u64>,
+{
+    struct Whole;
+    impl Visitor<'_> for Whole {
+        type Value = u64;
+        fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+            f.write_str("a non-negative integer")
+        }
+        fn visit_u64<E: de::Error>(self, value: u64) -> Result<u64, E> {
+            Ok(value)
+        }
+        fn visit_i64<E: de::Error>(self, value: i64) -> Result<u64, E> {
+            u64::try_from(value).map_err(|_| E::custom("negative integer"))
+        }
+        fn visit_f64<E: de::Error>(self, value: f64) -> Result<u64, E> {
+            if value.fract() == 0.0 && (0.0..=9_007_199_254_740_992.0).contains(&value) {
+                Ok(value as u64)
+            } else {
+                Err(E::custom("not an integer"))
+            }
+        }
+    }
+    let value = deserializer.deserialize_u64(Whole)?;
+    T::try_from(value).map_err(|_| de::Error::custom("integer out of range"))
+}
+
+fn present_whole<'de, D>(deserializer: D) -> Result<Option<u64>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    whole(deserializer).map(Some)
+}
+
+// ---- checks --------------------------------------------------------------------------------------
+
+fn fail(message: String) -> Checked {
+    Err(ProposalError(message))
+}
+
+fn ensure(condition: bool, message: impl FnOnce() -> String) -> Checked {
+    if condition { Ok(()) } else { fail(message()) }
+}
+
+/// Finite and in `[low, high]`.
+fn within(path: &str, value: f64, low: f64, high: f64) -> Checked {
+    ensure(value.is_finite() && (low..=high).contains(&value), || {
+        format!("{path} must be in [{low}, {high}]")
+    })
+}
+
+/// Finite and in `(0, high]`.
+fn positive(path: &str, value: f64, high: f64) -> Checked {
+    ensure(value.is_finite() && value > 0.0 && value <= high, || {
+        format!("{path} must be in (0, {high}]")
+    })
+}
+
+fn unit(path: &str, value: f64) -> Checked {
+    within(path, value, 0.0, 1.0)
+}
+
+fn non_negative(path: &str, value: f64) -> Checked {
+    within(path, value, 0.0, f64::MAX)
+}
+
+fn finite(path: &str, value: f64) -> Checked {
+    ensure(value.is_finite(), || format!("{path} must be finite"))
+}
+
+fn optional(value: Option<f64>, check: impl FnOnce(f64) -> Checked) -> Checked {
+    value.map_or(Ok(()), check)
+}
+
+fn short(path: &str, text: &str, max_chars: usize) -> Checked {
+    ensure(text.chars().count() <= max_chars, || {
+        format!("{path} is longer than {max_chars} characters")
+    })
+}
+
+fn at_most<T>(path: &str, items: &[T], max: usize) -> Checked {
+    ensure(items.len() <= max, || {
+        format!("{path} has more than {max} items")
+    })
+}
+
+fn distinct<T: Hash + Eq>(path: &str, items: impl IntoIterator<Item = T>) -> Checked {
+    let mut seen = HashSet::new();
+    ensure(items.into_iter().all(|item| seen.insert(item)), || {
+        format!("{path} has duplicates")
+    })
+}
+
+impl SceneProposal {
+    fn check(&self, frame_ids: &[&str]) -> Checked {
+        ensure(self.schema_version == 2, || {
+            "schema_version must be 2".into()
+        })?;
+        self.pipeline.check()?;
+        let frames = self.check_frames(frame_ids)?;
+        at_most("objects", &self.objects, 40)?;
+        distinct(
+            "objects.object_id",
+            self.objects.iter().map(|o| &o.object_id),
+        )?;
+        let objects: HashMap<&str, &Object> = self
+            .objects
+            .iter()
+            .map(|object| (object.object_id.as_str(), object))
+            .collect();
+        let observations = self.check_observations(&frames, &objects)?;
+        self.room.check()?;
+        self.check_objects(&observations)?;
+        self.calibration.check(&frames)?;
+        at_most("warnings", &self.warnings, 64)?;
+        for (i, warning) in self.warnings.iter().enumerate() {
+            if let Some(frame_id) = &warning.frame_id {
+                ensure(frames.contains(frame_id.as_str()), || {
+                    format!("warnings[{i}].frame_id is not a frame")
+                })?;
+            }
+            if let Some(object_id) = &warning.object_id {
+                ensure(objects.contains_key(object_id.as_str()), || {
+                    format!("warnings[{i}].object_id is not an object")
+                })?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The proposal must describe exactly the frames of the job.
+    fn check_frames(&self, frame_ids: &[&str]) -> Result<HashSet<&str>, ProposalError> {
+        ensure((1..=8).contains(&self.frames.len()), || {
+            "frames must have 1..=8 items".into()
+        })?;
+        ensure(self.frames.len() == frame_ids.len(), || {
+            format!(
+                "frames has {} items, the job has {}",
+                self.frames.len(),
+                frame_ids.len()
+            )
+        })?;
+        for (i, frame) in self.frames.iter().enumerate() {
+            frame.check(&format!("frames[{i}]"))?;
+        }
+        distinct("frames.frame_id", self.frames.iter().map(|f| &f.frame_id))?;
+        let ids: HashSet<&str> = self.frames.iter().map(|f| f.frame_id.as_str()).collect();
+        ensure(frame_ids.iter().all(|id| ids.contains(id)), || {
+            "frames do not match the job's frames".into()
+        })?;
+        Ok(ids)
+    }
+
+    fn check_observations<'a>(
+        &'a self,
+        frames: &HashSet<&str>,
+        objects: &HashMap<&str, &Object>,
+    ) -> Result<HashMap<&'a str, &'a Observation>, ProposalError> {
+        at_most("observations", &self.observations, 160)?;
+        let mut by_id = HashMap::new();
+        for (i, observation) in self.observations.iter().enumerate() {
+            let path = format!("observations[{i}]");
+            observation.check(&path)?;
+            ensure(
+                by_id
+                    .insert(observation.observation_id.as_str(), observation)
+                    .is_none(),
+                || format!("{path}.observation_id is a duplicate"),
+            )?;
+            ensure(frames.contains(observation.frame_id.as_str()), || {
+                format!("{path}.frame_id is not a frame")
+            })?;
+            if let Some(object_id) = &observation.object_id {
+                let listed = objects
+                    .get(object_id.as_str())
+                    .is_some_and(|object| object.lists(&observation.observation_id));
+                ensure(listed, || {
+                    format!("{path}.object_id does not list this observation")
+                })?;
+            }
+        }
+        Ok(by_id)
+    }
+
+    fn check_objects(&self, observations: &HashMap<&str, &Observation>) -> Checked {
+        for (i, object) in self.objects.iter().enumerate() {
+            let path = format!("objects[{i}]");
+            object.check(&path)?;
+            for id in &object.observation_ids {
+                let points_back = observations
+                    .get(id.as_str())
+                    .is_some_and(|o| o.object_id.as_deref() == Some(object.object_id.as_str()));
+                ensure(points_back, || {
+                    format!(
+                        "{path}.observation_ids has {id:?}, which is not an observation of this object"
+                    )
+                })?;
+            }
+        }
+        Ok(())
+    }
+}
+
+impl Pipeline {
+    fn check(&self) -> Checked {
+        short("pipeline.version", &self.version, 64)?;
+        short("pipeline.device", &self.device, 32)?;
+        at_most("pipeline.models", &self.models, 6)?;
+        for (i, model) in self.models.iter().enumerate() {
+            let path = format!("pipeline.models[{i}]");
+            short(&format!("{path}.name"), &model.name, 96)?;
+            short(&format!("{path}.version"), &model.version, 64)?;
+            short(&format!("{path}.license"), &model.license, 32)?;
+            if let Some(sha) = &model.weights_sha256 {
+                ensure(
+                    sha.len() == 64 && sha.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')),
+                    || format!("{path}.weights_sha256 must be 64 lowercase hex digits"),
+                )?;
+            }
+        }
+        ensure(self.timings_ms.len() <= 16, || {
+            "pipeline.timings_ms has more than 16 entries".into()
+        })?;
+        for (name, value) in &self.timings_ms {
+            short("pipeline.timings_ms key", name, 64)?;
+            non_negative(&format!("pipeline.timings_ms.{name}"), *value)?;
+        }
+        Ok(())
+    }
+}
+
+impl Frame {
+    fn check(&self, path: &str) -> Checked {
+        ensure(is_frame_id(&self.frame_id), || {
+            format!("{path}.frame_id must match ^f[0-9]{{1,2}}$")
+        })?;
+        ensure(self.index <= 7, || format!("{path}.index must be in 0..=7"))?;
+        ensure(
+            (16..=12_000).contains(&self.width) && (16..=12_000).contains(&self.height),
+            || format!("{path} size must be 16..=12000 px"),
+        )?;
+        let k = &self.intrinsics;
+        positive(&format!("{path}.intrinsics.fx"), k.fx, f64::MAX)?;
+        positive(&format!("{path}.intrinsics.fy"), k.fy, f64::MAX)?;
+        finite(&format!("{path}.intrinsics.cx"), k.cx)?;
+        finite(&format!("{path}.intrinsics.cy"), k.cy)?;
+        non_negative(&format!("{path}.quality.sharpness"), self.quality.sharpness)?;
+        unit(
+            &format!("{path}.quality.brightness"),
+            self.quality.brightness,
+        )?;
+        at_most(&format!("{path}.quality.flags"), &self.quality.flags, 8)?;
+        distinct(&format!("{path}.quality.flags"), &self.quality.flags)?;
+        let floor = &self.floor;
+        optional(floor.inlier_ratio, |v| {
+            unit(&format!("{path}.floor.inlier_ratio"), v)
+        })?;
+        optional(floor.camera_height_m, |v| {
+            positive(&format!("{path}.floor.camera_height_m"), v, 5.0)
+        })?;
+        optional(floor.pitch_deg, |v| {
+            within(&format!("{path}.floor.pitch_deg"), v, -90.0, 90.0)
+        })?;
+        optional(floor.roll_deg, |v| {
+            within(&format!("{path}.floor.roll_deg"), v, -90.0, 90.0)
+        })?;
+        let pose = &self.pose;
+        if let Some(matrix) = &pose.world_from_camera {
+            rigid(&format!("{path}.pose.world_from_camera"), matrix)?;
+        }
+        optional(pose.inlier_ratio, |v| {
+            unit(&format!("{path}.pose.inlier_ratio"), v)
+        })?;
+        optional(pose.residual_m, |v| {
+            non_negative(&format!("{path}.pose.residual_m"), v)
+        })?;
+        optional(pose.scale_to_reference, |v| {
+            positive(&format!("{path}.pose.scale_to_reference"), v, f64::MAX)
+        })
+    }
+}
+
+/// A rigid camera-to-world transform: orthonormal rotation with det +1 and
+/// the last row `0 0 0 1`.
+fn rigid(path: &str, m: &[f64; 16]) -> Checked {
+    ensure(m.iter().all(|v| v.is_finite()), || {
+        format!("{path} must be finite")
+    })?;
+    let r = |row: usize, col: usize| m[row * 4 + col];
+    let mut worst = 0.0_f64;
+    for a in 0..3 {
+        for b in 0..3 {
+            let dot: f64 = (0..3).map(|k| r(k, a) * r(k, b)).sum();
+            let identity = if a == b { 1.0 } else { 0.0 };
+            worst = worst.max((dot - identity).abs());
+        }
+    }
+    ensure(worst < 1e-3, || {
+        format!("{path} rotation is not orthonormal")
+    })?;
+    let det = r(0, 0) * (r(1, 1) * r(2, 2) - r(1, 2) * r(2, 1))
+        - r(0, 1) * (r(1, 0) * r(2, 2) - r(1, 2) * r(2, 0))
+        + r(0, 2) * (r(1, 0) * r(2, 1) - r(1, 1) * r(2, 0));
+    ensure((det - 1.0).abs() < 1e-2, || {
+        format!("{path} rotation must have determinant +1")
+    })?;
+    let last_row = [m[12], m[13], m[14], m[15] - 1.0];
+    ensure(last_row.iter().all(|v| v.abs() < 1e-6), || {
+        format!("{path} last row must be 0 0 0 1")
+    })
+}
+
+impl Observation {
+    fn check(&self, path: &str) -> Checked {
+        ensure(is_id(&self.observation_id), || {
+            format!("{path}.observation_id is not a valid id")
+        })?;
+        ensure(is_frame_id(&self.frame_id), || {
+            format!("{path}.frame_id is not a valid frame id")
+        })?;
+        unit(
+            &format!("{path}.category_confidence"),
+            self.category_confidence,
+        )?;
+        for (i, value) in self.bbox.iter().enumerate() {
+            unit(&format!("{path}.bbox[{i}]"), *value)?;
+        }
+        ensure(
+            self.bbox[0] < self.bbox[2] && self.bbox[1] < self.bbox[3],
+            || format!("{path}.bbox must have min < max"),
+        )?;
+        if let Some(mask) = &self.mask {
+            ensure((3..=96).contains(&mask.points.len()), || {
+                format!("{path}.mask.points must have 3..=96 points")
+            })?;
+            for (i, point) in mask.points.iter().enumerate() {
+                unit(&format!("{path}.mask.points[{i}][0]"), point[0])?;
+                unit(&format!("{path}.mask.points[{i}][1]"), point[1])?;
+            }
+            unit(&format!("{path}.mask.area_fraction"), mask.area_fraction)?;
+        }
+        optional(self.depth_median_m, |v| {
+            positive(&format!("{path}.depth_median_m"), v, 30.0)
+        })?;
+        at_most(&format!("{path}.flags"), &self.flags, 8)?;
+        distinct(&format!("{path}.flags"), &self.flags)?;
+        if let Some(object_id) = &self.object_id {
+            ensure(is_id(object_id), || {
+                format!("{path}.object_id is not a valid id")
+            })?;
+        }
+        Ok(())
+    }
+}
+
+impl Room {
+    fn check(&self) -> Checked {
+        within("room.height_m", self.height_m, 1.8, 6.0)?;
+        optional(self.uncertainty_m, |v| {
+            non_negative("room.uncertainty_m", v)
+        })?;
+        at_most("room.sides", &self.sides, 32)?;
+        for (i, side) in self.sides.iter().enumerate() {
+            optional(side.support, |v| {
+                unit(&format!("room.sides[{i}].support"), v)
+            })?;
+        }
+        let edges = match &self.floor_polygon_xz {
+            Some(polygon) => {
+                simple_polygon("room.floor_polygon_xz", polygon)?;
+                polygon.len()
+            }
+            None => 0,
+        };
+        ensure(self.sides.len() == edges, || {
+            format!(
+                "room.sides has {} items for {edges} polygon edges",
+                self.sides.len()
+            )
+        })
+    }
+}
+
+/// 3..=32 vertices, no repeated vertex, positive shoelace area on `(x, z)`
+/// and no two edges that touch except neighbours at their shared vertex.
+fn simple_polygon(path: &str, points: &[PointXz]) -> Checked {
+    ensure((3..=32).contains(&points.len()), || {
+        format!("{path} must have 3..=32 vertices")
+    })?;
+    for (i, p) in points.iter().enumerate() {
+        finite(&format!("{path}[{i}].x"), p.x)?;
+        finite(&format!("{path}[{i}].z"), p.z)?;
+    }
+    let n = points.len();
+    let edge = |i: usize| (points[i], points[(i + 1) % n]);
+    for i in 0..n {
+        for j in i + 1..n {
+            ensure(points[i] != points[j], || {
+                format!("{path} repeats vertex {i} at {j}")
+            })?;
+        }
+    }
+    let twice_area: f64 = (0..n)
+        .map(|i| {
+            let (a, b) = edge(i);
+            a.x * b.z - b.x * a.z
+        })
+        .sum();
+    ensure(twice_area > 1e-9, || {
+        format!("{path} must have positive shoelace area")
+    })?;
+    for i in 0..n {
+        for j in i + 2..n {
+            if i == 0 && j == n - 1 {
+                continue;
+            }
+            let (a, b) = edge(i);
+            let (c, d) = edge(j);
+            ensure(!segments_touch(a, b, c, d), || {
+                format!("{path} edges {i} and {j} intersect")
+            })?;
+        }
+    }
+    Ok(())
+}
+
+fn cross(o: PointXz, a: PointXz, b: PointXz) -> f64 {
+    (a.x - o.x) * (b.z - o.z) - (a.z - o.z) * (b.x - o.x)
+}
+
+fn on_segment(a: PointXz, b: PointXz, p: PointXz) -> bool {
+    p.x >= a.x.min(b.x) && p.x <= a.x.max(b.x) && p.z >= a.z.min(b.z) && p.z <= a.z.max(b.z)
+}
+
+fn segments_touch(a: PointXz, b: PointXz, c: PointXz, d: PointXz) -> bool {
+    let (d1, d2) = (cross(c, d, a), cross(c, d, b));
+    let (d3, d4) = (cross(a, b, c), cross(a, b, d));
+    if ((d1 > 0.0 && d2 < 0.0) || (d1 < 0.0 && d2 > 0.0))
+        && ((d3 > 0.0 && d4 < 0.0) || (d3 < 0.0 && d4 > 0.0))
+    {
+        return true;
+    }
+    (d1 == 0.0 && on_segment(c, d, a))
+        || (d2 == 0.0 && on_segment(c, d, b))
+        || (d3 == 0.0 && on_segment(a, b, c))
+        || (d4 == 0.0 && on_segment(a, b, d))
+}
+
+impl Object {
+    fn lists(&self, observation_id: &str) -> bool {
+        self.observation_ids.iter().any(|id| id == observation_id)
+    }
+
+    fn check(&self, path: &str) -> Checked {
+        ensure(is_id(&self.object_id), || {
+            format!("{path}.object_id is not a valid id")
+        })?;
+        finite(&format!("{path}.position.x"), self.position.x)?;
+        finite(&format!("{path}.position.y"), self.position.y)?;
+        finite(&format!("{path}.position.z"), self.position.z)?;
+        ensure(
+            self.yaw_deg.is_finite() && (0.0..360.0).contains(&self.yaw_deg),
+            || format!("{path}.yaw_deg must be in [0, 360)"),
+        )?;
+        positive(
+            &format!("{path}.dimensions.width_m"),
+            self.dimensions.width_m,
+            30.0,
+        )?;
+        positive(
+            &format!("{path}.dimensions.depth_m"),
+            self.dimensions.depth_m,
+            30.0,
+        )?;
+        positive(
+            &format!("{path}.dimensions.height_m"),
+            self.dimensions.height_m,
+            30.0,
+        )?;
+        ensure((1..=8).contains(&self.observation_ids.len()), || {
+            format!("{path}.observation_ids must have 1..=8 items")
+        })?;
+        distinct(&format!("{path}.observation_ids"), &self.observation_ids)?;
+        unit(
+            &format!("{path}.category_confidence"),
+            self.category_confidence,
+        )?;
+        let u = &self.uncertainty;
+        non_negative(&format!("{path}.uncertainty.position_m"), u.position_m)?;
+        non_negative(&format!("{path}.uncertainty.width_m"), u.width_m)?;
+        non_negative(&format!("{path}.uncertainty.depth_m"), u.depth_m)?;
+        non_negative(&format!("{path}.uncertainty.height_m"), u.height_m)?;
+        within(
+            &format!("{path}.uncertainty.yaw_deg"),
+            u.yaw_deg,
+            0.0,
+            180.0,
+        )?;
+        ensure((1..=8).contains(&self.frames_seen), || {
+            format!("{path}.frames_seen must be in 1..=8")
+        })
+    }
+}
+
+impl Calibration {
+    fn check(&self, frames: &HashSet<&str>) -> Checked {
+        optional(self.scale_factor, |v| {
+            positive("calibration.scale_factor", v, 10.0)
+        })?;
+        if let Some(frame_id) = &self.reference_frame_id {
+            ensure(frames.contains(frame_id.as_str()), || {
+                "calibration.reference_frame_id is not a frame".into()
+            })?;
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::{Value, json};
+
+    fn golden() -> Value {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../contracts/fixtures/scene-proposal.valid.json"
+        );
+        let text =
+            std::fs::read_to_string(path).expect("contracts/fixtures/scene-proposal.valid.json");
+        serde_json::from_str(&text).unwrap()
+    }
+
+    fn check(document: &Value) -> Result<Value, ProposalError> {
+        validate(document.to_string().as_bytes(), &["f0", "f1"])
+    }
+
+    fn rejects(change: impl FnOnce(&mut Value), expected: &str) {
+        let mut document = golden();
+        change(&mut document);
+        let error = check(&document).expect_err(expected);
+        assert!(
+            error.0.contains(expected),
+            "expected {expected:?} in {:?}",
+            error.0
+        );
+    }
+
+    #[test]
+    fn golden_fixture_passes_and_round_trips() {
+        let stored = check(&golden()).unwrap();
+        // Re-serialization keeps every value; only number formatting may change.
+        let reparsed: SceneProposal = serde_json::from_value(stored.clone()).unwrap();
+        assert_eq!(serde_json::to_value(&reparsed).unwrap(), stored);
+        assert_eq!(stored["frames"][1]["pose"]["inliers"], json!(143));
+        assert_eq!(stored["observations"][4]["mask"], Value::Null);
+        assert_eq!(stored["calibration"]["reference_frame_id"], json!("f0"));
+        assert!(stored["frames"][0]["pose"].get("inliers").is_none());
+        assert_eq!(
+            stored["room"]["floor_polygon_xz"].as_array().unwrap().len(),
+            4
+        );
+    }
+
+    #[test]
+    fn frames_must_match_the_job() {
+        let document = golden();
+        let bytes = document.to_string();
+        assert!(validate(bytes.as_bytes(), &["f0"]).is_err());
+        assert!(validate(bytes.as_bytes(), &["f0", "f1", "f2"]).is_err());
+        assert!(validate(bytes.as_bytes(), &["f0", "f2"]).is_err());
+        assert!(validate(bytes.as_bytes(), &["f1", "f0"]).is_ok());
+    }
+
+    #[test]
+    fn unknown_fields_and_missing_nullables_are_rejected() {
+        rejects(|d| d["extra"] = json!(1), "unknown field");
+        rejects(
+            |d| d["frames"][0]["quality"]["noise"] = json!(0.1),
+            "unknown field",
+        );
+        rejects(
+            |d| {
+                d["observations"][0].as_object_mut().unwrap().remove("mask");
+            },
+            "missing field `mask`",
+        );
+        rejects(
+            |d| {
+                d["calibration"]
+                    .as_object_mut()
+                    .unwrap()
+                    .remove("reference_frame_id");
+            },
+            "missing field `reference_frame_id`",
+        );
+        rejects(
+            |d| d["calibration"]["scale_factor"] = Value::Null,
+            "invalid type: null",
+        );
+        rejects(|d| d["level"] = json!("L3"), "unknown variant");
+    }
+
+    #[test]
+    fn non_finite_and_out_of_range_numbers_are_rejected() {
+        // JSON cannot carry NaN; an overflowing literal must not sneak in as infinity.
+        let mut text = golden().to_string();
+        text = text.replacen("\"height_m\":2.6", "\"height_m\":1e999", 1);
+        assert!(validate(text.as_bytes(), &["f0", "f1"]).is_err());
+        rejects(|d| d["room"]["height_m"] = json!(6.5), "room.height_m");
+        rejects(
+            |d| d["objects"][0]["yaw_deg"] = json!(360.0),
+            "objects[0].yaw_deg",
+        );
+        rejects(
+            |d| d["observations"][0]["category_confidence"] = json!(1.2),
+            "observations[0].category_confidence",
+        );
+        rejects(|d| d["frames"][0]["width"] = json!(12001), "frames[0] size");
+        rejects(
+            |d| d["frames"][0]["width"] = json!(1600.5),
+            "not an integer",
+        );
+        assert!(
+            check(&{
+                let mut d = golden();
+                d["frames"][0]["width"] = json!(1600.0);
+                d
+            })
+            .is_ok()
+        );
+    }
+
+    #[test]
+    fn ids_must_be_unique_and_resolve() {
+        rejects(
+            |d| d["observations"][1]["observation_id"] = json!("f0-o0"),
+            "observation_id",
+        );
+        rejects(
+            |d| d["objects"][1]["object_id"] = json!("o0"),
+            "objects.object_id has duplicates",
+        );
+        rejects(
+            |d| d["observations"][0]["frame_id"] = json!("f5"),
+            "observations[0].frame_id is not a frame",
+        );
+        rejects(
+            |d| d["observations"][1]["object_id"] = json!("o0"),
+            "observations[1].object_id does not list this observation",
+        );
+        rejects(
+            |d| d["objects"][1]["observation_ids"] = json!(["f0-o1", "f1-o2"]),
+            "objects[1].observation_ids",
+        );
+        rejects(
+            |d| d["warnings"][3]["object_id"] = json!("o9"),
+            "warnings[3].object_id",
+        );
+        rejects(
+            |d| d["calibration"]["reference_frame_id"] = json!("f7"),
+            "reference_frame_id",
+        );
+    }
+
+    #[test]
+    fn boxes_and_masks_are_checked() {
+        rejects(
+            |d| d["observations"][0]["bbox"] = json!([0.7, 0.41, 0.69, 0.66]),
+            "bbox must have min < max",
+        );
+        rejects(
+            |d| d["observations"][0]["mask"]["points"] = json!([[0.1, 0.1], [0.2, 0.2]]),
+            "mask.points must have 3..=96",
+        );
+        rejects(
+            |d| d["observations"][0]["mask"]["points"][0] = json!([1.1, 0.2]),
+            "mask.points[0][0]",
+        );
+        rejects(
+            |d| d["observations"][0]["bbox"] = json!([0.1, 0.2, 0.3]),
+            "invalid length",
+        );
+    }
+
+    #[test]
+    fn floor_polygon_must_be_simple_and_counterclockwise_in_xz() {
+        rejects(
+            |d| d["room"]["floor_polygon_xz"] = json!([{"x": 0, "z": 0}, {"x": 0, "z": 3.8}, {"x": 4.6, "z": 3.8}, {"x": 4.6, "z": 0}]),
+            "positive shoelace area",
+        );
+        rejects(
+            |d| {
+                d["room"]["floor_polygon_xz"] = json!([
+                    {"x": 0, "z": 0}, {"x": 4, "z": 0}, {"x": 4, "z": 4}, {"x": 2, "z": -1}, {"x": 0, "z": 4}
+                ])
+            },
+            "intersect",
+        );
+        rejects(
+            |d| d["room"]["floor_polygon_xz"] = json!([{"x": 0, "z": 0}, {"x": 4.6, "z": 0}, {"x": 4.6, "z": 3.8}, {"x": 0, "z": 0}]),
+            "repeats vertex",
+        );
+        rejects(
+            |d| d["room"]["sides"] = json!([{"status": "observed"}]),
+            "room.sides has 1 items for 4 polygon edges",
+        );
+        rejects(
+            |d| d["room"]["floor_polygon_xz"] = Value::Null,
+            "room.sides has 4 items for 0 polygon edges",
+        );
+        let mut open = golden();
+        open["room"]["floor_polygon_xz"] = Value::Null;
+        open["room"]["sides"] = json!([]);
+        assert!(check(&open).is_ok());
+    }
+
+    #[test]
+    fn camera_poses_must_be_rigid() {
+        rejects(
+            |d| {
+                d["frames"][0]["pose"]["world_from_camera"] =
+                    json!([1, 0, 0, 2.3, 0, 1, 0, 1.35, 0, 0, -1, 3.6, 0, 0, 0, 1])
+            },
+            "determinant +1",
+        );
+        rejects(
+            |d| {
+                d["frames"][0]["pose"]["world_from_camera"] =
+                    json!([2, 0, 0, 2.3, 0, -1, 0, 1.35, 0, 0, -1, 3.6, 0, 0, 0, 1])
+            },
+            "not orthonormal",
+        );
+        rejects(
+            |d| {
+                d["frames"][0]["pose"]["world_from_camera"] =
+                    json!([1, 0, 0, 2.3, 0, -1, 0, 1.35, 0, 0, -1, 3.6, 0, 0.5, 0, 1])
+            },
+            "last row",
+        );
+        rejects(
+            |d| d["frames"][0]["pose"]["world_from_camera"] = json!([1, 0, 0, 1]),
+            "invalid length",
+        );
+    }
+}

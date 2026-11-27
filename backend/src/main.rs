@@ -1,91 +1,67 @@
-mod planner;
-mod scan;
-
-use axum::{
-    Json, Router,
-    extract::DefaultBodyLimit,
-    http::{HeaderValue, Method, StatusCode, header::CONTENT_TYPE},
-    routing::{get, post},
-};
-use planner::{PlanRequest, PlanResult, SequenceRequest};
-use tokio::sync::Semaphore;
-use tower_http::cors::CorsLayer;
-
-static PLANNER_SLOTS: Semaphore = Semaphore::const_new(2);
-
-async fn sequence(Json(request): Json<SequenceRequest>) -> Result<Json<PlanResult>, StatusCode> {
-    let slot = PLANNER_SLOTS
-        .try_acquire()
-        .map_err(|_| StatusCode::TOO_MANY_REQUESTS)?;
-    tokio::task::spawn_blocking(move || {
-        let _slot = slot;
-        Json(planner::plan_sequence(request))
-    })
-    .await
-    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
-}
-
-async fn plan(Json(request): Json<PlanRequest>) -> Result<Json<PlanResult>, StatusCode> {
-    let slot = PLANNER_SLOTS
-        .try_acquire()
-        .map_err(|_| StatusCode::TOO_MANY_REQUESTS)?;
-    tokio::task::spawn_blocking(move || {
-        let _slot = slot;
-        Json(planner::plan(request))
-    })
-    .await
-    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
-}
+use movelogic_backend::{App, StartError, config::Config};
+use std::{process::ExitCode, time::Duration};
+use tokio::sync::watch;
+use tracing_subscriber::EnvFilter;
 
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let addr = std::env::var("MOVELOGIC_LISTEN").unwrap_or_else(|_| "127.0.0.1:7318".into());
-    let db = match std::env::var("DATABASE_URL") {
-        Ok(url) => {
-            let pool = sqlx::postgres::PgPoolOptions::new()
-                .max_connections(6)
-                .connect(&url)
-                .await?;
-            sqlx::migrate!().run(&pool).await?;
-            Some(pool)
+async fn main() -> ExitCode {
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info,sqlx=warn")),
+        )
+        .init();
+    let config = match Config::from_env() {
+        Ok(config) => config,
+        Err(error) => {
+            tracing::error!(%error, "invalid configuration");
+            return ExitCode::FAILURE;
         }
-        Err(std::env::VarError::NotPresent) => None,
-        Err(error) => return Err(error.into()),
     };
-    let mut router = Router::new()
-        .route("/health", get(|| async { "ok" }))
-        .route(
-            "/ready",
-            get(move || async move {
-                match db {
-                    Some(db) if sqlx::query("SELECT 1").execute(&db).await.is_ok() => {
-                        StatusCode::OK
-                    }
-                    _ => StatusCode::SERVICE_UNAVAILABLE,
-                }
-            }),
-        )
-        .route(
-            "/api/v1/planner",
-            post(plan).layer(DefaultBodyLimit::max(16 * 1024)),
-        )
-        .route(
-            "/api/v1/planner/sequence",
-            post(sequence).layer(DefaultBodyLimit::max(16 * 1024)),
-        );
-    if let Ok(worker) = std::env::var("MOVELOGIC_VISION_ORIGIN") {
-        router = router.merge(scan::routes(worker)?);
+    match run(config).await {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            tracing::error!(%error, "server stopped");
+            ExitCode::FAILURE
+        }
     }
-    if let Ok(origin) = std::env::var("MOVELOGIC_BROWSER_ORIGIN") {
-        router = router.layer(
-            CorsLayer::new()
-                .allow_origin(origin.parse::<HeaderValue>()?)
-                .allow_methods([Method::GET, Method::POST])
-                .allow_headers([CONTENT_TYPE]),
-        );
+}
+
+async fn run(config: Config) -> Result<(), StartError> {
+    let app = App::new(&config).await?;
+    let listener = tokio::net::TcpListener::bind(config.listen).await?;
+    let (stop, stopped) = watch::channel(false);
+    let tasks = app.spawn_background(stopped);
+    tracing::info!(addr = %listener.local_addr()?, "MoveLogic API listening");
+    let served = axum::serve(listener, app.router())
+        .with_graceful_shutdown(shutdown_signal())
+        .await;
+    // Stop claiming; a job in progress goes back to the queue.
+    let _ = stop.send(true);
+    let drained = tokio::time::timeout(Duration::from_secs(10), async {
+        for task in tasks {
+            let _ = task.await;
+        }
+    })
+    .await;
+    if drained.is_err() {
+        tracing::warn!("background tasks did not stop in time");
     }
-    let listener = tokio::net::TcpListener::bind(addr).await?;
-    eprintln!("MoveLogic API listening on {}", listener.local_addr()?);
-    axum::serve(listener, router).await?;
+    served?;
     Ok(())
+}
+
+async fn shutdown_signal() {
+    let interrupt = tokio::signal::ctrl_c();
+    #[cfg(unix)]
+    {
+        let mut terminate =
+            tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+                .expect("SIGTERM handler");
+        tokio::select! {
+            _ = interrupt => {}
+            _ = terminate.recv() => {}
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = interrupt.await;
 }
