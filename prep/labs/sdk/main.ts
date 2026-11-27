@@ -53,7 +53,7 @@ const secondaryButton = (label: string, name: string, action: () => void | Promi
     })
     .onClick(action)
 
-const card = (title: string, ...children: UIChildArg[]) =>
+const card = (title: string, ...children: UINodeChild[]) =>
   UIColumn(
     UIText(title).style({ color: colors.text, fontSize: 18, fontWeight: "600" }),
     ...children,
@@ -86,7 +86,7 @@ const createPrimitiveScene = (): Scene => {
   const obstacle = Mesh.cylinder({
     name: "lab-obstacle",
     radius: 0.35,
-    height: 1.2,
+    scale: [1, 1.2, 1],
     position: [1.4, 0.6, 0],
   })
   const sun = Light.sun({ intensity: 45000, shadowsQuality: 1 })

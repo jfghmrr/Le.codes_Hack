@@ -1,59 +1,39 @@
-# hackApp
+# MoveLogic
 
-A LeCodes app. The whole SDK is available as globals (`UIScreen`, `UIText`, `Scene2D`, …) —
-no imports needed. `main.ts` is the entry point.
+Предварительный прототип планировщика мебели. Клиент работает на LeCodes, траектории рассчитывает Rust, мебель на фото распознаёт RF-DETR в Python. Начать можно с готовой гостиной или с фотографии. Для сцены по фото пользователь вводит размеры комнаты и подтверждает исходную расстановку.
 
-## Run it
+## Локальный запуск
 
-```
-lecodes dev                  # live on your phone: scan the QR with the LeCodes app, hot reload
-lecodes compile -o app.js    # bundle to a single self-contained JS file
-```
+Запускайте команды в отдельных терминалах из корня репозитория. Понадобятся LeCodes CLI 2.14.3, Rust stable, `uv` и Python 3.12.
 
-## Test it (no device needed)
+~~~sh
+uv run --directory ai-engine --locked uvicorn worker:app --host 127.0.0.1 --port 7317
+MOVELOGIC_VISION_ORIGIN=http://127.0.0.1:7317 cargo run --locked --manifest-path backend/Cargo.toml
+lecodes dev --entry main.ts
+~~~
 
-```
-lecodes render --png shot.png    # headless screenshot of the running app
-lecodes test                     # run tests/*.flow.json — the starter ships with a passing one
-```
+При первом запуске Python скачивает pretrained-веса Seg Nano. После готовности `/health` Python возвращает `ready`. Для локального браузера в настройках пространства укажите `http://127.0.0.1:7318`. Перед запуском API задайте `MOVELOGIC_BROWSER_ORIGIN` с точным origin браузерного приложения, если требуется CORS. На телефоне укажите доступный с него HTTPS-адрес Rust API. Сервер по умолчанию слушает только loopback. Статусы задач распознавания хранятся в памяти до 10 минут, фотографии не сохраняются в PostgreSQL.
 
-Scenario format + conventions: see [CLAUDE.md](./CLAUDE.md) (written for AI assistants, useful
-for humans too).
+Если задан `DATABASE_URL`, сервер применит миграции и проверит соединение через `/ready`. Docker Compose описывает локальные PostgreSQL, Rust и Python. Перед запуском задайте `POSTGRES_PASSWORD` и соответствующий `DATABASE_URL` с хостом `db`. Сборка контейнеров требует Docker Engine и Compose. Публичный запуск требует HTTPS, аутентификацию и права доступа.
 
-## Put it on the platform
+## Проверки
 
-This project is local-only. To give it a home on le.codes (web editor, sharing, OTA updates):
+~~~sh
+lecodes compile --entry main.ts -o /tmp/movelogic.js
+lecodes test --entry main.ts --no-flows
+cargo test --locked --manifest-path backend/Cargo.toml
+lecodes test prep/labs/planner-live.flow.json --entry main.ts --no-flows --wait-network
+~~~
 
-```
-lecodes login                    # once per machine
-lecodes link                     # create a project from this folder and connect it
-lecodes push -m "initial"        # upload it as the first checkpoint (--publish to go live)
-```
+Headless проверяет навигацию, состояние сцены и изменения объектов. Для 3D-пикселей, камеры и запуска из LeStore нужен штатный Viewer на устройстве.
 
-Already made the project in the web editor? `lecodes link --project <uuid>` adopts it — it
-shows what your next push would change there before connecting anything.
+Для сквозного теста с фото запустите Python как выше и вторую копию Rust API с `MOVELOGIC_LISTEN=127.0.0.1:7320` и `MOVELOGIC_VISION_ORIGIN=http://127.0.0.1:7317`. Тест использует открытое фото только во временной директории.
 
-## Go native
+~~~sh
+test_dir=$(mktemp -d)
+cp prep/labs/scan-live.flow.json "$test_dir/"
+curl -fsSL 'https://images.unsplash.com/photo-1555041469-a586c61ea9bc?w=640' -o "$test_dir/movelogic-test-sofa.jpg"
+lecodes test "$test_dir/scan-live.flow.json" --entry main.ts --no-flows --wait-network
+~~~
 
-```
-lecodes app init ios         # generate a native Xcode shell in ios/
-lecodes app sync             # embed the compiled bundle + plugins into it
-lecodes app open             # open it in Xcode, build & run
-```
-
-## Layout
-
-- `main.ts` — the app's entry point. Add more .ts files freely and import them from
-  `main.ts`; a file named `main.ts` is always the entry.
-- `tests/` — headless flow tests (`lecodes test`); failing steps dump the frame to
-  `tests/.artifacts/`
-- `CLAUDE.md` — guidance for AI assistants (the headless feedback loop + testability conventions)
-- `assets/` — images/fonts the app references (created on demand)
-- `tsconfig.json` + `.lecodes/types/` — generated IDE types (rewritten by the CLI; don't edit).
-  They come from the SDK bundled in the CLI; `lecodes update` refreshes them from the platform.
-- `.lecodes/` is gitignored — per-checkout state (those types + `manifest.json`, this machine's
-  sync cursor once linked). After a fresh git clone: `lecodes update`, then
-  `lecodes link --project <uuid>` to re-attach.
-- `.lecodesignore` — files a future `lecodes push` would skip
-
-Full command list: `lecodes --help`.
+[Состояние прототипа](STATUS.md) · [Происхождение наработок](prep/provenance.md) · [Контракты](prep/contracts/README.md)

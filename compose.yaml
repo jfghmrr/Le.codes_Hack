@@ -1,0 +1,34 @@
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: movelogic
+      POSTGRES_DB: movelogic
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U movelogic -d movelogic"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  api:
+    build: ./backend
+    environment:
+      MOVELOGIC_LISTEN: 0.0.0.0:7318
+      DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL}
+      MOVELOGIC_VISION_ORIGIN: http://vision:7317
+    ports:
+      - '127.0.0.1:7318:7318'
+    depends_on:
+      db:
+        condition: service_healthy
+      vision:
+        condition: service_started
+  vision:
+    build: ./ai-engine
+    volumes:
+      - models:/model-cache
+volumes:
+  pgdata:
+  models:

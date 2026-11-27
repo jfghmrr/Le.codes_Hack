@@ -1,0 +1,21 @@
+{
+  "name": "editor",
+  "width": 390,
+  "height": 844,
+  "steps": [
+    {"expect":{"screen":"spaces","text":"Демонстрационная комната"}},
+    {"tap":"open-editor","expect":{"text":"Диван · 1.50 × 0.75 м · 0°"}},
+    {"tap":"move-up","expect":{"text":"Диван · 1.50 × 0.50 м · 0°"}},
+    {"tap":"move-up","expect":{"text":"Мешает стена или другой предмет"}},
+    {"tap":"move-right","expect":{"text":"Диван · 1.75 × 0.50 м · 0°"}},
+    {"tap":"undo","expect":{"text":"Диван · 1.50 × 0.50 м · 0°"}},
+    {"tap":"redo","expect":{"text":"Диван · 1.75 × 0.50 м · 0°"}},
+    {"tap":"move-down","expect":{"text":"Диван · 1.75 × 0.75 м · 0°"}},
+    {"tap":"rotate","expect":{"text":"Диван · 1.75 × 0.75 м · 15°"}},
+    {"tap":"compare","expect":{"text":"Исходная расстановка"}},
+    {"tap":"compare","expect":{"text":"Новый вариант"}},
+    {"tap":"save","expect":{"text":"Вариант сохранён на устройстве"}},
+    {"tap":"back","expect":{"screen":"spaces","node":"open-variant"}},
+    {"tap":"open-variant","expect":{"text":"Диван · 1.75 × 0.75 м · 15°"}}
+  ]
+}
