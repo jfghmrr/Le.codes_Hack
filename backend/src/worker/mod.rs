@@ -77,7 +77,8 @@ impl Runner {
 
     async fn work(&self, wake: Arc<Notify>, mut shutdown: watch::Receiver<bool>) {
         let worker = format!("worker-{}", Uuid::new_v4().simple());
-        while !*shutdown.borrow() {
+        // A dropped sender counts as a shutdown too.
+        while !*shutdown.borrow() && shutdown.has_changed().is_ok() {
             match self.jobs.claim_next(&worker, self.config.lease).await {
                 Ok(Some(job)) => self.run(job, &worker, &mut shutdown).await,
                 Ok(None) => {
