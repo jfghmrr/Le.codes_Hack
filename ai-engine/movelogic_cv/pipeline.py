@@ -163,7 +163,7 @@ class Reconstructor:
         timings["registration"] = (time.perf_counter() - t) * 1000
 
         t = stage("fusion")
-        proposal = self._assemble(capture, states, reference, placed)
+        proposal = enforce_references(self._assemble(capture, states, reference, placed))
         timings["fusion"] = (time.perf_counter() - t) * 1000
         timings["total"] = (time.perf_counter() - started) * 1000
         proposal["pipeline"]["timings_ms"] = {k: round(v) for k, v in timings.items()}
@@ -417,6 +417,35 @@ class Reconstructor:
     def _world_similarity(room: RoomRect) -> Similarity:
         """Reference floor frame → contract world frame: rotate walls onto the axes, then move the inner corner to 0."""
         return Similarity(1.0, 0.0, -room.offsets[0], -room.offsets[1]).compose(Similarity(1.0, -room.theta, 0.0, 0.0))
+
+
+def enforce_references(proposal: dict, max_objects: int = 40, max_observations: int = 160) -> dict:
+    """Keep ids consistent after filtering and size limits; the Rust API rejects dangling references."""
+    objects = proposal["objects"][:max_objects]
+    kept = {o["object_id"] for o in objects}
+    observations = proposal["observations"]
+    for obs in observations:
+        if obs["object_id"] not in kept:
+            obs["object_id"] = None
+    observations = sorted(observations, key=lambda o: o["object_id"] is None)[:max_observations]  # stable
+    by_obs = {o["observation_id"]: o for o in observations}
+    for obj in objects:
+        obj["observation_ids"] = [i for i in obj["observation_ids"] if i in by_obs and by_obs[i]["object_id"] == obj["object_id"]]
+        obj["frames_seen"] = max(1, len({by_obs[i]["frame_id"] for i in obj["observation_ids"]}))
+    objects = [o for o in objects if o["observation_ids"]]
+    kept = {o["object_id"] for o in objects}
+    for obs in observations:
+        if obs["object_id"] is not None and obs["object_id"] not in kept:
+            obs["object_id"] = None
+        if obs["object_id"] is None and "unplaced" not in obs["flags"] and len(obs["flags"]) < 8:
+            obs["flags"].append("unplaced")
+    frame_ids = {f["frame_id"] for f in proposal["frames"]}
+    warnings = [w for w in proposal["warnings"]
+                if ("object_id" not in w or w["object_id"] in kept) and ("frame_id" not in w or w["frame_id"] in frame_ids)]
+    if not objects and not any(w["code"] == "no_objects" for w in warnings):
+        warnings.append({"code": "no_objects"})
+    proposal.update(objects=objects, observations=observations, warnings=warnings[:64])
+    return proposal
 
 
 def _cv_version() -> str:

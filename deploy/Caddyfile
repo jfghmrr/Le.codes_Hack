@@ -6,7 +6,7 @@
 {$MOVELOGIC_DOMAIN} {
 	encode zstd gzip
 	request_body {
-		max_size 66MB
+		max_size 66MiB
 	}
 	header {
 		Strict-Transport-Security "max-age=31536000"
@@ -16,8 +16,8 @@
 	}
 	reverse_proxy api:7318 {
 		transport http {
-			read_timeout 180s
-			write_timeout 180s
+			read_timeout 300s
+			write_timeout 300s
 		}
 	}
 	log {
