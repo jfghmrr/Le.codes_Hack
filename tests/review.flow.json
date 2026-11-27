@@ -850,6 +850,14 @@
   },
   {
    "client": "phone",
+   "name": "a tap on the plan selects the object under it",
+   "tap": "review-plan",
+   "expect": {
+    "text": "Стол · 1 контур на снимках"
+   }
+  },
+  {
+   "client": "phone",
    "name": "without local photos the outlines still work",
    "tap": "review-photo",
    "expect": {

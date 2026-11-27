@@ -233,7 +233,7 @@ export function reviewScreen(input: ReviewInput) {
       polygon.forEach((p, i) => {
         const q = polygon[(i + 1) % polygon.length]
         const at = planPercent(v, { x: (p.x + q.x) / 2, z: (p.z + q.z) / 2 })
-        labels.push(label(`${i + 1}`, 12, () => wall.value === i ? color.surface : color.textPrimary).style({
+        labels.push(label(`${i + 1}`, 12, () => wall.value === i ? color.surface : color.textPrimary).named(`plan-wall-${i}`).style({
           position: "absolute", left: `${at.left}%`, top: `${at.top}%`, transform: "translate(-50%, -50%)", fontWeight: "700",
           px: 6, py: 1, borderRadius: 6, borderWidth: 1,
           backgroundColor: () => wall.value === i ? color.accent : color.surface,
