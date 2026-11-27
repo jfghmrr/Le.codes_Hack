@@ -26,14 +26,14 @@ export function startScreen() {
 /** From the welcome screen (or a sign-in pushed over it) to the tabs, with nothing left to go back to. */
 function enterApp() {
   localStorage.setItem(onboardedKey, "1")
-  Router.pop(0)
+  Router.pop(0, { transition: "none" })
   void Router.replace(appShell(), { transition: "fade" })
 }
 
 /** After a sign-out or an account deletion. */
 function leaveToWelcome() {
   localStorage.removeItem(onboardedKey)
-  Router.pop(0)
+  Router.pop(0, { transition: "none" })
   void Router.replace(welcomeScreen(enterApp), { transition: "fade" })
 }
 
