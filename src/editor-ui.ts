@@ -7,7 +7,7 @@ import type { RouteBlock, RouteInstruction } from "./planner"
 import type { ViewMode } from "./editor-stage"
 import { groupNames, searchCatalog, type CatalogGroup, type CatalogItem } from "./catalog"
 import { furniturePreview } from "./furniture-preview"
-import { estimatedObjects, findObject, formatNumber, formatPose, formatSize, kindLabel, statusLabels, summarizeChanges,
+import { estimatedObjects, findObject, formatNumber, formatPose, formatSize, kindLabel, sizeNames, statusLabels, summarizeChanges,
   uncertaintyText, usableStatus, type Issue } from "./editor-model"
 import { color, radius, space } from "./ui"
 
@@ -208,7 +208,6 @@ export function topBar(ctl: EditorController) {
 
 // ---- Edit panel ------------------------------------------------------------------------------------------------
 
-const sizeNames: Record<SizeAxis, string> = { width_m: "Ширина", depth_m: "Глубина", height_m: "Высота" }
 
 function selectedCard(ctl: EditorController) {
   const object = () => findObject(ctl.doc.value.rooms[0], ctl.selected.value)
@@ -403,7 +402,7 @@ export function catalogSheet(ctl: EditorController) {
     text(`${formatNumber(item.dimensions.width_m)} × ${formatNumber(item.dimensions.depth_m)} м`, 12, color.textSecondary),
   ).style({ gap: 4, width: "100%", pointerEvents: "none" }))
     .named(`add-${item.asset_id}`).onClick(() => ctl.pick(item))
-    .style({ width: 118, padding: space.xs, borderRadius: radius.control, borderWidth: 1, borderColor: color.border,
+    .style({ width: "48%", padding: space.xs, borderRadius: radius.control, borderWidth: 1, borderColor: color.border,
       backgroundColor: color.surface, alignItems: "flex-start", $pressed: { backgroundColor: color.accentSoft },
       $focused: { borderColor: color.accentPressed, borderWidth: 2 } })
   return UIScrollable(UIColumn(
@@ -416,7 +415,7 @@ export function catalogSheet(ctl: EditorController) {
     strip(...groups.map(group => chip(`catalog-group-${group}`, () => group === "all" ? "Всё" : groupNames[group],
       () => ctl.catalogGroup.value === group, () => { ctl.catalogGroup.value = group }))),
     text("Ничего не нашли. Измените запрос.", 14, color.textSecondary).style({ display: shown(() => items().length === 0) }),
-    UIRow(() => items().map(card)).style({ gap: space.xs, flexWrap: "wrap" }),
+    UIRow(() => items().map(card)).style({ gap: space.xs, flexWrap: "wrap", justifyContent: "space-between" }),
     noticeLine(ctl),
   ).style({ padding: space.md, gap: space.sm })).named("catalog").style({ ...surfaceStyle, borderRadius: radius.sheet, flex: 1 })
 }

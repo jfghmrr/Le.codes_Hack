@@ -56,6 +56,8 @@ export function uncertaintyText(object: SceneObject): string {
 
 export const kindLabel = (object: SceneObject) => object.physical_kind === "virtual" ? "Новый, из каталога" : "Есть в комнате"
 
+export const sizeNames: Record<keyof Dimensions, string> = { width_m: "Ширина", depth_m: "Глубина", height_m: "Высота" }
+
 // ---- Formatting ------------------------------------------------------------------------------------------------
 
 export const formatNumber = (value: number, digits = 2) => value.toFixed(digits).replace(".", ",")

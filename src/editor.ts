@@ -10,8 +10,8 @@ import { me } from "./server/auth.server"
 import { publishScreen } from "./publish"
 import { Stage, type ObjectState, type ViewMode } from "./editor-stage"
 import { catalogSheet, dialogs, mainPanel, topBar, type EditorController, type Notice, type PlanView, type SaveInfo, type SizeAxis } from "./editor-ui"
-import { addFromCatalog, cloneScene, confirmGeometry, confirmRoomGeometry, findObject, formatNumber, History, moveTo,
-  nudge, NUDGE_M, placementIssue, removeObject, replaceWithCatalog, resize, rotateBy, sameScene, scanIssues, setMobility,
+import { addFromCatalog, cloneScene, confirmGeometry, confirmRoomGeometry, findObject, formatNumber, History, MAX_SIZE_M, MIN_SIZE_M, moveTo,
+  nudge, NUDGE_M, placementIssue, removeObject, replaceWithCatalog, resize, rotateBy, sameScene, scanIssues, setMobility, sizeNames,
   usableStatus, withRoom, type EditOutcome, type Issue } from "./editor-model"
 import { poseAt, prepareRoute, requestRoute, segmentDuration, type RoutePlan } from "./planner"
 import type { CatalogGroup, CatalogItem } from "./catalog"
@@ -73,7 +73,6 @@ const failureTitles: Record<string, string> = {
   no_path_in_model: "Пути нет в модели", invalid_response: "Ответ не совпал с запросом", error: "Планировщик недоступен",
 }
 
-const sizeNames: Record<SizeAxis, string> = { width_m: "Ширина", depth_m: "Глубина", height_m: "Высота" }
 
 function today(): string {
   const date = new Date()
@@ -324,7 +323,7 @@ class Editor implements EditorController {
       return
     }
     this.commit(resize(this.room, object.object_id, dimensions, object.physical_kind === "existing"),
-      `${sizeNames[axis]}: ${formatNumber(Math.min(6, Math.max(0.2, dimensions[axis])))} м`)
+      `${sizeNames[axis]}: ${formatNumber(Math.min(MAX_SIZE_M, Math.max(MIN_SIZE_M, dimensions[axis])))} м`)
   }
 
   answerMeasure(confirmed: boolean) {
@@ -571,7 +570,7 @@ class Editor implements EditorController {
 
   step(delta: number) {
     const route = this.route
-    if (!route) return
+    if (!route || !route.plan.instructions.length) return
     const list = route.plan.instructions
     const done = route.segment >= route.plan.segments.length
     const index = this.currentInstruction()

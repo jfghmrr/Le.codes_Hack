@@ -57,7 +57,7 @@ export class Stage {
   private insets: Insets = { top: 0, bottom: 0, right: 0 }
   private suppressClick = false
   private dragging: string | null = null
-  private gesture: { remove(): void } | null = null
+  private ignoreGesture = false
 
   constructor(private readonly handlers: StageHandlers, wide: boolean) {
     this.scene = new Scene({ skybox: color.sceneBackground, environmentIntensity: 17000, antialias: 2 })
@@ -68,23 +68,16 @@ export class Stage {
       if (this.overPanels(event.clientX, event.clientY)) return
       this.handlers.select(this.objectIdOf(event.target))
     })
-    this.gesture = trackGesture(this.scene, {
+    trackGesture(this.scene, {
       onStart: g => { this.suppressClick = false; this.ignoreGesture = this.overPanels(g.centerX, g.centerY) },
       onMove: g => { if (!this.ignoreGesture) this.onGesture(g) },
     })
   }
 
-  private ignoreGesture = false
-
   /** Plain text on the panels lets touches through to the scene; those must not select, drag or turn anything. */
   private overPanels(x: number, y: number) {
     const [w, h] = this.viewport()
     return y < this.insets.top || y > h - this.insets.bottom || x > w - this.insets.right
-  }
-
-  dispose() {
-    this.gesture?.remove()
-    this.gesture = null
   }
 
   // ---- Room ----------------------------------------------------------------------------------------------------
