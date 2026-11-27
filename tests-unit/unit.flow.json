@@ -1,0 +1,7 @@
+{
+  "name": "unit",
+  "timeout": 15000,
+  "steps": [
+    {"expect": {"screen": "unit-tests", "node": "unit-result", "text": "OK", "notText": "FAIL"}}
+  ]
+}
