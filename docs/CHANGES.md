@@ -31,6 +31,13 @@ Times are Moscow time. The LeCodes48 contest stage starts on 2026-11-27 at 20:00
 
 - Repository Git identity set to `coder-smookki <medved3loy@yandex.ru>` (worktrees share it). Earlier commits carry the unconfigured machine identity `smokkkkiiii@MacBook-Air-smokkkkiiii.local`; by the user's decision they are rewritten once, after the Rust and workflow branches are merged (author and committer only, dates kept), followed by one force-push of `movelogic-v2` and an update of the commit IDs quoted in these docs.
 
+### First real-photo runs and CV fixes (19:00–19:15, `bea1a7b`)
+
+- RF-DETR Seg Nano on 4 real interior photos: sofa, chair and bed found with confidence 0.89–0.97, clean masks, about 0.17 s per photo on the M4 CPU (8 threads). Not an accuracy figure: there is no labelled test set yet.
+- Full pipeline on one real living-room photo: floor found (70 % inliers), camera height 1.22 m, ceiling plane 2.99 m, two walls observed, 1.4 s total. The chair first came out 1.95 m long: monocular depth smeared the see-through chair along the line of sight. Fixes: floor-plane pixels are excluded from object points, each object keeps its largest connected floor-plan blob, and an extent along the view that exceeds the category maximum is treated as depth bleed (camera-side edge kept, the rest from the prior, status `partial`). The chair is now 0.92 × 0.56 m `partial`; synthetic benchmark unchanged.
+- External research brief (ChatGPT, `prep/research/MoveLogic_CV_Research_chatgpt_2026-11-27.pdf`) reviewed. Adopted: one measured length as the scale anchor, depth-bleed handling, licence exclusions (UniDepth, DUSt3R/MASt3R, standard VGGT, SuperPoint, Mask2Former/SegFormer weights), the real-room protocol. Next: AR floor homography and AR-calibrated depth scale (needs a device), open-vocabulary keyframe pass (OWLv2 + SAM 2.1 Tiny) on the server, robust multi-cue scale fusion. Deferred until measured: the analytic FOV correction for Depth Anything V2.
+- MoGe-2 ViT-S (MIT model card; repository MIT + Apache-2.0, verified) added as an optional `experiments` dependency and an `experimental` manifest entry for an A/B test against Depth Anything V2; the production image does not include it.
+
 ### In progress
 
 - Rust API v2 (durable jobs, token auth, previews) by a subagent in a separate worktree.

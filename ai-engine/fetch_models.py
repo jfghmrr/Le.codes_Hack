@@ -1,9 +1,10 @@
 """Download the pinned model files from models.json into MOVELOGIC_MODEL_DIR, resumably, and verify them.
 
-    python -I fetch_models.py [--check]
+    python -I fetch_models.py [--check] [--experimental]
 
 Interrupted downloads continue from the partial file (HTTP Range). A file whose size or checksum
 differs from the manifest is never moved into place. `--check` only verifies what is there.
+Models marked "experimental" are skipped unless `--experimental` is given (the production image never has them).
 """
 
 import hashlib
@@ -70,10 +71,12 @@ def fetch(entry: dict, target: Path, attempts: int = 40) -> None:
     raise SystemExit(f"could not download {entry['url']}")
 
 
-def main(check_only: bool) -> int:
+def main(check_only: bool, experimental: bool) -> int:
     root = model_dir()
     ok = True
     for model in json.loads(MANIFEST.read_text())["models"]:
+        if model.get("experimental") and not experimental:
+            continue
         for entry in model["files"]:
             target = root / entry["path"]
             if verified(target, entry):
@@ -90,4 +93,4 @@ def main(check_only: bool) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main("--check" in sys.argv[1:]))
+    sys.exit(main("--check" in sys.argv[1:], "--experimental" in sys.argv[1:]))
