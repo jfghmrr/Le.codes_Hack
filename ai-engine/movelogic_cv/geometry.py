@@ -260,7 +260,12 @@ def fit_manhattan(points_f: np.ndarray, normals_f: np.ndarray, camera_xz: np.nda
 
 def ceiling_height(points_f: np.ndarray, normals_f: np.ndarray) -> float | None:
     sel = (normals_f[:, 1] < -0.85) & (points_f[:, 1] > 1.7) & (points_f[:, 1] < 6)
-    if sel.sum() < 120:
+    # Undersides of shelves, TVs or frames also face down: demand broad support, not a few points.
+    if sel.sum() < max(120, 0.015 * len(points_f)):
+        return None
+    xz = points_f[sel][:, [0, 2]]
+    spread = np.percentile(xz, 90, axis=0) - np.percentile(xz, 10, axis=0)
+    if float(spread[0] * spread[1]) < 1.0:
         return None
     return float(np.median(points_f[sel, 1]))
 
