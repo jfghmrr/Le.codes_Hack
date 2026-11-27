@@ -101,7 +101,8 @@ class Reconstructor:
         theta = fs.manhattan.theta if fs.manhattan else None
         for n, (inst, m) in enumerate(zip(fs.instances, masks)):
             oid = f"{fs.frame_id}-o{n}"
-            inner = ndimage.binary_erosion(m, iterations=1) & valid
+            # Floor seen through an object (between chair legs, under a table) is not part of it.
+            inner = ndimage.binary_erosion(m, iterations=1) & valid & ~fs.floor.inliers
             box = object_box(fs.floor.to_floor(points[inner]), inst.category, np.zeros(2), theta, fs.floor.height,
                              truncated="touches_border" in fs.flags[oid])
             if box is None:

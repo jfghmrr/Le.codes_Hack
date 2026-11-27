@@ -281,6 +281,31 @@ class ObjectBox:
     completed: tuple[bool, bool] = (False, False)  # width, depth filled from the prior
 
 
+def largest_cluster(points_f: np.ndarray, cell: float = 0.05) -> np.ndarray:
+    """Points of the largest connected blob on a floor grid.
+
+    A mask also covers what is seen through an object (the wall between chair legs, the floor under a
+    table); those points land elsewhere on the floor plan and form separate blobs.
+    """
+    if len(points_f) < 30:
+        return points_f
+    xz = points_f[:, [0, 2]]
+    lo = xz.min(axis=0)
+    idx = np.floor((xz - lo) / cell).astype(int)
+    shape = idx.max(axis=0) + 1
+    if shape[0] * shape[1] > 4_000_000:  # absurd spread: nothing sensible to cluster
+        return points_f
+    grid = np.zeros(shape, dtype=bool)
+    grid[idx[:, 0], idx[:, 1]] = True
+    labels, count = ndimage.label(ndimage.binary_dilation(grid, iterations=1), structure=np.ones((3, 3)))
+    if count <= 1:
+        return points_f
+    point_labels = labels[idx[:, 0], idx[:, 1]]
+    sizes = np.bincount(point_labels, minlength=count + 1)
+    sizes[0] = 0
+    return points_f[point_labels == int(np.argmax(sizes))]
+
+
 def yaw_of(front_xz: np.ndarray) -> float:
     return math.degrees(math.atan2(float(front_xz[0]), float(front_xz[1]))) % 360.0
 
@@ -309,7 +334,7 @@ def object_box(points_f: np.ndarray, category: str, camera_xz: np.ndarray, theta
     dist = np.linalg.norm(xz - med, axis=1)
     mad = 1.4826 * np.median(dist) + 1e-6
     keep = dist < 3 * mad + 0.15
-    pts = points_f[keep]
+    pts = largest_cluster(points_f[keep])
     if len(pts) < 30:
         return None
     xz = pts[:, [0, 2]]
@@ -335,6 +360,17 @@ def object_box(points_f: np.ndarray, category: str, camera_xz: np.ndarray, theta
     view = view / max(distance, 1e-6)
 
     sees_top = camera_height is not None and camera_height > top + 0.15
+    # Depth bleed: monocular depth smears thin or distant objects (chair legs, open frames) along the line
+    # of sight into the background. An extent along the view that no object of this category can have is
+    # bleed, not size: keep the camera-side edge, which was seen, and take the rest from the prior.
+    longest = max(prior.width[2], prior.depth[2])
+    bled = {0: False, 1: False}
+    for axis in (0, 1):
+        lo, hi = intervals[axis]
+        if abs(float(view @ axes[axis])) > 0.6 and hi - lo > longest:
+            size = max(prior.width[1], prior.depth[1])
+            intervals[axis] = [lo, lo + size] if view @ axes[axis] > 0 else [hi - size, hi]
+            bled[axis] = True
 
     def completed(axis: int, bounds: tuple[float, float, float]) -> tuple[float, bool]:
         observed = intervals[axis][1] - intervals[axis][0]
@@ -360,6 +396,8 @@ def object_box(points_f: np.ndarray, category: str, camera_xz: np.ndarray, theta
             best = (penalty, depth_axis, wd, dd, w_done, d_done)
     _, depth_axis, width_m, depth_m, w_done, d_done = best
     width_axis = 1 - depth_axis
+    w_done = w_done or bled[width_axis]
+    d_done = d_done or bled[depth_axis]
     for axis, size, done in ((width_axis, width_m, w_done), (depth_axis, depth_m, d_done)):
         if done:
             lo, hi = intervals[axis]
