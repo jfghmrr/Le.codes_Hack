@@ -252,11 +252,14 @@ async fn find_by_request<'e>(
 }
 
 async fn refused(conn: &mut PgConnection, owner: &Owner) -> sqlx::Result<Option<Quota>> {
+    // Active jobs come from scan_jobs; the daily count from the upload log, which deletions do not touch.
     let (active, daily): (i64, i64) = sqlx::query_as(
-        "SELECT count(*) FILTER (WHERE state IN ('queued', 'running')),
-                count(*) FILTER (WHERE created_at > now() - interval '24 hours')
-         FROM scan_jobs
-         WHERE owner_uid = $2 OR (owner_uid IS NULL AND owner_sid = $1)",
+        "SELECT (SELECT count(*) FROM scan_jobs
+                 WHERE state IN ('queued', 'running')
+                   AND (owner_uid = $2 OR (owner_uid IS NULL AND owner_sid = $1))),
+                (SELECT count(*) FROM scan_uploads
+                 WHERE created_at > now() - interval '24 hours'
+                   AND (owner_uid = $2 OR (owner_uid IS NULL AND owner_sid = $1)))",
     )
     .bind(&owner.sid)
     .bind(&owner.uid)
@@ -345,6 +348,11 @@ impl Jobs {
             .bind(new.frames_total)
             .fetch_one(&mut *tx)
             .await?;
+        sqlx::query("INSERT INTO scan_uploads (owner_sid, owner_uid) VALUES ($1, $2)")
+            .bind(&new.owner.sid)
+            .bind(&new.owner.uid)
+            .execute(&mut *tx)
+            .await?;
         tx.commit().await?;
         Ok(Admission::Created(row.into()))
     }
@@ -384,6 +392,14 @@ impl Jobs {
         };
         let done = sqlx::query(
             "UPDATE scan_jobs SET owner_uid = $2 WHERE owner_sid = $1 AND owner_uid IS NULL",
+        )
+        .bind(&owner.sid)
+        .bind(uid)
+        .execute(&self.pool)
+        .await?;
+        // Guest uploads keep counting against the account, so signing in does not reset the quota.
+        sqlx::query(
+            "UPDATE scan_uploads SET owner_uid = $2 WHERE owner_sid = $1 AND owner_uid IS NULL",
         )
         .bind(&owner.sid)
         .bind(uid)
@@ -537,8 +553,11 @@ impl Jobs {
         Ok(rows.into_iter().map(|(id,)| id).collect())
     }
 
-    /// Deletes up to `limit` expired jobs and returns their ids.
+    /// Deletes up to `limit` expired jobs and returns their ids; also prunes the upload log.
     pub async fn delete_expired(&self, limit: i64) -> sqlx::Result<Vec<Uuid>> {
+        sqlx::query("DELETE FROM scan_uploads WHERE created_at < now() - interval '2 days'")
+            .execute(&self.pool)
+            .await?;
         let rows: Vec<(Uuid,)> = sqlx::query_as(
             "DELETE FROM scan_jobs WHERE id IN (
                  SELECT id FROM scan_jobs WHERE expires_at < now() ORDER BY expires_at LIMIT $1

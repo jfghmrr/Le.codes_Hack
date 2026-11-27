@@ -742,3 +742,53 @@ async fn retention_removes_expired_scans_and_leftovers() {
     assert_eq!(status, StatusCode::NOT_FOUND);
     h.finish().await;
 }
+
+#[tokio::test]
+async fn deleting_a_scan_does_not_return_its_daily_slot() {
+    let Some(h) = Harness::start(Workers::Off).await else {
+        return;
+    };
+    let owner = h.token("quota-session", None);
+    for _ in 0..29 {
+        sqlx::query("INSERT INTO scan_uploads (owner_sid) VALUES ('quota-session')")
+            .execute(h.pool())
+            .await
+            .unwrap();
+    }
+    let bytes = jpeg(11);
+    let (status, body) = h
+        .submit(
+            &owner,
+            &capture(Uuid::new_v4(), &[("f0", 0, &bytes)]),
+            &[("f0", bytes.clone())],
+        )
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::ACCEPTED,
+        "the 30th upload of the day is allowed"
+    );
+    let scan_id = body["scan_id"].as_str().unwrap().to_owned();
+    let (status, _) = h
+        .call(
+            reqwest::Method::DELETE,
+            &format!("/api/v2/scans/{scan_id}"),
+            Some(&owner),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, body) = h
+        .submit(
+            &owner,
+            &capture(Uuid::new_v4(), &[("f0", 0, &bytes)]),
+            &[("f0", bytes.clone())],
+        )
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::TOO_MANY_REQUESTS,
+        "deleting must not free a daily slot"
+    );
+    assert_eq!(body["error"]["code"], "RATE_LIMIT");
+    h.finish().await;
+}
