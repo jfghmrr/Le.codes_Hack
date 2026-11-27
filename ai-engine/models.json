@@ -55,6 +55,57 @@
           "sha256": "79a16621928c2bf0ed04659218c55c01075e950507f40bb3332fb4c873d3e1dc"
         }
       ]
+    },
+    {
+      "name": "owlv2-base-patch16-ensemble",
+      "role": "open-vocabulary detection",
+      "experimental": true,
+      "license": "Apache-2.0",
+      "license_source": "https://huggingface.co/google/owlv2-base-patch16-ensemble",
+      "revision": "cfd3195ba4ea9592eec887ded089f4c08eff231d",
+      "files": [
+        {
+          "path": "owlv2-base-patch16-ensemble/model.safetensors",
+          "url": "https://huggingface.co/google/owlv2-base-patch16-ensemble/resolve/cfd3195ba4ea9592eec887ded089f4c08eff231d/model.safetensors",
+          "bytes": 619918824,
+          "sha256": "e1e130b9e404cf91a75ad45644c1da9d7fa5284085eecc864266a6923efb99e7"
+        },
+        {
+          "path": "owlv2-base-patch16-ensemble/config.json",
+          "url": "https://huggingface.co/google/owlv2-base-patch16-ensemble/resolve/cfd3195ba4ea9592eec887ded089f4c08eff231d/config.json",
+          "bytes": 414
+        },
+        {
+          "path": "owlv2-base-patch16-ensemble/preprocessor_config.json",
+          "url": "https://huggingface.co/google/owlv2-base-patch16-ensemble/resolve/cfd3195ba4ea9592eec887ded089f4c08eff231d/preprocessor_config.json",
+          "bytes": 425
+        },
+        {
+          "path": "owlv2-base-patch16-ensemble/added_tokens.json",
+          "url": "https://huggingface.co/google/owlv2-base-patch16-ensemble/resolve/cfd3195ba4ea9592eec887ded089f4c08eff231d/added_tokens.json",
+          "bytes": 67
+        },
+        {
+          "path": "owlv2-base-patch16-ensemble/special_tokens_map.json",
+          "url": "https://huggingface.co/google/owlv2-base-patch16-ensemble/resolve/cfd3195ba4ea9592eec887ded089f4c08eff231d/special_tokens_map.json",
+          "bytes": 121
+        },
+        {
+          "path": "owlv2-base-patch16-ensemble/tokenizer_config.json",
+          "url": "https://huggingface.co/google/owlv2-base-patch16-ensemble/resolve/cfd3195ba4ea9592eec887ded089f4c08eff231d/tokenizer_config.json",
+          "bytes": 1100
+        },
+        {
+          "path": "owlv2-base-patch16-ensemble/vocab.json",
+          "url": "https://huggingface.co/google/owlv2-base-patch16-ensemble/resolve/cfd3195ba4ea9592eec887ded089f4c08eff231d/vocab.json",
+          "bytes": 1059962
+        },
+        {
+          "path": "owlv2-base-patch16-ensemble/merges.txt",
+          "url": "https://huggingface.co/google/owlv2-base-patch16-ensemble/resolve/cfd3195ba4ea9592eec887ded089f4c08eff231d/merges.txt",
+          "bytes": 524619
+        }
+      ]
     }
   ]
 }
