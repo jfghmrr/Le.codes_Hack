@@ -6,11 +6,13 @@ mod capture;
 pub mod clock;
 pub mod config;
 pub mod error;
+mod media;
 mod planner;
 mod planner_api;
 mod preview;
 mod proposal;
 mod schema;
+mod storage;
 
 use auth::TokenKey;
 use axum::{
