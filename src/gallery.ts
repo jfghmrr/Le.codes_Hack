@@ -176,18 +176,26 @@ export function publicationScreen(publicationId: string) {
     }
   }
 
+  // A toggle in flight ignores further taps: two quick taps would otherwise toggle twice.
+  let liking = false, saving = false
   const like = async () => {
     if (account.value === null) { signInPrompt("Войдите, чтобы ставить отметки «нравится»."); return }
+    if (liking) return
+    liking = true
     try {
       const result = await toggleLike(publicationId)
       liked.value = result.liked
       likes.value = result.likes
     } catch (failure) {
       if (!needsAccount(failure, "Войдите, чтобы ставить отметки «нравится».")) toast(describeError(failure))
+    } finally {
+      liking = false
     }
   }
   const favorite = async () => {
     if (account.value === null) { signInPrompt("Войдите, чтобы сохранять публикации в избранное."); return }
+    if (saving) return
+    saving = true
     try {
       const result = await toggleFavorite(publicationId)
       favorited.value = result.favorited
@@ -195,6 +203,8 @@ export function publicationScreen(publicationId: string) {
       toast(result.favorited ? "Сохранено в избранном" : "Убрано из избранного")
     } catch (failure) {
       if (!needsAccount(failure, "Войдите, чтобы сохранять публикации в избранное.")) toast(describeError(failure))
+    } finally {
+      saving = false
     }
   }
   const send = async () => {
