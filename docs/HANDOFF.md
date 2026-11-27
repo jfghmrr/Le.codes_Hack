@@ -9,7 +9,7 @@ Written 2026-11-27 at about 20:00 Moscow time, when the LeCodes48 contest stage 
 - **Product.** MoveLogic turns 1–8 photos of one real room into an editable 3D/2D plan with furniture in metres, lets the person rearrange it, checks collisions, computes how to physically move the furniture (Rust planner) and plays the moves step by step. UI copy is Russian.
 - **Repository.** https://github.com/jfghmrr/Le.codes_Hack. Branches:
   - `pre-hackathon` — the team's prototype before this work. Do not rewrite or push to it without the user.
-  - `movelogic-v2` — integration branch with everything verified (backend, CV, contracts, docs, interface stubs).
+  - `movelogic-v2` — integration branch with everything verified (backend, CV, contracts, docs, interface stubs). Contest start revision (last commit before 20:00 MSK): `b4aa1d0`.
   - `wip/*` — unmerged app work from a parallel workflow (section 4). Not verified together.
 - **LeCodes project.** "MoveLogic", handle `ixw8nzig`, created and linked from the dev Mac (`.lecodes/manifest.json`, gitignored). Nothing has been pushed or published to LeCodes yet. Logged-in LeCodes account: the user's (see AGENTS.md for who may publish).
 

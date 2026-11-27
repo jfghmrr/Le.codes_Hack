@@ -11,11 +11,11 @@ Times are Moscow time. The LeCodes48 contest stage starts on 2026-11-27 at 20:00
 - Verified in SDK 2.14.5 types: `CameraView.takePhoto()` returns only a JPEG `File`; `ARScene` offers planes, hit tests and `captureFrame()`; the platform has server functions, a database and sign-in; server functions cannot read uploaded file bytes and stored-file URLs are public.
 - Linked the folder to a new LeCodes project `MoveLogic` (`ixw8nzig`) at the user's request. Nothing pushed.
 
-### Contracts v2 (`659d09f`, 17:59)
+### Contracts v2 (`e60b12d`, 17:59)
 
 - `contracts/`: conventions, API v2, token format, JSON Schemas for ScanCapture, SceneProposal, SceneDocument, ScanStatus, golden fixtures. All schemas pass the 2020-12 metaschema and the fixtures validate (`check-jsonschema 0.34.1`).
 
-### CV worker v2 (`212717e` 18:18, `d44728f` 18:27, `0022f6b` 18:30)
+### CV worker v2 (`362859f` 18:18, `4805634` 18:27, `3fd3ae6` 18:30)
 
 - Replaced the bbox-only worker with `ai-engine/movelogic_cv`: masks, metric depth estimate, floor/walls/ceiling, object boxes with honest prior completion, SIFT registration of photos through their floor frames, fusion, SceneProposal v2, internal HTTP API (`/v2/reconstruct`, `/v2/progress`, `/health`).
 - Depth convention checked against the Depth Anything V2 training code: Hypersim distance is converted to planar depth (f = 886.81 px at 1024×768).
@@ -23,7 +23,7 @@ Times are Moscow time. The LeCodes48 contest stage starts on 2026-11-27 at 20:00
 - Tests: `ai-engine/.venv/bin/python -m pytest tests/` → 14 passed. Synthetic ray-cast rooms with exact ground truth: floor height within 2 cm, walls within 5 cm, object boxes within 20 cm / 25 cm; a three-photo L2 run registers every photo, keeps the unseen wall `bounded`, fuses each object from ≥ 2 photos and validates against the schema.
 - Not yet verified: real photos (weights still downloading over a slow link), runtime on the production CPU.
 
-### Shared client interfaces (`958c3ef`, 18:33)
+### Shared client interfaces (`ed3f016`, 18:33)
 
 - `src/scene/types.ts`, `src/server/types.ts`, typed stubs for scene validation/geometry/conversion/demo, the Rust API client, LeCodes server functions, `openSceneEditor`, `publishScreen`. App compiles, 2 flows pass.
 
@@ -31,27 +31,27 @@ Times are Moscow time. The LeCodes48 contest stage starts on 2026-11-27 at 20:00
 
 - Repository Git identity set to `coder-smookki <medved3loy@yandex.ru>` (worktrees share it). Earlier commits carry the unconfigured machine identity `smokkkkiiii@MacBook-Air-smokkkkiiii.local`; by the user's decision they are rewritten once, after the Rust and workflow branches are merged (author and committer only, dates kept), followed by one force-push of `movelogic-v2` and an update of the commit IDs quoted in these docs.
 
-### First real-photo runs and CV fixes (19:00–19:15, `bea1a7b`)
+### First real-photo runs and CV fixes (19:00–19:15, `319d1c3`)
 
 - RF-DETR Seg Nano on 4 real interior photos: sofa, chair and bed found with confidence 0.89–0.97, clean masks, about 0.17 s per photo on the M4 CPU (8 threads). Not an accuracy figure: there is no labelled test set yet.
 - Full pipeline on one real living-room photo: floor found (70 % inliers), camera height 1.22 m, ceiling plane 2.99 m, two walls observed, 1.4 s total. The chair first came out 1.95 m long: monocular depth smeared the see-through chair along the line of sight. Fixes: floor-plane pixels are excluded from object points, each object keeps its largest connected floor-plan blob, and an extent along the view that exceeds the category maximum is treated as depth bleed (camera-side edge kept, the rest from the prior, status `partial`). The chair is now 0.92 × 0.56 m `partial`; synthetic benchmark unchanged.
 - External research brief (ChatGPT, `prep/research/MoveLogic_CV_Research_chatgpt_2026-11-27.pdf`) reviewed. Adopted: one measured length as the scale anchor, depth-bleed handling, licence exclusions (UniDepth, DUSt3R/MASt3R, standard VGGT, SuperPoint, Mask2Former/SegFormer weights), the real-room protocol. Next: AR floor homography and AR-calibrated depth scale (needs a device), open-vocabulary keyframe pass (OWLv2 + SAM 2.1 Tiny) on the server, robust multi-cue scale fusion. Deferred until measured: the analytic FOV correction for Depth Anything V2.
 - MoGe-2 ViT-S (MIT model card; repository MIT + Apache-2.0, verified) added as an optional `experiments` dependency and an `experimental` manifest entry for an A/B test against Depth Anything V2; the production image does not include it.
 
-### Worker HTTP check and ceiling fix (19:20–19:25, `3145e4a`)
+### Worker HTTP check and ceiling fix (19:20–19:25, `2c1ad32`)
 
 - Ceiling detection now needs broad support (≥ 1.5 % of candidate points over ≥ 1 m² of floor plan); a rendered room without a visible ceiling no longer reports a 2.24 m ceiling from the undersides of a TV and frames.
 - The worker served a real photo over HTTP with the real models: `/health` ready, no worker key → 401, with key → 200 in 0.81 s warm (segmentation 276 ms, depth 339 ms). This response and three single-photo proposals (living room, bedroom, armchair room) validate against `contracts/scene-proposal.schema.json`.
 - MoGe-2 A/B deferred: the pinned MoGe release (v3.0.0) pulls Gradio, a CUDA GEMM library and three git-only packages; over the current link that is hours of downloads for a comparison that cannot be scored without measured rooms.
 
-### Rust API v2 merged (`6b76ac8`, 19:26) and backend end-to-end (19:27–19:28)
+### Rust API v2 merged (`add247e`, 19:26) and backend end-to-end (19:27–19:28)
 
 - Merged the subagent's branch: modules `auth`, `config`, `error`, `health`, `jobs`, `storage`, `schema/{capture,proposal}`, `scans/*`, `worker/{runner,vision,gc}`, `planner/{routes,search}`; durable PostgreSQL jobs with leases and bounded retries, mlt1 token auth, private frame storage with signed previews, contract validation of proposals, `/ready` with database, storage and worker checks; `compose.yaml` and `.env.example` updated. New crates: image 0.25.10, kamadak-exif 0.6.2, hmac 0.12.1, sha2 0.10.9, base64 0.22.1, hex 0.4.3, time 0.3.55, tracing 0.1.44, tracing-subscriber 0.3.23 (dev: tempfile).
 - Verified here: `cargo fmt --check` clean; `MOVELOGIC_TEST_DATABASE_URL=postgres:///movelogic_test cargo test --locked` → 51 unit + 11 integration tests pass.
 - Backend end-to-end on a real photo (`prep/labs/e2e/backend_e2e.py`): `/ready` 200 (database, storage, worker ready); upload 0.38 s, `ready` after 2.4 s; L1 proposal with sofa and chair; private preview served as JPEG; no token → 401, repeated `request_id` → same scan, another owner → 404, tampered preview signature → 404.
 - Follow-ups from the Rust review: the CV worker now enforces reference consistency after filtering and size limits (`enforce_references`, 3 tests); Caddy body limit corrected to 66 MiB with 300 s proxy timeouts. Open: deleting a scan frees a slot in the 30-per-day quota; `docker build` and the `rust:1.100` image tag are unverified (no Docker daemon and a slow link here).
 
-### Quota and planner (19:30–19:33, `c44d9f5`, `21c1298`)
+### Quota and planner (19:30–19:33, `811e36e`, `41796c3`)
 
 - Daily scan quota counts an append-only `scan_uploads` log (migration 0003: owner ids and times only, pruned after two days), so deleting scans or signing in no longer frees slots. Regression test added.
 - Planner: when every order of direct moves fails, one moving object may be parked at a free pose (grid 0.3 m, nearest 10 candidates that keep other goals clear), the others move, then it continues to its goal; parked steps carry `temporary: true`. `no_path_in_model` is reported only after both phases ran without hitting the time budget. Ten scenario tests (swap via parking, free order without parking, turning through a 0.8 m gap, start collision, goal on an item or through a wall, non-finite input, duplicate ids and too many moves, rotation sweep hitting a neighbour, deterministic output) with an independent replay check of every segment. Rust totals: 61 unit + 12 integration tests, clippy clean.
