@@ -31,6 +31,8 @@ type View = {
   model: Node
   ring: Node
   halo: Node | null
+  /** Red footprint of an object that breaks a rule while another one is selected. */
+  alert: Node | null
   cage: Node | null
   cageBlocked: boolean
   key: string
@@ -105,7 +107,7 @@ export class Stage {
     root.name = ROOT_PREFIX + object.object_id
     const { width_m: w, depth_m: d, height_m: h } = object.dimensions
     const shaped = root.aspect(Shape, { box: [w / 2, h / 2, d / 2], origin: [0, h / 2, 0] })
-    const view: View = { root, shape: shaped.shape, model: new Node(), ring: new Node(), halo: null, cage: null, cageBlocked: false, key: "", object }
+    const view: View = { root, shape: shaped.shape, model: new Node(), ring: new Node(), halo: null, alert: null, cage: null, cageBlocked: false, key: "", object }
     root.addEventListener("touchstart", event => this.startDrag(view, event))
     this.scene.add(root)
     return view
@@ -153,6 +155,8 @@ export class Stage {
     view.shape.box = [w / 2, h / 2, d / 2]
     view.shape.origin = [0, h / 2, 0]
     view.halo?.destroy()
+    view.alert?.destroy()
+    view.alert = null
     view.halo = null
     if (view.cage) { view.cage.destroy(); view.cage = null }
   }
@@ -192,6 +196,9 @@ export class Stage {
       view.ring.visible = this.mode === "2d"
       if (state.estimate && !view.halo) { view.halo = estimateRing(object, this.palette.estimate); view.root.add(view.halo) }
       if (!state.estimate && view.halo) { view.halo.destroy(); view.halo = null }
+      const alert = state.blocked && !state.selected
+      if (alert && !view.alert) { view.alert = footprintRing(object.footprint_xz, this.palette.blocked, 0.03, 0.012); view.root.add(view.alert) }
+      if (!alert && view.alert) { view.alert.destroy(); view.alert = null }
       if (this.dragging !== object.object_id) this.setCage(view, state.selected ? state.blocked : null)
     }
   }
