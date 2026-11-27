@@ -321,17 +321,21 @@ const hash = (text: string) => {
   return value.toString(36)
 }
 
+/** No connection, a rate limit or a server failure: worth trying again on a later launch. */
+const transient = (error: unknown) => !(error instanceof RpcError) || error.status === 0 || error.status === 429 || error.status >= 500
+
 /**
  * Creates a space (and its variants) for every space the prototype kept in localStorage. createSpace is idempotent per
- * request_id, so an interrupted run resumes without duplicates; done is recorded only after every space went through.
+ * request_id, so an interrupted run resumes without duplicates. A space the server refuses for good (an invalid old
+ * scene) is skipped; "done" is recorded once nothing is left to retry.
  */
 async function importLegacySpaces(): Promise<number> {
   if (localStorage.getItem(legacyKey) === "done") return 0
   let legacy: ReturnType<typeof legacyScenes>
   try { legacy = legacyScenes() } catch { return 0 }
   let moved = 0
-  try {
-    for (const [index, entry] of legacy.entries()) {
+  for (const [index, entry] of legacy.entries()) {
+    try {
       const summary = await createSpace({ request_id: `legacy_${index}_${hash(entry.title + JSON.stringify(entry.source.rooms))}`,
         title: entry.title, scene: entry.source, scan_id: null })
       for (const [position, variant] of entry.variants.entries()) {
@@ -339,9 +343,9 @@ async function importLegacySpaces(): Promise<number> {
         await saveVariant({ space_id: summary.space_id, variant_id: null, expected_revision: null, title: `Вариант ${position + 1}`, scene: variant })
       }
       moved++
+    } catch (error) {
+      if (transient(error)) return moved
     }
-  } catch {
-    return moved
   }
   localStorage.setItem(legacyKey, "done")
   return moved
