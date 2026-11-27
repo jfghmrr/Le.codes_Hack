@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import math
 import time
 from dataclasses import dataclass, field
@@ -129,18 +130,23 @@ class Reconstructor:
         t = stage("decode")
         states = [FrameState(i, fid, photo, quality(photo.image)) for i, (fid, data) in enumerate(frames)
                   for photo in [decode(fid, data)]]
+        first: dict[bytes, FrameState] = {}
+        inference_source = [first.setdefault(hashlib.sha256(data).digest(), fs) for fs, (_, data) in zip(states, frames)]
         for i in near_duplicates([dhash(fs.photo.image) for fs in states]):
             states[i].quality["flags"].append("duplicate")
         timings["decode"] = (time.perf_counter() - t) * 1000
 
         t = stage("segmentation")
-        for fs in states:
-            fs.instances = self.segmenter(fs.photo.image)
+        for fs, source in zip(states, inference_source):
+            fs.instances = self.segmenter(fs.photo.image) if fs is source else source.instances
         timings["segmentation"] = (time.perf_counter() - t) * 1000
 
         t = stage("depth")
-        for fs in states:
-            self._frame_depth(fs)
+        for fs, source in zip(states, inference_source):
+            if fs is source:
+                self._frame_depth(fs)
+            else:
+                fs.k, fs.depth = source.k, source.depth
         timings["depth"] = (time.perf_counter() - t) * 1000
 
         t = stage("geometry")

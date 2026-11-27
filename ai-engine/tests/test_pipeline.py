@@ -65,27 +65,44 @@ class FakeModels:
         return depth
 
 
-def _run(capture=None):
+def _run(capture=None, *, repeat=False, on_inference=lambda stage: None):
     models = FakeModels()
 
     class Seg:
         name, version = "fake-seg", "fake"
 
         def __call__(self, image):
+            on_inference("segmentation")
             return models.segment(image)
 
     class Depth:
         name, revision, max_depth = "fake-depth", "fake", 20.0
 
         def __call__(self, image, size):
+            on_inference("depth")
             return models.depth(image, size)
 
     frames = [(f"f{i}", data) for i, data in enumerate(models.frames)]
+    if repeat:
+        frames.append((f"f{len(frames)}", frames[0][1]))
     stages = []
     capture = capture or {"schema_version": 2, "request_id": "3f2b8c1e-5d4a-4c7b-9e21-0a6f4d2c8b17",
                           "frames": [{"frame_id": fid, "order": i, "source": "camera", "byte_size": len(d)}
                                      for i, (fid, d) in enumerate(frames)]}
     return Reconstructor(Seg(), Depth()).run(capture, frames, stages.append), stages
+
+
+def test_identical_upload_reuses_inference_and_keeps_frame_overlays():
+    calls = []
+    proposal, _ = _run(repeat=True, on_inference=calls.append)
+    assert calls.count("segmentation") == calls.count("depth") == len(CAMERAS)
+    original, repeat = proposal["frames"][0], proposal["frames"][-1]
+    assert "duplicate" in repeat["quality"]["flags"]
+    assert repeat["pose"]["status"] == "unregistered"
+    observations = proposal["observations"]
+    assert [o["bbox"] for o in observations if o["frame_id"] == repeat["frame_id"]] == [
+        o["bbox"] for o in observations if o["frame_id"] == original["frame_id"]
+    ]
 
 
 def _best_rotation(proposal):
