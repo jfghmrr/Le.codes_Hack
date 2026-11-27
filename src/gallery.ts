@@ -1,0 +1,351 @@
+/**
+ * "Галерея": public layouts people chose to publish. Filters, a publication with its read-only 3D view, likes,
+ * favorites, comments, reports, and author profiles. Publications are sanitized copies: no photos or recognition data.
+ */
+import { account, handleSessionLoss, openSignIn, signInPrompt } from "./auth"
+import { openSceneEditor } from "./editor"
+import { addComment, deleteComment, getProfile, getPublication, listPublications, report, toggleFavorite, toggleLike,
+  unpublish } from "./server/gallery.server"
+import type { CommentItem, Profile, PublicationDetail, PublicationQuery, PublicationSummary, RoomType } from "./server/types"
+import { Avatar, Badge, CardGrid, ChipRow, Content, DangerButton, DetailScreen, Dialog, EmptyState, ErrorState, FilterChip,
+  IconButton, InlineLoading, InteriorCard, LoadFailed, MoreButton, Notice, PlanPreview, PrimaryButton, ScreenHeader,
+  SecondaryButton, SectionHeader, Segment, SegmentedControl, TextArea, TextField, caption, card, color, confirmSheet, count,
+  describeError, formatArea, formatDate, goBack, heading, icon, isWide, label, muted, pagedList, radius, roomTypeTitle, roomTypes,
+  space } from "./ui"
+
+/** Opens a publication inside the current tab, or over the current screen when no tab is shown. */
+export function openPublication(publicationId: string) {
+  if (UIPager.current) UIPager.push(publicationScreen(publicationId))
+  else void Router.push(publicationScreen(publicationId))
+}
+
+const openAuthor = (userId: string) => {
+  if (UIPager.current) UIPager.push(authorScreen(userId))
+  else void Router.push(authorScreen(userId))
+}
+
+/** Guests are asked to sign in before an action that needs an account; a 401 from the server asks the same. */
+function needsAccount(error: unknown, reason: string) {
+  if (!(error instanceof RpcError) || error.status !== 401) return false
+  handleSessionLoss(error)
+  signInPrompt(reason)
+  return true
+}
+
+const listQuery = (base: Partial<PublicationQuery>, after: string | null): PublicationQuery => ({
+  search: null, room_type: null, sort: "new", favorites_only: false, author_id: null, ...base, after,
+})
+
+export function galleryPage() {
+  const query = signal("")
+  const roomType = signal<RoomType | null>(null)
+  const sort = signal<PublicationQuery["sort"]>("new")
+  const favoritesOnly = signal(false)
+  const list = pagedList<PublicationSummary>(async after => {
+    try {
+      return await listPublications(listQuery({ search: query.peek() || null, room_type: roomType.peek(), sort: sort.peek(),
+        favorites_only: favoritesOnly.peek() }, after))
+    } catch (error) {
+      handleSessionLoss(error)
+      throw error
+    }
+  })
+  const filtered = () => !!query.value || roomType.value !== null || favoritesOnly.value
+  const change = (apply: () => void) => { apply(); void list.reload() }
+  let typing = 0
+  const search = TextField("gallery-search", "Поиск по названию", { type: "search", maxLength: 80 })
+  search.onChange(value => {
+    clearTimeout(typing)
+    typing = setTimeout(() => { if (query.peek() !== value.trim()) change(() => { query.value = value.trim() }) }, 300)
+  })
+  const guestFavorites = () => favoritesOnly.value && account.value === null
+
+  const body = UIColumn(() => {
+    if (guestFavorites()) return [EmptyState("Избранное доступно после входа",
+      "Войдите, чтобы сохранять публикации и видеть их на любом устройстве.", "save",
+      PrimaryButton("Войти по почте", "gallery-signin", () => openSignIn("code"), "mail")).named("gallery-favorites-guest")]
+    const status = list.status.value
+    if (status === "idle" || (status === "loading" && !list.items.value.length)) return [InlineLoading("Загружаем галерею…")]
+    if (status === "failed") return [LoadFailed(list.error.value, "gallery-retry", () => { void list.reload() })]
+    if (!list.items.value.length && !filtered()) return [EmptyState("Пока нет публикаций",
+      "Когда кто-то опубликует план из своих пространств, он появится здесь. Начните с раздела «Пространства».", "gallery")
+      .named("gallery-empty")]
+    if (!list.items.value.length) return [EmptyState(favoritesOnly.value ? "В избранном пусто" : "Ничего не нашлось",
+      favoritesOnly.value ? "Сохраняйте понравившиеся публикации кнопкой с закладкой." : "Измените фильтры или запрос.", "search")
+      .named("gallery-no-results")]
+    return [
+      ErrorState(() => list.error.value),
+      CardGrid(list.items.value.map(item => InteriorCard(item, () => openPublication(item.publication_id)))),
+      MoreButton(list, "gallery-more"),
+    ]
+  }).style({ gap: space.md })
+
+  const screen = UIScreen(UIScrollable(Content(960,
+    UIColumn(heading("Галерея"), caption("Планы и расстановки, которыми поделились люди")).style({ gap: 4 }),
+    search,
+    ChipRow([
+      FilterChip("Все", "room-all", () => roomType.value === null, () => change(() => { roomType.value = null })),
+      ...roomTypes.map(type => FilterChip(roomTypeTitle[type], `room-${type}`, () => roomType.value === type,
+        () => change(() => { roomType.value = roomType.peek() === type ? null : type }))),
+    ]),
+    UIRow(
+      UIColumn(SegmentedControl([
+        Segment("Новые", "gallery-sort-new", () => sort.value === "new", () => change(() => { sort.value = "new" })),
+        Segment("Популярные", "gallery-sort-popular", () => sort.value === "popular", () => change(() => { sort.value = "popular" })),
+      ])).style({ flex: 1 }),
+      FilterChip("Избранное", "gallery-favorites", () => favoritesOnly.value, () => change(() => { favoritesOnly.value = !favoritesOnly.peek() })),
+    ).style({ gap: space.xs, alignItems: "center" }),
+    body,
+  )).named("gallery-scroll").style({ flexGrow: 1 }).onRefresh(() => list.reload(true)))
+    .named("gallery").style({ backgroundColor: color.background, pt: "safe-top" })
+  screen.onOpen(() => { void list.reload(true) })
+  return screen
+}
+
+// ---- Publication --------------------------------------------------------------------------------------------
+
+const reportReasons: [string, string][] = [["spam", "Спам или реклама"], ["offensive", "Оскорбительное содержание"],
+  ["copyright", "Чужая работа"], ["other", "Другое"]]
+
+function reportDialog(publicationId: string) {
+  const reason = signal("")
+  const busy = signal(false)
+  const failure = signal("")
+  const dialog = Dialog("report", "Пожаловаться",
+    caption("Модератор проверит публикацию. Автор не узнает, кто отправил жалобу."),
+    UIColumn(reportReasons.map(([code, title]) => FilterChip(title, `report-reason-${code}`, () => reason.value === code,
+      () => { reason.value = code }))).style({ gap: space.xs }),
+    ErrorState(() => failure.value),
+    UIColumn(
+      PrimaryButton(() => busy.value ? "Отправляем…" : "Отправить жалобу", "report-send", () => {
+        if (!reason.peek()) { failure.value = "Выберите причину."; return }
+        busy.value = true
+        failure.value = ""
+        report(publicationId, reason.peek()).then(() => {
+          dialog.hide()
+          toast("Жалоба отправлена. Спасибо.")
+        }, error => {
+          if (needsAccount(error, "Войдите, чтобы отправить жалобу.")) dialog.hide()
+          else failure.value = describeError(error)
+        }).finally(() => { busy.value = false })
+      }, "flag", () => busy.value),
+      SecondaryButton("Отмена", "report-cancel", () => dialog.hide()),
+    ).style({ gap: space.xs }))
+  dialog.show()
+}
+
+function commentRow(comment: CommentItem, remove: (comment: CommentItem) => void) {
+  return UIRow(
+    Avatar(comment.author.nickname, 32),
+    UIColumn(
+      UIRow(label(comment.author.nickname, 14).style({ fontWeight: "600", flexShrink: 1, lineClamp: 1 }),
+        caption(formatDate(comment.created_at))).style({ gap: space.xs, alignItems: "center" }),
+      label(comment.text, 15),
+    ).style({ flex: 1, flexShrink: 1, gap: 2 }),
+    comment.own ? IconButton("Удалить комментарий", "trash", `delete-comment-${comment.comment_id}`, () => remove(comment), color.error) : null,
+  ).style({ gap: space.sm, alignItems: "flex-start", py: space.xs })
+}
+
+export function publicationScreen(publicationId: string) {
+  const detail = signal<PublicationDetail | null>(null)
+  const status = signal<"loading" | "ready" | "failed">("loading")
+  const error = signal("")
+  const liked = signal(false), likes = signal(0)
+  const favorited = signal(false), favorites = signal(0)
+  const comments = signal<CommentItem[]>([])
+  const sending = signal(false)
+  const commentError = signal("")
+  const text = TextArea("comment-text", "Ваш комментарий", 500)
+
+  const load = async () => {
+    if (!detail.peek()) status.value = "loading"
+    error.value = ""
+    try {
+      const value = await getPublication(publicationId)
+      detail.value = value
+      liked.value = value.publication.liked
+      likes.value = value.publication.likes
+      favorited.value = value.publication.favorited
+      favorites.value = value.publication.favorites
+      comments.value = value.comments
+      status.value = "ready"
+    } catch (failure) {
+      handleSessionLoss(failure)
+      error.value = describeError(failure, "Не удалось открыть публикацию.")
+      if (!detail.peek()) status.value = "failed"
+    }
+  }
+
+  const like = async () => {
+    if (account.value === null) { signInPrompt("Войдите, чтобы ставить отметки «нравится»."); return }
+    try {
+      const result = await toggleLike(publicationId)
+      liked.value = result.liked
+      likes.value = result.likes
+    } catch (failure) {
+      if (!needsAccount(failure, "Войдите, чтобы ставить отметки «нравится».")) toast(describeError(failure))
+    }
+  }
+  const favorite = async () => {
+    if (account.value === null) { signInPrompt("Войдите, чтобы сохранять публикации в избранное."); return }
+    try {
+      const result = await toggleFavorite(publicationId)
+      favorited.value = result.favorited
+      favorites.value = result.favorites
+      toast(result.favorited ? "Сохранено в избранном" : "Убрано из избранного")
+    } catch (failure) {
+      if (!needsAccount(failure, "Войдите, чтобы сохранять публикации в избранное.")) toast(describeError(failure))
+    }
+  }
+  const send = async () => {
+    const value = text.value.trim()
+    if (!value) { commentError.value = "Напишите комментарий."; return }
+    if (sending.peek()) return
+    sending.value = true
+    commentError.value = ""
+    try {
+      const comment = await addComment(publicationId, value)
+      comments.value = [...comments.peek(), comment]
+      text.value = ""
+    } catch (failure) {
+      if (!needsAccount(failure, "Войдите, чтобы оставлять комментарии.")) commentError.value = describeError(failure)
+    } finally {
+      sending.value = false
+    }
+  }
+  const removeComment = async (comment: CommentItem) => {
+    const sure = await confirmSheet({ id: "delete-comment", title: "Удалить комментарий?", message: "Комментарий исчезнет у всех.",
+      confirm: "Удалить", destructive: true })
+    if (!sure) return
+    try {
+      await deleteComment(comment.comment_id)
+      comments.value = comments.peek().filter(item => item.comment_id !== comment.comment_id)
+    } catch (failure) {
+      toast(describeError(failure, "Не удалось удалить комментарий."))
+    }
+  }
+  const withdraw = async () => {
+    const sure = await confirmSheet({ id: "unpublish", title: "Снять с публикации?",
+      message: "План исчезнет из галереи вместе с отметками и комментариями. Ваше пространство останется.", confirm: "Снять",
+      destructive: true })
+    if (!sure) return
+    try {
+      await unpublish(publicationId)
+      toast("Публикация снята")
+      goBack()
+    } catch (failure) {
+      toast(describeError(failure, "Не удалось снять публикацию."))
+    }
+  }
+  const view3d = async () => {
+    const value = detail.peek()
+    if (!value) return
+    try {
+      await openSceneEditor({ space_id: null, title: value.publication.title, source: value.scene, variant: null, read_only: true })
+    } catch (failure) {
+      toast(describeError(failure, "Не удалось открыть 3D-просмотр."))
+    }
+  }
+
+  const counter = (glyph: "heart" | "save", id: string, active: () => boolean, value: () => number, run: () => void, title: string) =>
+    UIButton(UIRow(icon(glyph, () => active() ? color.accent : muted, 20), label(() => String(value()), 15,
+      () => active() ? color.accentPressed : muted).style({ fontWeight: "600" }).named(`${id}-count`))
+      .style({ gap: 6, alignItems: "center", pointerEvents: "none" }))
+      .named(id).onClick(run).onLongPress(() => toast(title))
+      .style({ minHeight: 44, minWidth: 64, px: space.sm, borderRadius: radius.control, borderWidth: 1,
+        borderColor: () => active() ? color.accent : color.border, backgroundColor: () => active() ? color.accentSoft : color.surface,
+        justifyContent: "center", $pressed: { backgroundColor: color.accentSoft } })
+
+  const commentsBlock = () => card(
+    SectionHeader("Комментарии", Badge(String(comments.value.length))),
+    UIColumn(() => comments.value.length
+      ? comments.value.map(comment => commentRow(comment, item => { void removeComment(item) }))
+      : [caption("Пока никто не написал. Будьте первым.")]).style({ gap: 2 }),
+    UIColumn(() => account.value === null
+      ? [Notice("Комментарии могут оставлять вошедшие пользователи.", "lock"),
+        SecondaryButton("Войти по почте", "comment-signin", () => openSignIn("code"), "mail")]
+      : [text, ErrorState(() => commentError.value),
+        PrimaryButton(() => sending.value ? "Отправляем…" : "Отправить", "comment-send", () => { void send() }, "send", () => sending.value)])
+      .style({ gap: space.xs }),
+  ).named("comments")
+
+  const body = UIColumn(() => {
+    const value = detail.value
+    if (status.value === "loading" && !value) return [InlineLoading("Загружаем публикацию…")]
+    if (!value) return [LoadFailed(error.value, "publication-retry", () => { void load() })]
+    const publication = value.publication
+    return [
+      UIColumn(
+        UIColumn(PlanPreview(publication.preview, { height: isWide() ? 340 : 240 })).style({ width: isWide() ? "55%" : "100%" }),
+        UIColumn(
+          UIRow(Badge(roomTypeTitle[publication.room_type] ?? roomTypeTitle.other),
+            caption(`Опубликовано ${formatDate(publication.created_at)}`)).style({ gap: space.xs, alignItems: "center", flexWrap: "wrap" }),
+          label(publication.title, 24).style({ lineClamp: 3 }),
+          label([formatArea(publication.area_m2), count(publication.rooms, ["комната", "комнаты", "комнат"])].join(" · "), 15, muted),
+          UIButton(UIRow(Avatar(publication.author.nickname, 36),
+            UIColumn(label(publication.author.nickname, 15).style({ fontWeight: "600", lineClamp: 1 }), caption("Автор"))
+              .style({ flex: 1, flexShrink: 1 }),
+            icon("chevronRight", muted, 20)).style({ gap: space.sm, alignItems: "center", pointerEvents: "none", width: "100%" }))
+            .named("publication-author").onClick(() => openAuthor(publication.author.user_id))
+            .style({ minHeight: 52, padding: space.xs, borderRadius: radius.control, $pressed: { backgroundColor: color.surfaceSecondary } }),
+          UIRow(
+            counter("heart", "publication-like", () => liked.value, () => likes.value, () => { void like() }, "Нравится"),
+            counter("save", "publication-favorite", () => favorited.value, () => favorites.value, () => { void favorite() }, "В избранное"),
+            UIRow(icon("comment", muted, 20), label(() => String(comments.value.length), 15, muted)).style({ gap: 6, alignItems: "center", px: space.xs }),
+          ).style({ gap: space.xs, alignItems: "center", flexWrap: "wrap" }),
+          PrimaryButton("Открыть в 3D", "publication-3d", () => { void view3d() }, "cube"),
+        ).style({ flexGrow: isWide() ? 1 : 0, flexShrink: 1, flexBasis: isWide() ? 0 : "auto", gap: space.sm }),
+      ).style({ gap: space.lg, flexDirection: isWide() ? "row" : "column" }),
+      value.description ? card(SectionHeader("Описание"), label(value.description, 16)) : null,
+      Notice("В публикации только план и расстановка. Фото, данные распознавания и почта автора не публикуются.", "shield"),
+      commentsBlock(),
+      publication.own ? DangerButton("Снять с публикации", "publication-unpublish", () => { void withdraw() }, "trash") : null,
+    ]
+  }).style({ gap: space.md })
+
+  const screen = DetailScreen("publication",
+    ScreenHeader(() => detail.value?.publication.title ?? "Публикация", "publication-back", goBack,
+      IconButton("Пожаловаться", "flag", "publication-report", () => reportDialog(publicationId))),
+    Content(960, body))
+  screen.onOpen(() => { void load() })
+  return screen
+}
+
+// ---- Author -------------------------------------------------------------------------------------------------
+
+export function authorScreen(userId: string) {
+  const profile = signal<Profile | null>(null)
+  const profileError = signal("")
+  const list = pagedList<PublicationSummary>(after => listPublications(listQuery({ author_id: userId }, after)))
+  const load = async () => {
+    profileError.value = ""
+    try { profile.value = await getProfile(userId) } catch (failure) { profileError.value = describeError(failure, "Профиль недоступен.") }
+    void list.reload(true)
+  }
+  const body = UIColumn(
+    UIColumn(() => {
+      const value = profile.value
+      if (profileError.value && !value) return [LoadFailed(profileError.value, "author-retry", () => { void load() })]
+      if (!value) return [InlineLoading("Загружаем профиль…")]
+      return [UIRow(Avatar(value.nickname, 64), UIColumn(
+        label(value.nickname, 22).style({ lineClamp: 2 }),
+        caption([count(value.publications, ["публикация", "публикации", "публикаций"]),
+          `${count(value.likes_received, ["отметка", "отметки", "отметок"])} «нравится»`].join(" · ")),
+        value.own ? Badge("Это вы", "accent") : null,
+      ).style({ flex: 1, flexShrink: 1, gap: 4 })).style({ gap: space.md, alignItems: "center" }),
+      value.bio ? label(value.bio, 16) : null]
+    }).style({ gap: space.md }),
+    SectionHeader("Публикации"),
+    UIColumn(() => {
+      const status = list.status.value
+      if (status === "idle" || (status === "loading" && !list.items.value.length)) return [InlineLoading("Загружаем публикации…")]
+      if (status === "failed") return [LoadFailed(list.error.value, "author-list-retry", () => { void list.reload() })]
+      if (!list.items.value.length) return [caption("У автора пока нет публикаций.")]
+      return [CardGrid(list.items.value.map(item => InteriorCard(item, () => openPublication(item.publication_id)))),
+        MoreButton(list, "author-more")]
+    }).style({ gap: space.md }),
+  ).style({ gap: space.lg })
+  const screen = DetailScreen("author", ScreenHeader(() => profile.value?.nickname ?? "Автор", "author-back"), Content(960, body))
+  screen.onOpen(() => { void load() })
+  return screen
+}
