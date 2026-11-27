@@ -2,11 +2,15 @@
 //! the internal CV worker. contracts/README.md is the specification.
 
 pub mod auth;
+mod capture;
 pub mod clock;
 pub mod config;
 pub mod error;
 mod planner;
 mod planner_api;
+mod preview;
+mod proposal;
+mod schema;
 
 use auth::TokenKey;
 use axum::{
