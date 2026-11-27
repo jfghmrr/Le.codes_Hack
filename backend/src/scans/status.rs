@@ -1,10 +1,10 @@
 //! `ScanStatus` (contracts/scan-status.schema.json) for a job.
 
+use super::preview::PreviewKey;
 use crate::{
-    capture::ScanCapture,
     clock::{rfc3339, rfc3339_unix},
     jobs::{FailureCode, Job, JobState, Stage},
-    preview::PreviewKey,
+    schema::capture::ScanCapture,
 };
 use serde::Serialize;
 use serde_json::Value;
@@ -69,11 +69,10 @@ impl ScanStatus {
             .map(|capture| {
                 capture
                     .frames()
-                    .iter()
-                    .map(|frame| {
-                        let signed = previews.url(public_url, job.id, frame.frame_id(), now);
+                    .map(|(frame_id, _)| {
+                        let signed = previews.url(public_url, job.id, frame_id, now);
                         PreviewLink {
-                            frame_id: frame.frame_id().to_owned(),
+                            frame_id: frame_id.to_owned(),
                             url: signed.url,
                             expires_at: rfc3339_unix(signed.expires_at),
                         }

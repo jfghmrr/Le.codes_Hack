@@ -666,9 +666,9 @@ impl SceneProposal {
                 format!("{path}.frame_id is not a frame")
             })?;
             if let Some(object_id) = &observation.object_id {
-                let listed = objects.get(object_id.as_str()).is_some_and(|object| {
-                    object.observation_ids.contains(&observation.observation_id)
-                });
+                let listed = objects
+                    .get(object_id.as_str())
+                    .is_some_and(|object| object.lists(&observation.observation_id));
                 ensure(listed, || {
                     format!("{path}.object_id does not list this observation")
                 })?;
@@ -942,6 +942,10 @@ fn segments_touch(a: PointXz, b: PointXz, c: PointXz, d: PointXz) -> bool {
 }
 
 impl Object {
+    fn lists(&self, observation_id: &str) -> bool {
+        self.observation_ids.iter().any(|id| id == observation_id)
+    }
+
     fn check(&self, path: &str) -> Checked {
         ensure(is_id(&self.object_id), || {
             format!("{path}.object_id is not a valid id")

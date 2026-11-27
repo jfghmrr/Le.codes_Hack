@@ -1,6 +1,9 @@
 //! `/api/v2/scans`: upload, status, cancel, delete, claim and signed
 //! previews. A scan another owner holds answers exactly like a missing one.
+//! The routes are thin; [`ScanApi`] holds the logic.
 
+mod media;
+mod preview;
 mod status;
 mod upload;
 
@@ -9,20 +12,21 @@ use crate::{
     clock::unix_now,
     error::ApiError,
     jobs::{Job, JobState, Jobs},
-    preview::PreviewKey,
     schema::is_frame_id,
     storage::Storage,
 };
 use axum::{
     Json, Router,
     extract::{
-        DefaultBodyLimit, FromRef, Path, Query, State,
+        DefaultBodyLimit, Multipart, Path, Query, State,
+        multipart::MultipartRejection,
         rejection::{PathRejection, QueryRejection},
     },
     http::{HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
     routing::{get, post},
 };
+use preview::PreviewKey;
 use serde::Deserialize;
 use serde_json::json;
 use status::ScanStatus;
@@ -35,9 +39,10 @@ const UPLOAD_SLOTS: usize = 8;
 /// Photos decoded at the same time; each may need a few hundred MB.
 const DECODE_SLOTS: usize = 2;
 
-/// What the scan routes share.
+/// The scan service behind the routes.
 #[derive(Clone)]
 pub struct ScanApi {
+    tokens: TokenKey,
     jobs: Jobs,
     storage: Storage,
     previews: PreviewKey,
@@ -47,19 +52,28 @@ pub struct ScanApi {
     wake: Arc<Notify>,
 }
 
+impl AsRef<TokenKey> for ScanApi {
+    fn as_ref(&self) -> &TokenKey {
+        &self.tokens
+    }
+}
+
 impl ScanApi {
+    /// Preview URLs are signed with a key derived from `api_secret`;
     /// `wake` is notified whenever a job is queued.
     pub fn new(
+        tokens: TokenKey,
+        api_secret: &[u8],
         jobs: Jobs,
         storage: Storage,
-        previews: PreviewKey,
         public_url: &str,
         wake: Arc<Notify>,
     ) -> Self {
         Self {
+            tokens,
             jobs,
             storage,
-            previews,
+            previews: PreviewKey::new(api_secret),
             public_url: public_url.into(),
             uploads: Arc::new(Semaphore::new(UPLOAD_SLOTS)),
             decoders: Arc::new(Semaphore::new(DECODE_SLOTS)),
@@ -82,18 +96,70 @@ impl ScanApi {
     }
 
     /// The job, if it exists and `owner` may see it.
-    async fn owned(
-        &self,
-        owner: &Owner,
-        scan_id: Result<Path<String>, PathRejection>,
-    ) -> Result<Job, ApiError> {
-        let Ok(Path(scan_id)) = scan_id else {
-            return Err(ApiError::not_found());
-        };
-        let id = Uuid::parse_str(&scan_id).map_err(|_| ApiError::not_found())?;
+    async fn owned(&self, owner: &Owner, scan_id: &str) -> Result<Job, ApiError> {
+        let id = Uuid::parse_str(scan_id).map_err(|_| ApiError::not_found())?;
         match self.jobs.get(id).await? {
             Some(job) if owner.can_access(&job.owner_sid, job.owner_uid.as_deref()) => Ok(job),
             _ => Err(ApiError::not_found()),
+        }
+    }
+
+    async fn show(&self, owner: &Owner, scan_id: &str) -> Result<ScanStatus, ApiError> {
+        let job = self.owned(owner, scan_id).await?;
+        self.status(&job).await
+    }
+
+    /// Queued: cancelled now. Running: the result is discarded when the
+    /// worker finishes. Ended: unchanged.
+    async fn cancel(&self, owner: &Owner, scan_id: &str) -> Result<ScanStatus, ApiError> {
+        let job = self.owned(owner, scan_id).await?;
+        if self.jobs.cancel(job.id).await? == Some(JobState::Cancelled) {
+            self.remove_originals(job.id).await;
+        }
+        let job = self
+            .jobs
+            .get(job.id)
+            .await?
+            .ok_or_else(ApiError::not_found)?;
+        self.status(&job).await
+    }
+
+    /// Deletes the job, its frames, previews and result.
+    async fn delete(&self, owner: &Owner, scan_id: &str) -> Result<(), ApiError> {
+        let job = self.owned(owner, scan_id).await?;
+        self.jobs.delete(job.id).await?;
+        if let Err(error) = self.storage.scan(job.id).remove().await {
+            // The retention sweep removes files whose job is gone.
+            tracing::warn!(scan = %job.id, %error, "could not remove scan files");
+        }
+        Ok(())
+    }
+
+    /// After sign-in, scans of the session without an account move to it.
+    async fn claim(&self, owner: &Owner) -> Result<u64, ApiError> {
+        Ok(self.jobs.claim_guest_scans(owner).await?)
+    }
+
+    /// The preview JPEG, when the signature is valid and the scan exists.
+    async fn preview(
+        &self,
+        scan_id: &str,
+        frame_id: &str,
+        exp: &str,
+        sig: &str,
+    ) -> Result<Vec<u8>, ApiError> {
+        let id = Uuid::parse_str(scan_id).map_err(|_| ApiError::not_found())?;
+        let exp = exp.parse::<i64>().map_err(|_| ApiError::not_found())?;
+        if !is_frame_id(frame_id) || !self.previews.verify(id, frame_id, exp, sig, unix_now()) {
+            return Err(ApiError::not_found());
+        }
+        if self.jobs.get(id).await?.is_none() {
+            return Err(ApiError::not_found());
+        }
+        match tokio::fs::read(self.storage.scan(id).preview(frame_id)).await {
+            Ok(bytes) => Ok(bytes),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Err(ApiError::not_found()),
+            Err(error) => Err(error.into()),
         }
     }
 
@@ -109,16 +175,11 @@ impl ScanApi {
     }
 }
 
-pub fn routes<S>() -> Router<S>
-where
-    ScanApi: FromRef<S>,
-    TokenKey: FromRef<S>,
-    S: Clone + Send + Sync + 'static,
-{
+pub fn routes(api: ScanApi) -> Router {
     Router::new()
         .route(
             "/api/v2/scans",
-            post(upload::create).layer(DefaultBodyLimit::max(upload::BODY_LIMIT)),
+            post(create).layer(DefaultBodyLimit::max(upload::BODY_LIMIT)),
         )
         .route("/api/v2/scans/claim", post(claim))
         .route("/api/v2/scans/{scan_id}", get(show).delete(remove))
@@ -127,6 +188,24 @@ where
             "/api/v2/scans/{scan_id}/frames/{frame_id}/preview",
             get(preview),
         )
+        .with_state(api)
+}
+
+/// The path segment, or a 404 for one axum cannot decode.
+fn segment<T>(path: Result<Path<T>, PathRejection>) -> Result<T, ApiError> {
+    path.map(|Path(value)| value)
+        .map_err(|_| ApiError::not_found())
+}
+
+async fn create(
+    State(api): State<ScanApi>,
+    owner: Owner,
+    multipart: Result<Multipart, MultipartRejection>,
+) -> Result<(StatusCode, Json<ScanStatus>), ApiError> {
+    let multipart =
+        multipart.map_err(|_| ApiError::unsupported_media("expected multipart/form-data"))?;
+    let (code, status) = api.upload(&owner, multipart).await?;
+    Ok((code, Json(status)))
 }
 
 async fn show(
@@ -134,51 +213,31 @@ async fn show(
     owner: Owner,
     scan_id: Result<Path<String>, PathRejection>,
 ) -> Result<Json<ScanStatus>, ApiError> {
-    let job = api.owned(&owner, scan_id).await?;
-    Ok(Json(api.status(&job).await?))
+    Ok(Json(api.show(&owner, &segment(scan_id)?).await?))
 }
 
-/// Queued: cancelled now. Running: the result is discarded when the worker
-/// finishes. Ended: unchanged.
 async fn cancel(
     State(api): State<ScanApi>,
     owner: Owner,
     scan_id: Result<Path<String>, PathRejection>,
 ) -> Result<Json<ScanStatus>, ApiError> {
-    let job = api.owned(&owner, scan_id).await?;
-    if api.jobs.cancel(job.id).await? == Some(JobState::Cancelled) {
-        api.remove_originals(job.id).await;
-    }
-    let job = api
-        .jobs
-        .get(job.id)
-        .await?
-        .ok_or_else(ApiError::not_found)?;
-    Ok(Json(api.status(&job).await?))
+    Ok(Json(api.cancel(&owner, &segment(scan_id)?).await?))
 }
 
-/// Deletes the job, its frames, previews and result.
 async fn remove(
     State(api): State<ScanApi>,
     owner: Owner,
     scan_id: Result<Path<String>, PathRejection>,
 ) -> Result<StatusCode, ApiError> {
-    let job = api.owned(&owner, scan_id).await?;
-    api.jobs.delete(job.id).await?;
-    if let Err(error) = api.storage.scan(job.id).remove().await {
-        // The retention sweep removes files whose job is gone.
-        tracing::warn!(scan = %job.id, %error, "could not remove scan files");
-    }
+    api.delete(&owner, &segment(scan_id)?).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// After sign-in, scans of the session without an account move to it.
 async fn claim(
     State(api): State<ScanApi>,
     owner: Owner,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let claimed = api.jobs.claim_guest_scans(&owner).await?;
-    Ok(Json(json!({ "claimed": claimed })))
+    Ok(Json(json!({ "claimed": api.claim(&owner).await? })))
 }
 
 #[derive(Deserialize)]
@@ -193,29 +252,15 @@ async fn preview(
     path: Result<Path<(String, String)>, PathRejection>,
     query: Result<Query<PreviewQuery>, QueryRejection>,
 ) -> Result<Response, ApiError> {
-    let (
-        Ok(Path((scan_id, frame_id))),
-        Ok(Query(PreviewQuery {
-            exp: Some(exp),
-            sig: Some(sig),
-        })),
-    ) = (path, query)
+    let (scan_id, frame_id) = segment(path)?;
+    let Ok(Query(PreviewQuery {
+        exp: Some(exp),
+        sig: Some(sig),
+    })) = query
     else {
         return Err(ApiError::not_found());
     };
-    let id = Uuid::parse_str(&scan_id).map_err(|_| ApiError::not_found())?;
-    let exp = exp.parse::<i64>().map_err(|_| ApiError::not_found())?;
-    if !is_frame_id(&frame_id) || !api.previews.verify(id, &frame_id, exp, &sig, unix_now()) {
-        return Err(ApiError::not_found());
-    }
-    if api.jobs.get(id).await?.is_none() {
-        return Err(ApiError::not_found());
-    }
-    let bytes = match tokio::fs::read(api.storage.scan(id).preview(&frame_id)).await {
-        Ok(bytes) => bytes,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Err(ApiError::not_found()),
-        Err(error) => return Err(error.into()),
-    };
+    let bytes = api.preview(&scan_id, &frame_id, &exp, &sig).await?;
     Ok((
         [
             (header::CONTENT_TYPE, HeaderValue::from_static("image/jpeg")),

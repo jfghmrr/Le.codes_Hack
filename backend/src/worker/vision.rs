@@ -31,11 +31,12 @@ pub struct Vision {
     timeout_per_frame: Duration,
 }
 
-/// One original photo, sent with its file name equal to `frame_id`.
+/// One original photo, sent with its file name equal to `frame_id`. Like
+/// the app, the API sends it as `application/octet-stream`; the worker
+/// recognises the type by its magic bytes.
 pub struct FramePart {
     pub frame_id: String,
     pub bytes: Vec<u8>,
-    pub mime: &'static str,
 }
 
 /// What the worker answered to a reconstruction request.
@@ -150,7 +151,7 @@ impl Vision {
         for frame in frames {
             let part = Part::bytes(frame.bytes)
                 .file_name(frame.frame_id)
-                .mime_str(frame.mime)
+                .mime_str("application/octet-stream")
                 .expect("static MIME type");
             form = form.part("frame", part);
         }

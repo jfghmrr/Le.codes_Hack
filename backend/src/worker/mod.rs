@@ -3,14 +3,14 @@
 //! answer and ends the job. Only transient failures are retried, with
 //! backoff, for at most [`MAX_ATTEMPTS`] attempts.
 
+mod gc;
+pub mod vision;
+
 use crate::{
-    capture::ScanCapture,
     config::WorkerConfig,
     jobs::{Claimed, Failure, FailureCode, Jobs, Outcome},
-    media::MediaType,
-    proposal,
+    schema::{capture::ScanCapture, proposal},
     storage::Storage,
-    vision::{FramePart, Health, Reply, Vision},
 };
 use std::{sync::Arc, time::Duration};
 use tokio::{
@@ -19,6 +19,7 @@ use tokio::{
     time::{MissedTickBehavior, interval, sleep},
 };
 use uuid::Uuid;
+use vision::{FramePart, Health, Reply, Vision};
 
 pub const MAX_ATTEMPTS: i16 = 3;
 
@@ -62,6 +63,16 @@ impl Runner {
                 tokio::spawn(async move { runner.work(wake, shutdown).await })
             })
             .collect()
+    }
+
+    /// Starts the retention sweep: at start and then every `gc_interval`.
+    pub fn spawn_sweep(&self, shutdown: watch::Receiver<bool>) -> JoinHandle<()> {
+        tokio::spawn(gc::run(
+            self.jobs.clone(),
+            self.storage.clone(),
+            self.config.gc_interval,
+            shutdown,
+        ))
     }
 
     async fn work(&self, wake: Arc<Notify>, mut shutdown: watch::Receiver<bool>) {
@@ -191,11 +202,9 @@ impl Runner {
                 .map_err(|_| missing())?
                 .ok_or_else(missing)?;
             let bytes = tokio::fs::read(&path).await.map_err(|_| missing())?;
-            let media = MediaType::sniff(&bytes).ok_or_else(missing)?;
             frames.push(FramePart {
                 frame_id: (*frame_id).to_owned(),
                 bytes,
-                mime: media.mime(),
             });
         }
         Ok(frames)

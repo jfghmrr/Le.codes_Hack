@@ -5,14 +5,9 @@
 use crate::{
     jobs::Jobs,
     storage::Storage,
-    vision::{Health, Vision},
+    worker::vision::{Health, Vision},
 };
-use axum::{
-    Json, Router,
-    extract::{FromRef, State},
-    http::StatusCode,
-    routing::get,
-};
+use axum::{Json, Router, extract::State, http::StatusCode, routing::get};
 use serde_json::{Value, json};
 use std::{
     sync::Arc,
@@ -72,14 +67,11 @@ impl Readiness {
     }
 }
 
-pub fn routes<S>() -> Router<S>
-where
-    Readiness: FromRef<S>,
-    S: Clone + Send + Sync + 'static,
-{
+pub fn routes(readiness: Readiness) -> Router {
     Router::new()
         .route("/health", get(|| async { "ok" }))
         .route("/ready", get(ready))
+        .with_state(readiness)
 }
 
 async fn ready(State(readiness): State<Readiness>) -> (StatusCode, Json<Value>) {

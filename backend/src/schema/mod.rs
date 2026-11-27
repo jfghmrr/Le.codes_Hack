@@ -1,5 +1,10 @@
-//! Pieces shared by the JSON contracts: identifier patterns and serde helpers
-//! that keep "absent" and "null" apart the way the JSON Schemas do.
+//! The JSON contracts this server checks (contracts/*.schema.json): the
+//! upload's `ScanCapture`, the worker's `SceneProposal`, and the identifier
+//! patterns and serde helpers they share, which keep "absent" and "null"
+//! apart the way the schemas do.
+
+pub mod capture;
+pub mod proposal;
 
 use serde::{Deserialize, Deserializer};
 

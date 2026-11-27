@@ -4,7 +4,7 @@
 
 use crate::{clock::unix_now, error::ApiError};
 use axum::{
-    extract::{FromRef, FromRequestParts},
+    extract::FromRequestParts,
     http::{header::AUTHORIZATION, request::Parts},
 };
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
@@ -134,10 +134,17 @@ impl TokenKey {
     }
 }
 
+/// Route state that can check tokens: the key itself, or a service holding it.
+impl AsRef<TokenKey> for TokenKey {
+    fn as_ref(&self) -> &TokenKey {
+        self
+    }
+}
+
+/// A verified bearer token; anything else is `401 UNAUTHENTICATED`.
 impl<S> FromRequestParts<S> for Owner
 where
-    TokenKey: FromRef<S>,
-    S: Send + Sync,
+    S: AsRef<TokenKey> + Send + Sync,
 {
     type Rejection = ApiError;
 
@@ -152,12 +159,10 @@ where
             .filter(|(scheme, _)| scheme.eq_ignore_ascii_case("bearer"))
             .map(|(_, token)| token.trim())
             .ok_or_else(ApiError::unauthenticated)?;
-        TokenKey::from_ref(state)
-            .verify(token, unix_now())
-            .map_err(|reason| {
-                tracing::debug!(?reason, "rejected API token");
-                ApiError::unauthenticated()
-            })
+        state.as_ref().verify(token, unix_now()).map_err(|reason| {
+            tracing::debug!(?reason, "rejected API token");
+            ApiError::unauthenticated()
+        })
     }
 }
 

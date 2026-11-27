@@ -1,10 +1,8 @@
 //! `ScanCapture` (contracts/scan-capture.schema.json): the metadata part of an
 //! upload, checked by shape and by the rules the schema cannot express.
 
-use crate::{
-    error::ApiError,
-    schema::{is_frame_id, is_uuid_v4, present},
-};
+use super::{is_frame_id, is_uuid_v4, present};
+use crate::error::ApiError;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use uuid::Uuid;
@@ -31,7 +29,7 @@ pub struct ScanCapture {
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-pub struct CaptureFrame {
+struct CaptureFrame {
     frame_id: String,
     order: u32,
     source: FrameSource,
@@ -90,16 +88,6 @@ impl From<CaptureError> for ApiError {
 
 fn invalid<T>(message: impl Into<String>) -> Result<T, CaptureError> {
     Err(CaptureError::Invalid(message.into()))
-}
-
-impl CaptureFrame {
-    pub fn frame_id(&self) -> &str {
-        &self.frame_id
-    }
-
-    pub fn byte_size(&self) -> u64 {
-        self.byte_size
-    }
 }
 
 impl ScanCapture {
@@ -177,9 +165,11 @@ impl ScanCapture {
         Uuid::parse_str(&self.request_id).expect("validated request_id")
     }
 
-    /// Frames in the order their parts are uploaded.
-    pub fn frames(&self) -> &[CaptureFrame] {
-        &self.frames
+    /// `(frame_id, byte_size)` in the order the parts are uploaded.
+    pub fn frames(&self) -> impl ExactSizeIterator<Item = (&str, u64)> {
+        self.frames
+            .iter()
+            .map(|frame| (frame.frame_id.as_str(), frame.byte_size))
     }
 
     /// Frame ids sorted by `order`, the order the CV worker expects its parts in.
@@ -254,7 +244,7 @@ mod tests {
         let capture = parse(valid()).unwrap();
         assert_eq!(capture.to_json(), valid());
         let stored = ScanCapture::from_stored(&capture.to_json()).unwrap();
-        assert_eq!(stored.frames()[1].frame_id(), "f1");
+        assert_eq!(stored.frames().nth(1), Some(("f1", 1913344)));
     }
 
     #[test]
@@ -318,7 +308,7 @@ mod tests {
             ]
         });
         let capture = parse(swapped).unwrap();
-        assert_eq!(capture.frames()[0].frame_id(), "f1");
+        assert_eq!(capture.frames().next(), Some(("f1", 1)));
         assert_eq!(capture.frame_ids_by_order(), ["f0", "f1"]);
     }
 }

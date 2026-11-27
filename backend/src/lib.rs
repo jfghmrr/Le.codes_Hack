@@ -1,37 +1,30 @@
 //! MoveLogic API v2: authenticated planner and durable scan jobs in front of
 //! the internal CV worker. contracts/README.md is the specification.
+//!
+//! Each route group owns its state; this module only assembles them.
 
 pub mod auth;
-mod capture;
 pub mod clock;
 pub mod config;
 pub mod error;
-mod gc;
 mod health;
 mod jobs;
-mod media;
 mod planner;
-mod planner_api;
-mod preview;
-mod proposal;
 mod scans;
 mod schema;
 mod storage;
-mod vision;
 mod worker;
 
 use auth::TokenKey;
 use axum::{
     Router,
-    extract::FromRef,
     http::{HeaderValue, Method, header},
     response::IntoResponse,
 };
-use config::{Config, WorkerConfig};
+use config::Config;
 use error::ApiError;
 use health::Readiness;
 use jobs::Jobs;
-use preview::PreviewKey;
 use scans::ScanApi;
 use sqlx::{PgPool, postgres::PgPoolOptions};
 use std::{sync::Arc, time::Duration};
@@ -44,47 +37,19 @@ use tower_http::{
     catch_panic::CatchPanicLayer,
     cors::{AllowOrigin, CorsLayer},
 };
-use vision::Vision;
-use worker::Runner;
+use worker::{Runner, vision::Vision};
 
 pub type StartError = Box<dyn std::error::Error + Send + Sync>;
 
-/// What request handlers share.
-#[derive(Clone)]
-struct AppState {
+/// The assembled service: routes, job runner and retention sweep.
+pub struct App {
     tokens: TokenKey,
     scans: ScanApi,
     readiness: Readiness,
-}
-
-impl FromRef<AppState> for TokenKey {
-    fn from_ref(state: &AppState) -> Self {
-        state.tokens.clone()
-    }
-}
-
-impl FromRef<AppState> for ScanApi {
-    fn from_ref(state: &AppState) -> Self {
-        state.scans.clone()
-    }
-}
-
-impl FromRef<AppState> for Readiness {
-    fn from_ref(state: &AppState) -> Self {
-        state.readiness.clone()
-    }
-}
-
-/// The assembled service: routes, job runner and retention sweep.
-pub struct App {
-    state: AppState,
     cors_origins: Vec<HeaderValue>,
     pool: PgPool,
-    jobs: Jobs,
-    storage: Storage,
     runner: Arc<Runner>,
     wake: Arc<Notify>,
-    worker: WorkerConfig,
 }
 
 impl App {
@@ -99,45 +64,39 @@ impl App {
         let storage = Storage::open(&config.data_dir).await?;
         let jobs = Jobs::new(pool.clone());
         let vision = Vision::new(&config.vision)?;
+        let tokens = TokenKey::new(&config.api_secret);
         let wake = Arc::new(Notify::new());
-        let scans = ScanApi::new(
-            jobs.clone(),
-            storage.clone(),
-            PreviewKey::new(&config.api_secret),
-            &config.public_url,
-            Arc::clone(&wake),
-        );
-        let runner = Arc::new(Runner::new(
-            jobs.clone(),
-            storage.clone(),
-            vision.clone(),
-            config.worker.clone(),
-            config.vision.progress_interval,
-        ));
         Ok(Self {
-            state: AppState {
-                tokens: TokenKey::new(&config.api_secret),
-                scans,
-                readiness: Readiness::new(jobs.clone(), storage.clone(), vision),
-            },
+            scans: ScanApi::new(
+                tokens.clone(),
+                &config.api_secret,
+                jobs.clone(),
+                storage.clone(),
+                &config.public_url,
+                Arc::clone(&wake),
+            ),
+            readiness: Readiness::new(jobs.clone(), storage.clone(), vision.clone()),
+            runner: Arc::new(Runner::new(
+                jobs,
+                storage,
+                vision,
+                config.worker.clone(),
+                config.vision.progress_interval,
+            )),
+            tokens,
             cors_origins: config.cors_origins.clone(),
             pool,
-            jobs,
-            storage,
-            runner,
             wake,
-            worker: config.worker.clone(),
         })
     }
 
     pub fn router(&self) -> Router {
         let router = Router::new()
-            .merge(health::routes())
-            .merge(planner_api::routes())
-            .merge(scans::routes())
+            .merge(health::routes(self.readiness.clone()))
+            .merge(planner::routes(self.tokens.clone()))
+            .merge(scans::routes(self.scans.clone()))
             .fallback(|| async { ApiError::not_found() })
             .method_not_allowed_fallback(|| async { ApiError::method_not_allowed() })
-            .with_state(self.state.clone())
             .layer(CatchPanicLayer::custom(|_| {
                 tracing::error!("request handler panicked");
                 ApiError::internal("internal error").into_response()
@@ -158,12 +117,7 @@ impl App {
     /// `shutdown` turns true; a job in progress goes back to the queue.
     pub fn spawn_background(&self, shutdown: watch::Receiver<bool>) -> Vec<JoinHandle<()>> {
         let mut tasks = self.spawn_workers(shutdown.clone());
-        tasks.push(tokio::spawn(gc::run(
-            self.jobs.clone(),
-            self.storage.clone(),
-            self.worker.gc_interval,
-            shutdown,
-        )));
+        tasks.push(self.runner.spawn_sweep(shutdown));
         tasks
     }
 

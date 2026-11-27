@@ -1,14 +1,14 @@
 //! `POST /api/v2/planner/plan` and `/api/v2/planner/sequence`: the planner
 //! behind authentication, two searches at a time, off the async threads.
 
+use super::search::{self, PlanRequest, PlanResult, SequenceRequest};
 use crate::{
     auth::{Owner, TokenKey},
     error::ApiError,
-    planner::{self, PlanRequest, PlanResult, SequenceRequest},
 };
 use axum::{
     Json, Router,
-    extract::{DefaultBodyLimit, FromRef, rejection::JsonRejection},
+    extract::{DefaultBodyLimit, rejection::JsonRejection},
     http::StatusCode,
     routing::post,
 };
@@ -18,19 +18,16 @@ const BODY_LIMIT: usize = 16 * 1024;
 
 static PLANNER_SLOTS: Semaphore = Semaphore::const_new(2);
 
-pub fn routes<S>() -> Router<S>
-where
-    TokenKey: FromRef<S>,
-    S: Clone + Send + Sync + 'static,
-{
+pub fn routes(tokens: TokenKey) -> Router {
     Router::new()
         .route("/api/v2/planner/plan", post(plan))
         .route("/api/v2/planner/sequence", post(sequence))
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
+        .with_state(tokens)
 }
 
 /// Maps axum's JSON rejections onto the contract's error codes.
-pub fn json_rejection(rejection: JsonRejection) -> ApiError {
+fn json_rejection(rejection: JsonRejection) -> ApiError {
     match rejection.status() {
         StatusCode::PAYLOAD_TOO_LARGE => ApiError::too_large("request body too large"),
         StatusCode::UNSUPPORTED_MEDIA_TYPE => {
@@ -61,7 +58,7 @@ async fn plan(
     request: Result<Json<PlanRequest>, JsonRejection>,
 ) -> Result<Json<PlanResult>, ApiError> {
     let Json(request) = request.map_err(json_rejection)?;
-    run(move || planner::plan(request)).await
+    run(move || search::plan(request)).await
 }
 
 async fn sequence(
@@ -69,5 +66,5 @@ async fn sequence(
     request: Result<Json<SequenceRequest>, JsonRejection>,
 ) -> Result<Json<PlanResult>, ApiError> {
     let Json(request) = request.map_err(json_rejection)?;
-    run(move || planner::plan_sequence(request)).await
+    run(move || search::plan_sequence(request)).await
 }
