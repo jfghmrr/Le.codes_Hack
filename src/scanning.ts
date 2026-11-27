@@ -1,0 +1,292 @@
+/** Processing of a scan: upload, the real CV stages from ScanStatus, queue position, elapsed time, stop waiting
+ *  (the job keeps running), cancel, and resuming after the app is reopened (the active scan_id is kept on the device). */
+import { ApiError, cancelScan, submitScan, waitForScan, type FrameUpload } from "./api/rust"
+import { validateProposal } from "./scene/validate"
+import type { ScanCapture, ScanStage, ScanStatus } from "./scene/types"
+import { describeError, plural, scanFailure } from "./review-copy"
+import { reviewScreen } from "./review"
+import { keyed } from "./review-ui"
+import { IconButton, PrimaryButton, SecondaryButton, card, color, icon, label, space } from "./ui"
+
+const ACTIVE_KEY = "movelogic.scan.active.v2"
+
+/** A scan this device submitted and has not finished with: it can be resumed after the app is reopened. */
+export type ActiveScan = { scan_id: string; frames_total: number; created_at: string }
+
+export function activeScan(): ActiveScan | null {
+  try {
+    const raw = localStorage.getItem(ACTIVE_KEY)
+    if (!raw) return null
+    const value = JSON.parse(raw)
+    if (!value || typeof value.scan_id !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(value.scan_id)) return null
+    return { scan_id: value.scan_id, frames_total: Number(value.frames_total) || 0, created_at: String(value.created_at ?? "") }
+  } catch {
+    return null
+  }
+}
+
+export function rememberScan(status: ScanStatus): void {
+  localStorage.setItem(ACTIVE_KEY, JSON.stringify({ scan_id: status.scan_id, frames_total: status.frames_total, created_at: status.created_at }))
+}
+
+/** Forgets the active scan (all of them, or only `scan_id` when it is the active one). */
+export function forgetScan(scan_id?: string): void {
+  if (!scan_id || activeScan()?.scan_id === scan_id) localStorage.removeItem(ACTIVE_KEY)
+}
+
+export const stageOrder: ScanStage[] = ["decode", "segmentation", "depth", "geometry", "registration", "fusion"]
+export const stageNames: Record<ScanStage, string> = {
+  decode: "Читаем снимки", segmentation: "Находим мебель", depth: "Оцениваем глубину",
+  geometry: "Восстанавливаем пол и стены", registration: "Совмещаем ракурсы", fusion: "Собираем комнату",
+}
+
+const photos = (n: number) => `${n} ${plural(n, ["снимок", "снимка", "снимков"])}`
+
+function elapsed(ms: number): string {
+  const total = Math.max(0, Math.floor(ms / 1000))
+  const h = Math.floor(total / 3600), m = Math.floor(total / 60) % 60, s = total % 60
+  const ss = String(s).padStart(2, "0")
+  return h ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`
+}
+
+function queueText(status: ScanStatus | null): string {
+  if (!status || status.state !== "queued") return ""
+  if (status.queue_position === undefined) return "В очереди на обработку"
+  return status.queue_position === 0 ? "Вы следующий в очереди" : `Перед вами в очереди: ${status.queue_position}`
+}
+
+type Phase = "upload" | "wait" | "error" | "failed" | "cancelled"
+type Step = "done" | "current" | "pending"
+
+export type ProcessingInput =
+  | { kind: "new"; frames: FrameUpload[]; roomHint: ScanCapture["room_hint"] | null }
+  | { kind: "resume"; scan_id: string }
+
+export function processingScreen(input: ProcessingInput) {
+  const files: Record<string, File> = {}
+  if (input.kind === "new") for (const frame of input.frames) files[frame.frame_id] = frame.file
+  let scanId: string | null = input.kind === "resume" ? input.scan_id : null
+  const total = signal(input.kind === "new" ? input.frames.length : activeScan()?.frames_total ?? 0)
+  const phase = signal<Phase>(input.kind === "new" ? "upload" : "wait")
+  const status = signal<ScanStatus | null>(null)
+  const errorText = signal("")
+  const askCancel = signal(false)
+  const cancelling = signal(false)
+  const startedAt = signal(Date.now())
+  const now = signal(Date.now())
+  const known = signal(scanId !== null)
+  let generation = 0
+  let alive = false, started = false
+  let ticker: number | undefined
+  let spin: { cancel(): void } | undefined
+
+  const active = () => phase.value === "upload" || phase.value === "wait"
+  const leave = () => { generation++; Router.pop() }
+
+  const adopt = (next: ScanStatus) => {
+    status.value = next
+    total.value = next.frames_total
+    const created = Date.parse(next.created_at)
+    if (input.kind === "resume" && Number.isFinite(created) && created <= Date.now() && Date.now() - created < 86400000) startedAt.value = created
+  }
+
+  const openReview = (ready: ScanStatus) => {
+    try {
+      const checked = validateProposal(ready.result)
+      if ("errors" in checked) {
+        console.warn("scan result rejected", checked.errors.slice(0, 5).join("; "))
+        errorText.value = "Сервер вернул результат, который приложение не может прочитать. Попробуйте позже или переснимите комнату."
+        phase.value = "error"
+        return
+      }
+      const scan_id = ready.scan_id
+      void Router.replace(reviewScreen({ status: { ...ready, result: checked.value }, files, finish: () => forgetScan(scan_id) }),
+        { transition: "fade" })
+    } catch (error) {
+      console.warn("review did not open", String(error))
+      errorText.value = "Не удалось открыть результат обработки. Попробуйте ещё раз."
+      phase.value = "error"
+    }
+  }
+
+  const finish = (final: ScanStatus) => {
+    if (final.state === "ready") { openReview(final); return }
+    if (final.state === "failed") { forgetScan(final.scan_id); errorText.value = scanFailure(final); phase.value = "failed" }
+    if (final.state === "cancelled") { forgetScan(final.scan_id); phase.value = "cancelled" }
+  }
+
+  const run = async () => {
+    const mine = ++generation
+    const current = () => alive && mine === generation
+    errorText.value = ""
+    askCancel.value = false
+    try {
+      if (!scanId) {
+        if (input.kind !== "new") return
+        phase.value = "upload"
+        startedAt.value = Date.now()
+        const created = await submitScan(input.frames, input.roomHint)
+        // The job exists even if the person left meanwhile: keep it so the scan screen can offer to resume it.
+        rememberScan(created)
+        scanId = created.scan_id
+        known.value = true
+        if (!current()) return
+        adopt(created)
+      }
+      phase.value = "wait"
+      const final = await waitForScan(scanId, { isCurrent: current, onUpdate: next => { if (current()) adopt(next) } })
+      if (!current()) return
+      adopt(final)
+      finish(final)
+    } catch (error) {
+      if (!current()) return
+      if (error instanceof ApiError && error.code === "NOT_FOUND" && scanId) {
+        forgetScan(scanId)
+        errorText.value = "Скан не найден: его удалили или срок хранения истёк. Снимите комнату заново."
+        phase.value = "failed"
+        return
+      }
+      errorText.value = input.kind === "new" && !scanId
+        ? describeError(error, "Не удалось отправить снимки. Проверьте интернет и попробуйте ещё раз.")
+        : describeError(error)
+      phase.value = "error"
+    }
+  }
+
+  const cancel = async () => {
+    if (!scanId || cancelling.peek()) return
+    const id = scanId
+    generation++
+    cancelling.value = true
+    try {
+      const after = await cancelScan(id)
+      adopt(after)
+      // Finished before the cancel arrived: the result exists, so show it (the review can delete the scan).
+      if (after.state === "ready") { finish(after); return }
+      forgetScan(id)
+      phase.value = "cancelled"
+    } catch (error) {
+      errorText.value = describeError(error, "Не удалось отменить обработку. Попробуйте ещё раз.")
+      phase.value = "error"
+    } finally {
+      cancelling.value = false
+      askCancel.value = false
+    }
+  }
+
+  const resend = () => { scanId = null; known.value = false; status.value = null; void run() }
+
+  const spinner = UIRow(icon("loader", color.accent, 26)).style({ width: 26, height: 26 })
+  const headline = () => {
+    const s = status.value
+    switch (phase.value) {
+      case "upload": return `Отправляем ${photos(total.value)}`
+      case "wait": return !s ? "Проверяем состояние обработки" : s.state === "queued" ? "Ждём очереди" : `Обрабатываем ${photos(total.value)}`
+      case "error": return "Обработка прервалась"
+      case "failed": return "Не удалось обработать снимки"
+      case "cancelled": return "Обработка отменена"
+    }
+  }
+
+  const stepRow = (title: string, step: Step, name: string) => UIRow(
+    step === "done" ? icon("check", color.accent, 20)
+      : UIColumn().style({ width: 12, height: 12, margin: 4, borderRadius: 6, borderWidth: 2,
+        borderColor: step === "current" ? color.accent : color.disabled,
+        backgroundColor: step === "current" ? color.accent : color.surface }),
+    label(title, 15, step === "pending" ? color.textSecondary : color.textPrimary)
+      .style({ fontWeight: step === "current" ? "600" : "400", flex: 1 }),
+  ).named(name).style({ gap: space.sm, alignItems: "center", minHeight: 32 })
+
+  const stepStates = computed(() => {
+    const s = status.value, p = phase.value
+    const at = s?.stage ? stageOrder.indexOf(s.stage) : -1
+    const uploaded: Step = p === "upload" ? "current" : known.value || s ? "done" : "pending"
+    return [uploaded, ...stageOrder.map((_, i): Step => {
+      if (s?.state === "ready") return "done"
+      if (s?.state === "running") return i < at ? "done" : i === at ? "current" : "pending"
+      return "pending"
+    })]
+  })
+  // Polling repeats the same status: the rows are built again only when a step changes. A loop, not .map: a mapped
+  // children binding would reuse a row by its stage name, while a row's look depends on the status.
+  const steps = UIColumn(keyed(() => stepStates.value.join(","), () => {
+    const states = stepStates.peek()
+    const rows: UINode[] = [stepRow("Отправляем снимки на сервер", states[0], "step-upload")]
+    stageOrder.forEach((stage, i) => { rows.push(stepRow(stageNames[stage], states[i + 1], `step-${stage}`)) })
+    return rows
+  })).style({ gap: space.xxs })
+
+  const progress = card(
+    UIRow(
+      UIColumn(spinner).style({ display: () => active() ? "flex" : "none" }),
+      icon("alert", color.error, 26).style({ display: () => phase.value === "error" || phase.value === "failed" ? "flex" : "none" }),
+      UIColumn(
+        label(headline, 20).named("processing-title"),
+        label(() => [`Прошло ${elapsed(now.value - startedAt.value)}`, queueText(status.value)].filter(Boolean).join(" · "), 14, color.textSecondary)
+          .named("processing-meta").style({ display: () => active() ? "flex" : "none" }),
+      ).style({ flex: 1, gap: space.xxs }),
+    ).style({ gap: space.sm, alignItems: "center" }),
+    steps,
+  ).style({ gap: space.md })
+
+  const waiting = UIColumn(
+    label("Обработка идёт на сервере. Можно прекратить ожидание и вернуться позже: экран съёмки предложит продолжить.",
+      14, color.textSecondary),
+    label("Оригиналы снимков сервер удаляет после обработки.", 14, color.textSecondary),
+    UIColumn(
+      SecondaryButton("Прекратить ожидание", "processing-stop", leave, "x"),
+      UIColumn(SecondaryButton("Отменить обработку", "processing-cancel", () => { askCancel.value = true }, "trash"))
+        .style({ display: () => known.value && !askCancel.value ? "flex" : "none" }),
+      card(
+        label("Остановить обработку? Результат не сохранится.", 15),
+        UIRow(
+          PrimaryButton("Да, отменить", "processing-cancel-yes", () => { void cancel() }).style({ flex: 1 }),
+          SecondaryButton("Нет", "processing-cancel-no", () => { askCancel.value = false }).style({ flex: 1 }),
+        ).style({ gap: space.xs }),
+      ).style({ display: () => askCancel.value ? "flex" : "none" }),
+    ).style({ gap: space.xs }),
+  ).style({ gap: space.sm, display: () => active() ? "flex" : "none" })
+
+  const backTitle = input.kind === "new" ? "К снимкам" : "Назад"
+  const problem = card(
+    label(() => errorText.value, 15, color.error).named("processing-error"),
+    UIColumn(PrimaryButton("Повторить", "processing-retry", () => { void run() }, "replace"))
+      .style({ display: () => phase.value === "error" ? "flex" : "none" }),
+    UIColumn(PrimaryButton("Отправить снова", "processing-resend", resend, "replace"))
+      .style({ display: () => phase.value === "failed" && input.kind === "new" ? "flex" : "none" }),
+    UIColumn(SecondaryButton("Отменить обработку", "processing-cancel-error", () => { void cancel() }, "trash"))
+      .style({ display: () => phase.value === "error" && known.value ? "flex" : "none" }),
+    SecondaryButton(backTitle, "processing-leave", leave, "left"),
+  ).style({ display: () => phase.value === "error" || phase.value === "failed" ? "flex" : "none", gap: space.sm })
+
+  const cancelled = card(
+    label("Обработка остановлена, результат не сохранится.", 15),
+    label(input.kind === "new" ? "Снимки остались на экране съёмки — их можно отправить снова." : "Снимите комнату заново, когда будете готовы.",
+      14, color.textSecondary),
+    SecondaryButton(backTitle, "processing-done", leave, "left"),
+  ).style({ display: () => phase.value === "cancelled" ? "flex" : "none", gap: space.sm })
+
+  return UIScreen(
+    UIColumn(UIRow(
+      IconButton("Назад", "left", "processing-back", leave),
+      label("Обработка снимков", 20).style({ flex: 1 }),
+    ).style({ width: "100%", maxWidth: 640, alignSelf: "center", alignItems: "center", gap: space.sm }))
+      .style({ px: space.md, py: space.xs, pt: "safe-top", backgroundColor: color.surface, borderBottomWidth: 1, borderColor: color.border }),
+    UIScrollable(UIColumn(progress, waiting, problem, cancelled)
+      .style({ width: "100%", maxWidth: 640, alignSelf: "center", padding: space.md, gap: space.md, pb: space.section }))
+      .style({ flex: 1 }),
+  ).named("scan-processing").style({ backgroundColor: color.background, pb: "safe-bottom" })
+    .onOpen(() => {
+      alive = true
+      ticker = setInterval(() => { if (active()) now.value = Date.now() }, 1000)
+      spin = spinner.animateTo({ transform: ["rotate(0deg)", "rotate(360deg)"], duration: 950, easing: "linear", loop: true })
+      if (!started) { started = true; void run() }
+      else if (phase.peek() === "wait") void run()
+    })
+    .onClose(() => {
+      alive = false
+      generation++
+      if (ticker !== undefined) clearInterval(ticker)
+      spin?.cancel()
+    })
+}
