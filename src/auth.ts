@@ -12,26 +12,43 @@ import { Brand, Content, DetailScreen, Dialog, Field, Notice, PrimaryButton, Scr
 export const account = signal<Me | null | undefined>(undefined)
 /** Why the last account check failed; empty when it did not. */
 export const accountError = signal("")
+/** Bumped by every sign-in and sign-out: an answer to an older me() must not overwrite what happened since. */
+let accountChange = 0
 
 export async function refreshAccount() {
+  const asked = accountChange
   accountError.value = ""
   try {
-    account.value = await me()
+    const user = await me()
+    if (asked === accountChange) account.value = user
   } catch (error) {
+    if (asked !== accountChange) return
     if (error instanceof RpcError && error.status === 401) account.value = null
     else accountError.value = describeError(error, "Не удалось проверить вход.")
   }
 }
 
-/** A 401 while signed in means the session was revoked on another device. Returns true when it handled one. */
-export function handleSessionLoss(error: unknown) {
-  if (!(error instanceof RpcError) || error.status !== 401 || !account.peek()) return false
+/** The device is a guest now (sign-out, deleted account). */
+export function signedOut() {
+  accountChange++
   account.value = null
-  toast("Сеанс завершён. Войдите снова.")
+  accountError.value = ""
+}
+
+/**
+ * A 401 means this device is a guest: the session was revoked on another device, or the first check had not answered.
+ * Returns true when it was a 401.
+ */
+export function handleSessionLoss(error: unknown) {
+  if (!(error instanceof RpcError) || error.status !== 401) return false
+  const wasSignedIn = !!account.peek()
+  signedOut()
+  if (wasSignedIn) toast("Сеанс завершён. Войдите снова.")
   return true
 }
 
 function signedIn(user: Me) {
+  accountChange++
   account.value = user
   accountError.value = ""
   // Scans made as a guest on this device move to the account (Rust API). A failure leaves them with the guest session.

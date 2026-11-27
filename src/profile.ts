@@ -3,7 +3,7 @@
  * its owner), password, sign-out, account deletion, and the device's API server override under "Для разработчиков".
  */
 import { apiBase, setApiBaseOverride } from "./api/rust"
-import { account, accountError, handleSessionLoss, openSignIn, privacyText, refreshAccount } from "./auth"
+import { account, accountError, handleSessionLoss, openSignIn, privacyText, refreshAccount, signedOut } from "./auth"
 import { openPublication } from "./gallery"
 import { deleteAccount, setPassword, signOut } from "./server/auth.server"
 import { getProfile, listPublications, updateProfile } from "./server/gallery.server"
@@ -109,16 +109,20 @@ function guestView() {
   ]
 }
 
-function memberView(user: Me, signedOut: () => void) {
+/** `leave` returns to the welcome screen; `register` hands the page the refresh it runs whenever the tab is shown. */
+function memberView(user: Me, leave: () => void, register: (refresh: () => void) => void) {
   const stats = signal<Profile | null>(null)
   const section = signal<"own" | "favorites">("own")
   const loadStats = () => getProfile(null).then(profile => { stats.value = profile }, error => { handleSessionLoss(error) })
-  void loadStats()
   const own = pagedList<PublicationSummary>(after => listPublications({ search: null, room_type: null, sort: "new",
     favorites_only: false, author_id: user.user_id, after }))
   const favorites = pagedList<PublicationSummary>(after => listPublications({ search: null, room_type: null, sort: "new",
     favorites_only: true, author_id: null, after }))
-  void own.reload()
+  const refresh = () => {
+    void loadStats()
+    void (section.peek() === "own" ? own : favorites).reload(true)
+  }
+  register(refresh)
 
   const signOutFlow = async () => {
     const sure = await confirmSheet({ id: "signout", title: "Выйти из аккаунта?",
@@ -126,8 +130,8 @@ function memberView(user: Me, signedOut: () => void) {
     if (!sure) return
     try {
       await signOut()
-      account.value = null
       signedOut()
+      leave()
     } catch (error) {
       toast(describeError(error, "Не удалось выйти. Повторите попытку."))
     }
@@ -139,9 +143,9 @@ function memberView(user: Me, signedOut: () => void) {
     if (!sure) return
     try {
       await deleteAccount()
-      account.value = null
-      toast("Аккаунт удалён")
       signedOut()
+      toast("Аккаунт удалён")
+      leave()
     } catch (error) {
       toast(describeError(error, "Не удалось удалить аккаунт."))
     }
@@ -202,13 +206,20 @@ export function profilePage(options: { signedOut: () => void }) {
     const user = account.value
     return user === undefined ? "unknown" : user === null ? "guest" : user.user_id
   })
+  // The member's stats and lists load while the tab is shown: when it opens, and when a sign-in happens on it.
+  let shown = false
+  let refreshMember: (() => void) | null = null
   const body = UIColumn(() => {
     const who = identity.value
+    refreshMember = null
     if (who === "unknown") return accountError.value
       ? [LoadFailed(accountError.value, "profile-retry", () => { void refreshAccount() })]
       : [InlineLoading("Проверяем вход…")]
     const user = account.peek()
-    return user ? memberView(user, options.signedOut) : guestView()
+    return user ? memberView(user, options.signedOut, refresh => {
+      refreshMember = refresh
+      if (shown) refresh()
+    }) : guestView()
   }).style({ gap: space.md })
   return UIScreen(UIScrollable(Content(720,
     heading("Профиль"),
@@ -216,4 +227,6 @@ export function profilePage(options: { signedOut: () => void }) {
     developerSection(),
     Notice(privacyText, "shield"),
   )).named("profile-scroll").style({ flexGrow: 1 })).named("profile").style({ backgroundColor: color.background, pt: "safe-top" })
+    .onOpen(() => { shown = true; refreshMember?.() })
+    .onClose(() => { shown = false })
 }

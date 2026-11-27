@@ -45,6 +45,7 @@
     { "client": "member", "tap": "password-skip", "expect": { "screen": "spaces", "node": "spaces-empty" } },
     { "client": "member", "tap": "tab-profile", "expect": { "screen": "profile", "node": "profile-card", "text": "user@movelogic.test" } },
     { "client": "member", "expect": { "text": "Анна", "node": "profile-signout" } },
+    { "client": "member", "expect": { "text": "0 публикаций · 0 отметок «нравится»" } },
     { "client": "member", "tap": "profile-edit", "expect": { "node": "profile-nickname" } },
     { "client": "member", "type": "profile-nickname", "text": "Анна К." },
     { "client": "member", "type": "profile-bio", "text": "Переставляю мебель по выходным." },
