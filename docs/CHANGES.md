@@ -27,6 +27,10 @@ Times are Moscow time. The LeCodes48 contest stage starts on 2026-11-27 at 20:00
 
 - `src/scene/types.ts`, `src/server/types.ts`, typed stubs for scene validation/geometry/conversion/demo, the Rust API client, LeCodes server functions, `openSceneEditor`, `publishScreen`. App compiles, 2 flows pass.
 
+### Commit identity (19:03)
+
+- Repository Git identity set to `coder-smookki <medved3loy@yandex.ru>` (worktrees share it). Earlier commits carry the unconfigured machine identity `smokkkkiiii@MacBook-Air-smokkkkiiii.local`; by the user's decision they are rewritten once, after the Rust and workflow branches are merged (author and committer only, dates kept), followed by one force-push of `movelogic-v2` and an update of the commit IDs quoted in these docs.
+
 ### In progress
 
 - Rust API v2 (durable jobs, token auth, previews) by a subagent in a separate worktree.
