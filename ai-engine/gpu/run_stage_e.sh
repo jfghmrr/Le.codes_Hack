@@ -41,6 +41,7 @@ run gd-v2-val --split val --detector gdino --prompts v2
 ext() { name=$1; shift; $G bench/lvis_bench.py extended $LV "$@" --save-dets $R/$name.dets.json --out $R/$name.json > $R/$name.log 2>&1; echo "== $name $?"; }
 ext ext-val-val2017 --split val --source val2017 --check-v2 614
 ext ext-val-all --split val --source all --check-v2 0
+ext ext-val-val2017-nano --split val --source val2017 --model rf-detr-seg-nano --check-v2 614
 run owl-v1-test --split test --detector owlv2 --prompts v1 --masks sam2 --thresholds-from $R/owl-v1-val.json
 ext ext-test-val2017 --split test --source val2017 --check-v2 627
 ext ext-test-all --split test --source all --check-v2 0

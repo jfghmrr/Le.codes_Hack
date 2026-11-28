@@ -40,6 +40,7 @@ decoder 16 boxes at a time. On the Grounding DINO val run this lowered peak rese
   dining_table P 0.895, R 0.304 (56); television P 0.932, R 0.922 (192); refrigerator P 0.931, R 0.763 (211);
   stool P 0.909, R 0.676 (74); ottoman P 0.909, R 0.556 (18); cupboard P 0.788, R 0.374 (179).
   On the 627 val2017 test images only, desk precision is 0.698 (46 instances), just under the category bar.
+- With Seg Nano as the v2 segmenter (val, 614 val2017-sourced images) the extended labels come out almost the same: television P 0.940, R 0.922; refrigerator P 0.943, R 0.926; desk P 0.761, R 0.673; armchair P 0.867, R 0.520 (25). v2 parity held on all 614 images.
 - Refinement: on val (all images) 211 v2 chairs or sofas were refined to armchair, and the armchair result
   through the pass (P 0.855, R 0.637) matches OWLv2 alone (P 0.868, R 0.647).
 - v2 output unchanged: on all 1241 val2017-sourced val and test images, `Segmenter.detect` gave exactly the v2

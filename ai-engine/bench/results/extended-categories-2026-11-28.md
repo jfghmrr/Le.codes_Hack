@@ -44,6 +44,7 @@ decoder 16 boxes at a time. On the Grounding DINO val run this lowered peak rese
   dining_table P 0.895, R 0.304 (56); television P 0.932, R 0.922 (192); refrigerator P 0.931, R 0.763 (211);
   stool P 0.909, R 0.676 (74); ottoman P 0.909, R 0.556 (18); cupboard P 0.788, R 0.374 (179).
   On the 627 val2017 test images only, desk precision is 0.698 (46 instances), just under the category bar.
+- With Seg Nano as the v2 segmenter (val, 614 val2017-sourced images) the extended labels come out almost the same: television P 0.940, R 0.922; refrigerator P 0.943, R 0.926; desk P 0.761, R 0.673; armchair P 0.867, R 0.520 (25). v2 parity held on all 614 images.
 - Refinement: on val (all images) 211 v2 chairs or sofas were refined to armchair, and the armchair result
   through the pass (P 0.855, R 0.637) matches OWLv2 alone (P 0.868, R 0.647).
 - v2 output unchanged: on all 1241 val2017-sourced val and test images, `Segmenter.detect` gave exactly the v2
@@ -323,6 +324,28 @@ Cost: {"latency_ms_per_image": {"n": 614, "p50": 50.23, "p95": 77.87, "max": 94.
 | chair | 424 | 0.914 | 0.276 | 0.424 | {} |
 | bed | 41 | 0.886 | 0.756 | 0.816 | {} |
 | table | 76 | 0.816 | 0.408 | 0.544 | {} |
+| dining_table | 27 | 1.000 | 0.370 | 0.540 | {} |
+| coffee_table | 29 | 1.000 | 0.724 | 0.840 | {} |
+| stool | 8 | 0.857 | 0.750 | 0.800 | {} |
+| ottoman | 5 | 1.000 | 0.800 | 0.889 | {} |
+
+## End to end: extended pass with Seg Nano (the CPU production segmenter), val, val2017-sourced images
+
+Cost: {"latency_ms_per_image": {"n": 614, "p50": 50.8, "p95": 79.32, "max": 93.55}, "mask_latency_ms_per_image": null, "v2_latency_ms_per_image": {"n": 614, "p50": 11.86, "p95": 15.02, "max": 28.12}, "vram_mib": {"max_allocated": 1468.9, "max_reserved": 1946.0}, "peak_rss_mib": 2627.0, "images": 614, "hash_mismatches": [], "git_sha": "wip-e", "v2_check": {"images": 614, "changed": 0}, "emitted": {"new:armchair": 20, "new:coffee_table": 42, "new:cupboard": 220, "new:desk": 82, "new:dining_table": 26, "new:ottoman": 13, "new:refrigerator": 61, "new:stool": 24, "new:television": 98, "refined:armchair": 53, "refined:coffee_table": 9, "refined:desk": 6, "refined:dining_table": 15, "refined:stool": 8, "v2:bed": 45, "v2:chair": 333, "v2:sofa": 74, "v2:table": 119}}.
+
+| label | support | P | R | F1 | confused with |
+|---|---|---|---|---|---|
+| armchair | 25 | 0.867 | 0.520 | 0.650 | {} |
+| cabinet | 214 | - | 0.000 | - | {} |
+| bookcase | 1 | - | 0.000 | - | {} |
+| dresser | 4 | - | 0.000 | - | {} |
+| desk | 52 | 0.761 | 0.673 | 0.714 | {"chair": 1} |
+| television | 51 | 0.940 | 0.922 | 0.931 | {} |
+| refrigerator | 54 | 0.943 | 0.926 | 0.935 | {} |
+| sofa | 52 | 0.921 | 0.673 | 0.778 | {} |
+| chair | 424 | 0.886 | 0.238 | 0.376 | {} |
+| bed | 41 | 0.857 | 0.732 | 0.789 | {} |
+| table | 76 | 0.765 | 0.342 | 0.473 | {} |
 | dining_table | 27 | 1.000 | 0.370 | 0.540 | {} |
 | coffee_table | 29 | 1.000 | 0.724 | 0.840 | {} |
 | stool | 8 | 0.857 | 0.750 | 0.800 | {} |

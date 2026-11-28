@@ -32,6 +32,7 @@ LVIS_RUNS = {  # file stem -> description
 }
 EXT_RUNS = {
     "ext-val-val2017": "extended pass, val, val2017-sourced images (RF-DETR never trained on them)",
+    "ext-val-val2017-nano": "extended pass with Seg Nano (the CPU production segmenter), val, val2017-sourced images",
     "ext-val-all": "extended pass, val, all images (RF-DETR saw the train2017 ones in training)",
     "ext-test-val2017": "extended pass, test (once), val2017-sourced images",
     "ext-test-all": "extended pass, test (once), all images",

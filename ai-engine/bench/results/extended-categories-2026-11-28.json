@@ -3075,6 +3075,288 @@
     }
    }
   },
+  "ext-val-val2017-nano": {
+   "what": "extended pass with Seg Nano (the CPU production segmenter), val, val2017-sourced images",
+   "manifest_sha256": "50577630a37c54c40ddb5ce06e6d428fe9150fc2c31e0f196d621cf69d0cb602",
+   "thresholds": "as emitted",
+   "cost": {
+    "latency_ms_per_image": {
+     "n": 614,
+     "p50": 50.8,
+     "p95": 79.32,
+     "max": 93.55
+    },
+    "mask_latency_ms_per_image": null,
+    "v2_latency_ms_per_image": {
+     "n": 614,
+     "p50": 11.86,
+     "p95": 15.02,
+     "max": 28.12
+    },
+    "vram_mib": {
+     "max_allocated": 1468.9,
+     "max_reserved": 1946.0
+    },
+    "peak_rss_mib": 2627.0,
+    "images": 614,
+    "hash_mismatches": [],
+    "git_sha": "wip-e",
+    "v2_check": {
+     "images": 614,
+     "changed": 0
+    },
+    "emitted": {
+     "new:armchair": 20,
+     "new:coffee_table": 42,
+     "new:cupboard": 220,
+     "new:desk": 82,
+     "new:dining_table": 26,
+     "new:ottoman": 13,
+     "new:refrigerator": 61,
+     "new:stool": 24,
+     "new:television": 98,
+     "refined:armchair": 53,
+     "refined:coffee_table": 9,
+     "refined:desk": 6,
+     "refined:dining_table": 15,
+     "refined:stool": 8,
+     "v2:bed": 45,
+     "v2:chair": 333,
+     "v2:sofa": 74,
+     "v2:table": 119
+    }
+   },
+   "mask_quality": {
+    "n": 378,
+    "mask_iou_median": 0.8267,
+    "filled_box_iou_median": 0.5875
+   },
+   "per_label": {
+    "armchair": {
+     "support": 25,
+     "box_AP": 0.488,
+     "box_AP50": 0.5191,
+     "mask_AP": 0.3912,
+     "threshold": 0.0,
+     "precision": 0.8667,
+     "recall": 0.52,
+     "f1": 0.65,
+     "agnostic_precision": 0.8667,
+     "confused_with": {},
+     "decision_rule": "none"
+    },
+    "wardrobe": {
+     "support": 0,
+     "box_AP": null,
+     "box_AP50": null,
+     "mask_AP": null,
+     "threshold": 0.0,
+     "precision": null,
+     "recall": null,
+     "f1": null,
+     "agnostic_precision": null,
+     "confused_with": {},
+     "decision_rule": "none"
+    },
+    "cabinet": {
+     "support": 214,
+     "box_AP": 0.0,
+     "box_AP50": 0.0,
+     "mask_AP": 0.0,
+     "threshold": 0.0,
+     "precision": null,
+     "recall": 0.0,
+     "f1": null,
+     "agnostic_precision": null,
+     "confused_with": {},
+     "decision_rule": "none"
+    },
+    "cupboard": {
+     "support": 0,
+     "box_AP": null,
+     "box_AP50": null,
+     "mask_AP": null,
+     "threshold": 0.0,
+     "precision": null,
+     "recall": null,
+     "f1": null,
+     "agnostic_precision": null,
+     "confused_with": {},
+     "decision_rule": "none"
+    },
+    "bookcase": {
+     "support": 1,
+     "box_AP": 0.0,
+     "box_AP50": 0.0,
+     "mask_AP": 0.0,
+     "threshold": 0.0,
+     "precision": null,
+     "recall": 0.0,
+     "f1": null,
+     "agnostic_precision": null,
+     "confused_with": {},
+     "decision_rule": "none"
+    },
+    "dresser": {
+     "support": 4,
+     "box_AP": 0.0,
+     "box_AP50": 0.0,
+     "mask_AP": 0.0,
+     "threshold": 0.0,
+     "precision": null,
+     "recall": 0.0,
+     "f1": null,
+     "agnostic_precision": null,
+     "confused_with": {},
+     "decision_rule": "none"
+    },
+    "desk": {
+     "support": 52,
+     "box_AP": 0.4285,
+     "box_AP50": 0.6346,
+     "mask_AP": 0.1825,
+     "threshold": 0.0,
+     "precision": 0.7609,
+     "recall": 0.6731,
+     "f1": 0.7143,
+     "agnostic_precision": 0.7826,
+     "confused_with": {
+      "chair": 1
+     },
+     "decision_rule": "category"
+    },
+    "television": {
+     "support": 51,
+     "box_AP": 0.7615,
+     "box_AP50": 0.92,
+     "mask_AP": 0.7725,
+     "threshold": 0.0,
+     "precision": 0.94,
+     "recall": 0.9216,
+     "f1": 0.9307,
+     "agnostic_precision": 0.94,
+     "confused_with": {},
+     "decision_rule": "category"
+    },
+    "refrigerator": {
+     "support": 54,
+     "box_AP": 0.8351,
+     "box_AP50": 0.9208,
+     "mask_AP": 0.8285,
+     "threshold": 0.0,
+     "precision": 0.9434,
+     "recall": 0.9259,
+     "f1": 0.9346,
+     "agnostic_precision": 0.9434,
+     "confused_with": {},
+     "decision_rule": "category"
+    },
+    "sofa": {
+     "support": 52,
+     "box_AP": 0.5815,
+     "box_AP50": 0.6733,
+     "mask_AP": 0.4103,
+     "threshold": 0.0,
+     "precision": 0.9211,
+     "recall": 0.6731,
+     "f1": 0.7778,
+     "agnostic_precision": 0.9211,
+     "confused_with": {},
+     "decision_rule": "category"
+    },
+    "chair": {
+     "support": 424,
+     "box_AP": 0.1549,
+     "box_AP50": 0.2292,
+     "mask_AP": 0.0964,
+     "threshold": 0.0,
+     "precision": 0.886,
+     "recall": 0.2382,
+     "f1": 0.3755,
+     "agnostic_precision": 0.886,
+     "confused_with": {},
+     "decision_rule": "obstacle"
+    },
+    "bed": {
+     "support": 41,
+     "box_AP": 0.3995,
+     "box_AP50": 0.7245,
+     "mask_AP": 0.2965,
+     "threshold": 0.0,
+     "precision": 0.8571,
+     "recall": 0.7317,
+     "f1": 0.7895,
+     "agnostic_precision": 0.8571,
+     "confused_with": {},
+     "decision_rule": "category"
+    },
+    "table": {
+     "support": 76,
+     "box_AP": 0.2048,
+     "box_AP50": 0.3139,
+     "mask_AP": 0.0901,
+     "threshold": 0.0,
+     "precision": 0.7647,
+     "recall": 0.3421,
+     "f1": 0.4727,
+     "agnostic_precision": 0.7647,
+     "confused_with": {},
+     "decision_rule": "subtype"
+    },
+    "dining_table": {
+     "support": 27,
+     "box_AP": 0.3233,
+     "box_AP50": 0.3762,
+     "mask_AP": 0.1539,
+     "threshold": 0.0,
+     "precision": 1.0,
+     "recall": 0.3704,
+     "f1": 0.5405,
+     "agnostic_precision": 1.0,
+     "confused_with": {},
+     "decision_rule": "none"
+    },
+    "coffee_table": {
+     "support": 29,
+     "box_AP": 0.6621,
+     "box_AP50": 0.7228,
+     "mask_AP": 0.4299,
+     "threshold": 0.0,
+     "precision": 1.0,
+     "recall": 0.7241,
+     "f1": 0.84,
+     "agnostic_precision": 1.0,
+     "confused_with": {},
+     "decision_rule": "none"
+    },
+    "stool": {
+     "support": 8,
+     "box_AP": 0.5468,
+     "box_AP50": 0.7341,
+     "mask_AP": 0.2526,
+     "threshold": 0.0,
+     "precision": 0.8571,
+     "recall": 0.75,
+     "f1": 0.8,
+     "agnostic_precision": 0.8571,
+     "confused_with": {},
+     "decision_rule": "none"
+    },
+    "ottoman": {
+     "support": 5,
+     "box_AP": 0.7558,
+     "box_AP50": 0.802,
+     "mask_AP": 0.7426,
+     "threshold": 0.0,
+     "precision": 1.0,
+     "recall": 0.8,
+     "f1": 0.8889,
+     "agnostic_precision": 1.0,
+     "confused_with": {},
+     "decision_rule": "none"
+    }
+   }
+  },
   "ext-val-all": {
    "what": "extended pass, val, all images (RF-DETR saw the train2017 ones in training)",
    "manifest_sha256": "50577630a37c54c40ddb5ce06e6d428fe9150fc2c31e0f196d621cf69d0cb602",
