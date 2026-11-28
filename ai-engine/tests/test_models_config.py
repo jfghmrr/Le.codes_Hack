@@ -105,6 +105,9 @@ def test_registry_resolution_and_block_match_rfdetr_configs():
 def test_threshold_defaults_to_the_selected_models_registry_value():
     for name, spec in SEG_MODELS.items():
         assert config_from_env({"MOVELOGIC_SEG_MODEL": name}).seg_threshold == spec.threshold
+    # values chosen on val in stage C (bench/results/detector-stage-c-2026-11-28.md); production Nano stays at 0.35
+    assert {n: s.threshold for n, s in SEG_MODELS.items()} == {
+        "rf-detr-seg-nano": 0.35, "rf-detr-seg-small": 0.36, "rf-detr-seg-medium": 0.35, "rf-detr-seg-large": 0.33}
     assert config_from_env({"MOVELOGIC_SEG_MODEL": "rf-detr-seg-small", "MOVELOGIC_SEG_THRESHOLD": "0.5"}).seg_threshold == 0.5
 
 

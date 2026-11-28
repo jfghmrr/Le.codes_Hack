@@ -38,11 +38,13 @@ class SegModelSpec:
 # RF-DETR Seg variants that may be selected with MOVELOGIC_SEG_MODEL. Only the nano checkpoint ships in the
 # production image; the others are fetched for experiments (see models.json for URL, size, checksum, licence).
 # XLarge/2XLarge are left out: their licence wording differs between rfdetr's README and FAQ (models.json).
+# Thresholds other than Nano's come from the stage C rule on the COCO indoor-4 val split (bench/README.md); Nano keeps
+# the production 0.35 (the rule's 0.36 was 0.0008 F1 better, which is not a reason to move production).
 SEG_MODELS: dict[str, SegModelSpec] = {
-    "rf-detr-seg-nano": SegModelSpec("RFDETRSegNano", "rf-detr-seg-nano.pt", 312, 12),
-    "rf-detr-seg-small": SegModelSpec("RFDETRSegSmall", "rf-detr-seg-small.pt", 384, 24),
-    "rf-detr-seg-medium": SegModelSpec("RFDETRSegMedium", "rf-detr-seg-medium.pt", 432, 24),
-    "rf-detr-seg-large": SegModelSpec("RFDETRSegLarge", "rf-detr-seg-large.pt", 504, 24),
+    "rf-detr-seg-nano": SegModelSpec("RFDETRSegNano", "rf-detr-seg-nano.pt", 312, 12, 0.35),
+    "rf-detr-seg-small": SegModelSpec("RFDETRSegSmall", "rf-detr-seg-small.pt", 384, 24, 0.36),
+    "rf-detr-seg-medium": SegModelSpec("RFDETRSegMedium", "rf-detr-seg-medium.pt", 432, 24, 0.35),
+    "rf-detr-seg-large": SegModelSpec("RFDETRSegLarge", "rf-detr-seg-large.pt", 504, 24, 0.33),
 }
 DEFAULT_SEG_MODEL = "rf-detr-seg-nano"
 DEVICE_CHOICES = ("cpu", "cuda", "auto")
