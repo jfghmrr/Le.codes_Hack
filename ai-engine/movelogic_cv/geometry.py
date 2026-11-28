@@ -174,7 +174,12 @@ def fit_floor(points: np.ndarray, normals: np.ndarray, normals_ok: np.ndarray, v
     # Floor: the lowest (largest camera height) plane with real support, parallel to the strongest.
     reference = max(planes, key=lambda p: p[0])[1]
     usable = [p for p in planes if p[0] >= 0.25 * strongest and p[1] @ reference > math.cos(math.radians(8)) and p[2] > 0.3]
-    count, n, d = max(usable or planes, key=lambda p: p[2])
+    # The fallback keeps the camera-above-floor rule too: the SVD refit can move a plane that RANSAC accepted at
+    # d >= 0.25 to d <= 0 (seen on a real photo: camera_height_m -0.001, which the contract rejects).
+    usable = usable or [p for p in planes if p[2] > 0.3]
+    if not usable:
+        return None
+    count, n, d = max(usable, key=lambda p: p[2])
     if d > 3.5:
         return None
     full_tol = 0.02 + 0.015 * points[..., 2]
