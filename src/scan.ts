@@ -322,7 +322,8 @@ export function scanScreen(target?: ScanDestination, fromGallery = false) {
     ).named("scan-photo-preview").style({ backgroundColor: color.background, pt: "safe-top", pb: "safe-bottom" }))
   }
   const tile = (photo: Photo, i: number) => UIColumn(
-    UIButton(UIImage(photo.file).style({ width: "100%", height: "100%", objectFit: "cover", pointerEvents: "none" }))
+    UIButton(UIColumn(UIImage(photo.file).style({ width: "100%", height: "100%", objectFit: "cover" }))
+      .style({ width: "100%", height: "100%", pointerEvents: "none" }))
       .named(`preview-photo-${i}`).onClick(() => showPhoto(photo, i)).style({ width: "100%", height: "100%" }),
     label(`${i + 1}`, 12, color.surface).style({ position: "absolute", left: 8, top: 8, backgroundColor: overlay, px: 6, py: 1,
       borderRadius: 6, fontWeight: "700" }),

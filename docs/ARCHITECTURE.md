@@ -26,7 +26,7 @@ Rust API (Axum, Tokio, SQLx)  ── internal HTTP + worker key ──►  Pytho
 
 ## Decisions
 
-- **Studio V6.4 UI.** `src/ui.ts` centralizes the palette, Inter, spacing, shared SVG controls, and centered assistant header. The welcome illustration and assistant icons come from the approved V6.4 SVG export. `src/studio-plan.ts` derives isometric card thumbnails from the saved footprint geometry. The editor viewport accounts for both tablet side panels when fitting the live scene.
+- **Studio V6.4 UI.** `src/ui.ts` centralizes the palette, Inter, spacing, shared SVG controls, and centered assistant header. The welcome, assistant and scan processing artwork comes from the approved V6.4 SVG export. `src/studio-plan.ts` derives isometric card thumbnails from the saved footprint geometry. The editor viewport accounts for both tablet side panels when fitting the live scene.
 - **Capture layout.** The scan screen keeps its image selection and optional size inputs in the same screen state. Instructions, measurements and privacy use compact disclosure rows. The send action remains fixed below the scroll content after a photo is added.
 - **Identity and user data live on the LeCodes platform.** The platform provides guest sessions, email codes sent by its own mailer, password sign-in, a per-project database and server functions. This removes SMTP and password storage from our server and makes the product depend on LeCodes for more than UI. Yandex ID would need OAuth credentials that are not available; it is not shown.
 - **Photos never pass through LeCodes.** Server functions cannot read uploaded file bytes, and LeCodes stored-file URLs are public. The app uploads photos straight to the Rust API over HTTPS with a short-lived token from `apiToken()`.

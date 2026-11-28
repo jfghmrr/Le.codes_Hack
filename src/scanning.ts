@@ -7,7 +7,7 @@ import { describeError, plural, scanFailure } from "./review-copy"
 import { reviewScreen } from "./review"
 import type { ScanDestination } from "./server/types"
 import { keyed } from "./review-ui"
-import { IconButton, PrimaryButton, SecondaryButton, StudioRoom, card, color, icon, label, space } from "./ui"
+import { PrimaryButton, ScreenHeader, SecondaryButton, TextButton, card, color, icon, label, space } from "./ui"
 
 const ACTIVE_KEY = "movelogic.scan.active.v2"
 
@@ -185,63 +185,62 @@ export function processingScreen(input: ProcessingInput) {
   const headline = () => {
     const s = status.value
     switch (phase.value) {
-      case "upload": return `Отправляем ${photos(total.value)}`
-      case "wait": return !s ? "Проверяем состояние обработки" : s.state === "queued" ? "Ждём очереди" : `Обрабатываем ${photos(total.value)}`
+      case "upload": return "Загружаем фотографии"
+      case "wait": return !s ? "Проверяем состояние обработки" : s.state === "queued" ? "Ждём очереди" : "Создаём модель"
       case "error": return "Обработка прервалась"
       case "failed": return "Не удалось обработать снимки"
       case "cancelled": return "Обработка отменена"
     }
   }
 
-  const stepRow = (title: string, step: Step, name: string) => UIRow(
-    step === "done" ? icon("check", color.accent, 20)
-      : UIColumn().style({ width: 12, height: 12, margin: 4, borderRadius: 6, borderWidth: 2,
-        borderColor: step === "current" ? color.accent : color.disabled,
-        backgroundColor: step === "current" ? color.accent : color.surface }),
-    label(title, 15, step === "pending" ? color.textSecondary : color.textPrimary)
-      .style({ fontWeight: step === "current" ? "600" : "400", flex: 1 }),
-  ).named(name).style({ gap: space.sm, alignItems: "center", minHeight: 32 })
+  const stepRow = (title: string, step: Step, name: string, image: Parameters<typeof UIImage>[0]) => UIRow(
+    UIImage(image).style({ width: 40, height: 40, flexShrink: 0 }),
+    UIColumn(
+      label(title, 14).style({ fontWeight: "600" }),
+      label(step === "done" ? "Готово" : step === "current" ? "В процессе" : "Ожидает", 12, color.textSecondary),
+    ).style({ flex: 1, gap: space.xxs }),
+    step === "done" ? icon("check", color.textSecondary, 18) : null,
+  ).named(name).style({ gap: space.sm, alignItems: "center", minHeight: 66, py: space.sm, borderBottomWidth: 1, borderColor: color.border })
 
   const stepStates = computed(() => {
     const s = status.value, p = phase.value
     const at = s?.stage ? stageOrder.indexOf(s.stage) : -1
     const uploaded: Step = p === "upload" ? "current" : known.value || s ? "done" : "pending"
-    return [uploaded, ...stageOrder.map((_, i): Step => {
-      if (s?.state === "ready") return "done"
-      if (s?.state === "running") return i < at ? "done" : i === at ? "current" : "pending"
-      return "pending"
-    })]
+    const buildingAt = stageOrder.indexOf("geometry")
+    const recognition: Step = s?.state === "ready" || at >= buildingAt ? "done" : at >= 0 ? "current" : "pending"
+    const building: Step = s?.state === "ready" ? "done" : at >= buildingAt ? "current" : "pending"
+    return [uploaded, recognition, building]
   })
-  // Polling repeats the same status: the rows are built again only when a step changes. A loop, not .map: a mapped
-  // children binding would reuse a row by its stage name, while a row's look depends on the status.
   const steps = UIColumn(keyed(() => stepStates.value.join(","), () => {
-    const states = stepStates.peek()
-    const rows: UINode[] = [stepRow("Отправляем снимки на сервер", states[0], "step-upload")]
-    stageOrder.forEach((stage, i) => { rows.push(stepRow(stageNames[stage], states[i + 1], `step-${stage}`)) })
-    return rows
-  })).style({ gap: space.xxs })
+    const [uploaded, recognition, building] = stepStates.peek()
+    return [
+      stepRow("Загрузка фотографий", uploaded, "step-upload", asset("../assets/v64/processing-upload.svg")),
+      stepRow("Распознавание мебели", recognition, "step-recognition", asset("../assets/v64/processing-recognition.svg")),
+      stepRow("Построение сцены", building, "step-scene", asset("../assets/v64/processing-scene.svg")),
+    ]
+  })).style({ display: () => active() ? "flex" : "none" })
 
-  const progress = card(
-    UIColumn(StudioRoom(185)).style({ display: () => active() ? "flex" : "none" }),
+  const progress = UIColumn(
+    UIImage(asset("../assets/v64/processing-room.svg")).style({ width: "100%", height: 218, objectFit: "contain",
+      display: () => active() ? "flex" : "none" }),
     UIRow(
-      UIColumn(spinner).style({ display: () => active() ? "flex" : "none" }),
-      icon("alert", color.error, 26).style({ display: () => phase.value === "error" || phase.value === "failed" ? "flex" : "none" }),
       UIColumn(
-        label(headline, 20).named("processing-title"),
-        label(() => [`Прошло ${elapsed(now.value - startedAt.value)}`, queueText(status.value)].filter(Boolean).join(" · "), 14, color.textSecondary)
+        label(headline, 27).named("processing-title").style({ fontWeight: "700" }),
+        label("Обработка идёт на сервере.", 14, color.textSecondary).style({ display: () => active() ? "flex" : "none" }),
+        label(() => {
+          const current = status.value?.stage
+          return [photos(total.value), current && stageNames[current], queueText(status.value), elapsed(now.value - startedAt.value)].filter(Boolean).join(" · ")
+        }, 12, color.textSecondary)
           .named("processing-meta").style({ display: () => active() ? "flex" : "none" }),
       ).style({ flex: 1, gap: space.xxs }),
+      UIColumn(spinner).style({ display: () => active() ? "flex" : "none" }),
     ).style({ gap: space.sm, alignItems: "center" }),
     steps,
   ).style({ gap: space.md })
 
   const waiting = UIColumn(
-    label("Обработка идёт на сервере. Можно прекратить ожидание и вернуться позже: экран съёмки предложит продолжить.",
-      14, color.textSecondary),
-    label("Оригиналы снимков сервер удаляет после обработки.", 14, color.textSecondary),
     UIColumn(
-      SecondaryButton("Прекратить ожидание", "processing-stop", leave, "x"),
-      UIColumn(SecondaryButton("Отменить обработку", "processing-cancel", () => { askCancel.value = true }, "trash"))
+      UIColumn(SecondaryButton("Отменить", "processing-cancel", () => { askCancel.value = true }).style({ minHeight: 52 }))
         .style({ display: () => known.value && !askCancel.value ? "flex" : "none" }),
       card(
         label("Остановить обработку? Результат не сохранится.", 15),
@@ -250,6 +249,7 @@ export function processingScreen(input: ProcessingInput) {
           SecondaryButton("Нет", "processing-cancel-no", () => { askCancel.value = false }).style({ flex: 1 }),
         ).style({ gap: space.xs }),
       ).style({ display: () => askCancel.value ? "flex" : "none" }),
+      TextButton("Прекратить ожидание", "processing-stop", leave),
     ).style({ gap: space.xs }),
   ).style({ gap: space.sm, display: () => active() ? "flex" : "none" })
 
@@ -273,15 +273,11 @@ export function processingScreen(input: ProcessingInput) {
   ).style({ display: () => phase.value === "cancelled" ? "flex" : "none", gap: space.sm })
 
   return UIScreen(
-    UIColumn(UIRow(
-      IconButton("Назад", "left", "processing-back", leave),
-      label("Обработка снимков", 20).style({ flex: 1 }),
-    ).style({ width: "100%", maxWidth: 640, alignSelf: "center", alignItems: "center", gap: space.sm }))
-      .style({ px: space.md, py: space.xs, pt: "safe-top", backgroundColor: color.surface, borderBottomWidth: 1, borderColor: color.border }),
+    ScreenHeader("Обработка", "processing-back", leave),
     UIScrollable(UIColumn(progress, waiting, problem, cancelled)
-      .style({ width: "100%", maxWidth: 640, alignSelf: "center", padding: space.md, gap: space.md, pb: space.section }))
+      .style({ width: "100%", maxWidth: 640, alignSelf: "center", padding: space.xl, gap: space.md, pb: space.section }))
       .style({ flex: 1 }),
-  ).named("scan-processing").style({ backgroundColor: color.background, pb: "safe-bottom" })
+  ).named("scan-processing").style({ backgroundColor: color.background, pt: "safe-top", pb: "safe-bottom" })
     .onOpen(() => {
       alive = true
       ticker = setInterval(() => { if (active()) now.value = Date.now() }, 1000)

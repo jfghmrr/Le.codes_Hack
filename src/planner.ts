@@ -165,7 +165,7 @@ function diagnose(request: RouteRequest, status: PlanStatus): RouteProblem | und
     const id = item.object_id
     if (request.kind === "move" && id !== request.move?.object_id) continue
     const others = shapes.filter(other => other.object_id !== id)
-    const at = (pose: Pose) => {
+    const at = (pose: Pose): RouteProblem | undefined => {
       const polygon = rectFootprint(item.rect, pose)
       // Only report clear failures, leaving numerical ties and margin-only contact to the generic message.
       const wall = polygon.some(({ x, z }) => x < -POSITION_TOLERANCE_M || z < -POSITION_TOLERANCE_M ||
