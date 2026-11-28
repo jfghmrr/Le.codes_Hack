@@ -11,7 +11,7 @@ LeCodes app (TypeScript, LeCodes SDK)            LeCodes platform backend (per p
         │ HTTPS + Bearer token minted by apiToken()          mints mlt1 tokens (HMAC, env MOVELOGIC_API_SECRET)
         ▼
 Rust API (Axum, Tokio, SQLx)  ── internal HTTP + worker key ──►  Python CV worker (FastAPI, PyTorch, OpenCV)
-  scan jobs (PostgreSQL), private frame files,                    RF-DETR Seg Nano masks, Depth Anything V2
+  scan jobs (PostgreSQL), private frame files,                    RF-DETR Seg masks (Nano on CPU, Medium on GPU), Depth Anything V2
   signed preview URLs, route planner                              metric indoor depth, floor/walls, registration, fusion
 ```
 
@@ -21,7 +21,7 @@ Rust API (Axum, Tokio, SQLx)  ── internal HTTP + worker key ──►  Pytho
 | LeCodes backend | `src/server/*.server.ts` | identity, spaces with immutable sources and additional captures, variants with revisions, gallery, profiles, API tokens | guest and token flows verified locally; hosted sign-in delivery pending |
 | Shared scene core | `src/scene/*` | v2 validation, footprint geometry and SAT, proposal conversion, demo scene | integrated and tested |
 | Rust API | `backend/` | auth by token, scan upload and validation, durable jobs, previews, retention, proposal validation, planner | real local photo flow and PostgreSQL integration tests passed |
-| CV worker | `ai-engine/movelogic_cv/` | decode and EXIF, masks, depth, per-photo geometry, registration, fusion | both pinned models ran on a real photo locally; accuracy on measured rooms remains open |
+| CV worker | `ai-engine/movelogic_cv/` | decode and EXIF, masks, depth, per-photo geometry, registration, fusion, opt-in extended categories | profiles by environment: CPU + Seg Nano (production) and CUDA + Seg Medium (GPU image, staged on the RTX 4090 server, not in production); accuracy on measured rooms remains open |
 | Contracts | `contracts/` | JSON Schemas, conventions, golden fixtures shared by TS, Rust and Python | v2 in production; SceneProposal v3 (extended categories) implemented in all three runtimes, off by default |
 
 ## Decisions
@@ -38,6 +38,17 @@ Rust API (Axum, Tokio, SQLx)  ── internal HTTP + worker key ──►  Pytho
 - **Pretrained models only for now.** RF-DETR Seg Nano (Apache-2.0) and Depth Anything V2 Metric Indoor Small (Apache-2.0). Weights are pinned in `ai-engine/models.json` (URL, size, checksum) and fetched before the worker starts (`fetch_models.py`), never during a scan. Production runs Seg Nano on CPU. Stage C measured RF-DETR Seg Small/Medium/Large on the RTX 4090 and picked Seg Medium at 0.35 as the GPU candidate (`ai-engine/bench/results/detector-stage-c-2026-11-28.md`); it is selectable with `MOVELOGIC_SEG_MODEL` and is the default of the GPU image (`ai-engine/Dockerfile.gpu`), which is not deployed; production still runs Seg Nano on CPU. Seg XLarge/2XLarge are not used: rf-detr's README and FAQ word their licence differently (`models.json` `excluded`).
 - **CPU runtime on Linux x86-64.** The worker runs inference on the CPU, and the dependency lock selects CPU builds of PyTorch and torchvision on this deployment target. The Docker image skips the uv download cache. The GPU image installs the CUDA 13.4 builds of the same torch/torchvision versions from `ai-engine/gpu/requirements-cuda134.txt` (hashed) and everything else from `uv.lock`.
 - **Layout accessibility stays in the app.** `src/scene/accessibility.ts` derives a bounded 2D grid and opening checks from the saved scene documents. The comparison screen renders both layouts with the same 60 cm test width. The map does not alter either scene or provide input to the physical route planner.
+
+## Device and model profiles
+
+| Profile | Where | Settings | State |
+|---|---|---|---|
+| CPU | `ai-engine/Dockerfile`, `compose.yaml` | `MOVELOGIC_DEVICE` unset (`cpu`), `MOVELOGIC_SEG_MODEL` unset (Seg Nano, 0.35), extended categories off | production on `lecodes.lumnex.ru` |
+| GPU, single host | `ai-engine/Dockerfile.gpu` + `deploy/compose.gpu.yaml` | `cuda`, Seg Medium (0.35 from the registry), `MOVELOGIC_TORCH_THREADS=8`, weights mounted read-only and checked by sha256 | staged on the RTX 4090 server |
+| GPU, worker only | `deploy/compose.worker-gpu.yaml` on the GPU host, `deploy/compose.remote-worker.yaml` on the API host | as above; the API reaches the worker through a restricted SSH local forward and keeps the CPU worker as `vision-cpu` fallback | staged on the RTX 4090 server, left running on 127.0.0.1; switching production needs the owner |
+| Extended categories | any profile | `MOVELOGIC_EXTENDED_CATEGORIES=1` loads OWLv2 + SAM 2.1; used only for v3 requests (`MOVELOGIC_CV_PROPOSAL_VERSION=3` on the API) | off everywhere except a staging run |
+
+The choice of Seg Medium and the measurements behind each profile are in `ai-engine/bench/README.md` (model card).
 
 ## CV worker modules
 

@@ -10,6 +10,8 @@ Run from `ai-engine/` with the worker environment.
 
 
 Results are stored in `bench/results/` as JSON with the commit and machine. Real photos never enter the repository.
+Further sections: extended categories (LVIS, COCO indoor-6), the whole worker, staging through the Rust API, the GPU
+environment, the real-room format, and at the end the model card with the baseline-against-candidate table.
 
 ## COCO indoor-4 (`coco_bench.py`)
 
@@ -212,3 +214,34 @@ python -I bench/real_bench.py eval DATA_ROOT --manifest ~/movelogic-cv/data/real
 3. Choose an inner corner as the origin and describe it in `frame.origin`. Measure the floor outline, the room height and the doors and windows from that corner.
 4. For each piece of furniture measure width, depth and height, the distance of its footprint centre from the two walls through the origin, and its heading (which wall its front faces). Mark anything judged by eye as `estimated`.
 5. Put the photos and `truth.json` in `DATA_ROOT/<room-name>/` and run `real_manifest.py`.
+
+## Model card: CV worker, branch `feat/cv-gpu-quality` (2026-11-28)
+
+- **Intended use.** Turn 1–8 phone photos of one room into a draft SceneProposal: furniture masks, estimated sizes, positions and headings in metres, floor, walls and ceiling. Every value is `estimated`, `partial` or `prior` and must be confirmed by the person before the physical planner uses it. Not for measurement, safety decisions, or doors and windows (not detected).
+- **Version.** Worker `movelogic-cv 2.0.0`. Profiles: CPU (production today) RF-DETR Seg Nano at 0.35; GPU candidate `MOVELOGIC_DEVICE=cuda MOVELOGIC_SEG_MODEL=rf-detr-seg-medium` at 0.35 (registry), fp32 with the TF32 matmul rfdetr enables on CUDA. Depth: Depth Anything V2 Metric Indoor Small (revision `8078d68a`). Extended categories (opt-in): OWLv2 base patch16 ensemble (revision `cfd3195b`) with SAM 2.1 hiera-tiny (revision `de431c40`) masks. Checkpoints with URL, size, sha256 and licence source: `ai-engine/models.json`; all used weights are Apache-2.0. Seg XLarge/2XLarge are excluded (licence wording differs between the rf-detr README and FAQ).
+- **Classes.** v2 (what every client gets): chair, sofa (COCO couch), bed, table (COCO dining table). SceneProposal v3 (only on request, `MOVELOGIC_EXTENDED_CATEGORIES=1` and API gate 3; off in production): armchair and desk as canonical categories, coffee_table and dining_table as table subtypes, and canonical `unknown` obstacles with subtype television, refrigerator, stool, ottoman, cupboard. Not emitted: cabinet (failed the val rule), bookcase and dresser (fewer than 30 val instances), wardrobe and nightstand (no evaluation data).
+- **Training data.** None of ours: pretrained checkpoints only, no fine-tuning. RF-DETR was trained on COCO train2017, so LVIS images from train2017 are contaminated for it; OWLv2 was fine-tuned on LVIS base classes, so its LVIS numbers are not zero-shot.
+- **Evaluation data.** COCO val2017 indoor-4 (`manifests/coco-indoor4-v1.jsonl`, sha256 `28abb2a1…`; val 523 images / 1402 instances, test 525 / 1488), COCO indoor-6 (`coco-indoor6-v1.jsonl`, `ed65e2c1…`), LVIS v1 val furniture (`lvis-furniture-v1.jsonl`, `50577630…`; val 2489, test 2457 images), and ray-cast synthetic rooms (seeds 20@1000, 60@2000, 100@3000, 3 photos each). Splits are a salted image-id hash; test splits are evaluated once per final configuration. **No measured real room exists**, so there is no real-room accuracy; `real_bench.py` is ready for the format above.
+- **Uncertainty.** `uncertainty.position_m` includes a room-frame term; on synthetic rooms 95–98 % of centre errors fall inside it. It does not include the error of the assumed 26 mm focal length (no EXIF): with a true focal 1.1× the assumed one, position coverage falls to 0.83. With the current terms every synthetic object exceeds the evaluator's 0.25 m "usable without review" bound. Classification scores are not evidence of geometric accuracy.
+- **Hardware measured.** RTX 4090 24 GiB (driver 615.71.09, torch 2.15.0+cu134, CUDA 13.4) and the same server's CPU with 8 threads. The production host's CPU was not measured with these tools.
+
+### Baseline against candidate
+
+Baseline: `c090a54`, the production profile (Seg Nano 0.35 on CPU, geometry before stage D). Candidate: the branch tip (code as of `849ac16`; later commits are documentation), GPU profile Seg Medium 0.35. COCO numbers are single photos, synthetic numbers are synthetic rooms; neither is real-room accuracy.
+
+| Metric | Baseline | Candidate | Δ | Data / limit |
+|---|---|---|---|---|
+| Rooms / frames / GT objects | real: 0 / 0 / 0 | real: 0 / 0 / 0 | N/A | No measured rooms. Synthetic: 20 / 60 / 100 rooms × 3 photos, 55 / 168 / 273 objects. COCO indoor-4: val 523 images / 1402 instances, test 525 / 1488 |
+| bbox AP / mask AP (COCO indoor-4 test) | 0.455 / 0.355 | 0.491 / 0.378 | +0.036 / +0.023 (mask, paired 95 % CI +0.011 to +0.035) | val: 0.484 / 0.392 → 0.518 / 0.422. Test viewed 3 times (twice for Nano) plus a per-class bootstrap on the saved test detections, so it is no longer untouched for this choice |
+| Macro recall / precision at 0.35 (test) | 0.546 / 0.694 | 0.595 / 0.726 | +0.049 / +0.032 | micro 0.511 / 0.677 → 0.570 / 0.725; FP per image 0.69 → 0.61, FN per image 1.38 → 1.22 |
+| Per-class recall, v2 classes (test) | chair 0.524, sofa 0.589, bed 0.654, table 0.419 | chair 0.594, sofa 0.624, bed 0.704, table 0.460 | +0.070, +0.035, +0.050, +0.041 | Bed mask AP 0.477 → 0.466 (paired CI −4.1 to +1.5 points, not separable from zero). 81–903 instances per class |
+| Per-class recall, new classes (test, opt-in v3) | not detected | armchair 0.562, desk 0.808, coffee_table 0.761, dining_table 0.304, television 0.922, refrigerator 0.763, stool 0.676, ottoman 0.556, cupboard 0.374 | N/A | LVIS v1 federated, all 2457 test images, 18–211 instances (ottoman 18, low N); precision 0.764–0.967. Desk precision on val2017 test images only: 0.698 (46) |
+| Duplicates / merges / missed (synthetic, 20 / 60 / 100 rooms) | 2/5/5, 0/0/0, 1/5/3 | 1/4/3, 0/0/0, 1/2/0 | fewer duplicates and misses | Ground-truth masks; geometry only. Real rooms N/A |
+| Centre error median / p90 (synthetic, 100 rooms) | 0.317 / 0.658 m | 0.201 / 0.456 m | −0.116 / −0.202 m | 20 rooms: 0.237 / 0.504 → 0.164 / 0.317; 60: 0.320 / 0.675 → 0.211 / 0.418. Paired per room −13.0 cm (100), 95 % CI excludes 0 |
+| Width / depth error median / p90 (synthetic, 100 rooms) | 0.054 / 0.157, 0.058 / 0.174 m | 0.055 / 0.155, 0.060 / 0.185 m | about 0 (depth p90 +1.1 cm) | Sizes were not the target of the geometry changes |
+| Room size error median (synthetic) | 0.216 / 0.273 / 0.227 m | 0.093 / 0.133 / 0.160 m | −0.12 / −0.14 / −0.07 m | 20 / 60 / 100 rooms |
+| Registered fraction / pose residual | 0.983 / 0.972 / 0.990 | 0.983 / 0.972 / 0.990 | 0 | Pose residual is not aggregated by the bench (N/A). Registration unit test with a ±5 % depth warp: rotation error 7.5° → 1.7° (macOS) / 2.2° (Linux) |
+| Warm p50 / p95, 1 / 3 / 6 / 8 photos, whole worker | CPU Nano, 8 threads: 329/351, 1148/1228, 2212/2352, 2961/3137 ms | GPU Medium, v2: 163/211, 541/597, 1094/1231, 1366/1532 ms | 8 photos p50 −54 % (2.2×) | In-process `pipeline_bench.py` on the RTX 4090 server, branch code for both rows; CPU row 3 sets per size (low N), GPU 10. Through the Rust API on staging, 8 photos p50 1.68–1.86 s. CPU geometry is the largest stage on GPU (966 of 1864 ms, 8 photos with the extended pass) |
+| Peak VRAM / RSS | – / 1816 MiB | 428 / 924 MiB (allocated / reserved), 2747 MiB | VRAM +924 MiB reserved, RSS +931 MiB | With extended categories: 1398 / 1764 MiB, 2865 MiB. Staging (nvidia-smi): 1208–1382 MiB per worker process; total GPU memory stayed at about 1400 MiB over 148 further scans. 24 GiB card |
+| Schema pass / E2E pass | 37 / 40 answers valid (code before `6cfaa24`: floor fallback above the camera) | 40 / 40 per GPU profile, 12 / 12 CPU; 296 / 296 staging scans without error; `backend_e2e.py` passed in both GPU modes | +3 valid answers | Unrelated COCO photos, so this is contract validity and stability, not accuracy |
+| User corrections / time to usable scene | N/A | N/A | N/A | No phone test or user study was run; the iPhone check is pending |
