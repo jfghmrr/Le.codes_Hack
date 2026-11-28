@@ -28,10 +28,18 @@ use std::{
     collections::VecDeque,
     path::PathBuf,
     str::FromStr,
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicUsize, Ordering},
+    },
     time::Duration,
 };
-use tokio::{net::TcpListener, sync::watch, task::JoinHandle};
+use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt},
+    net::TcpListener,
+    sync::watch,
+    task::JoinHandle,
+};
 use uuid::Uuid;
 
 pub const SECRET: &[u8] = b"integration-secret-integration-secret";
@@ -176,6 +184,53 @@ async fn progress(Path(_job_id): Path<String>, headers: HeaderMap) -> Response {
     Json(json!({"stage": "depth"})).into_response()
 }
 
+/// A worker whose `/health` says ready but which closes the connection of
+/// every other request before answering, like a worker process killed in the
+/// middle of a job or a tunnel whose far side went away. Counts the
+/// reconstructions it dropped.
+#[derive(Clone, Default)]
+pub struct DyingVision {
+    dropped: Arc<AtomicUsize>,
+}
+
+impl DyingVision {
+    pub fn dropped(&self) -> usize {
+        self.dropped.load(Ordering::SeqCst)
+    }
+
+    async fn serve(self) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move {
+            while let Ok((mut socket, _)) = listener.accept().await {
+                let dropped = self.dropped.clone();
+                tokio::spawn(async move {
+                    let mut head = Vec::new();
+                    let mut buf = [0_u8; 4096];
+                    while !head.windows(4).any(|w| w == b"\r\n\r\n") {
+                        match socket.read(&mut buf).await {
+                            Ok(0) | Err(_) => return,
+                            Ok(n) => head.extend_from_slice(&buf[..n]),
+                        }
+                    }
+                    if head.starts_with(b"GET /health ") {
+                        let body = r#"{"status":"ready"}"#;
+                        let answer = format!(
+                            "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                            body.len()
+                        );
+                        let _ = socket.write_all(answer.as_bytes()).await;
+                    } else if head.starts_with(b"POST /v2/reconstruct ") {
+                        dropped.fetch_add(1, Ordering::SeqCst);
+                    }
+                    // Anything else, and every reconstruction, is closed without an answer.
+                });
+            }
+        });
+        origin
+    }
+}
+
 // ---- harness -------------------------------------------------------------------------------------
 
 pub struct Harness {
@@ -219,12 +274,21 @@ impl Harness {
         cors_origins: Vec<reqwest::header::HeaderValue>,
         proposal_version: Version,
     ) -> Option<Self> {
-        Self::start_full(workers, cors_origins, proposal_version, false).await
+        Self::start_full(workers, cors_origins, proposal_version, false, None).await
     }
 
     /// With a second fake worker as `MOVELOGIC_VISION_FALLBACK_ORIGIN`.
     pub async fn start_with_fallback(workers: Workers) -> Option<Self> {
-        Self::start_full(workers, vec![], Version::V2, true).await
+        Self::start_full(workers, vec![], Version::V2, true, None).await
+    }
+
+    /// The primary worker is a [`DyingVision`]; the fallback, a fake worker.
+    pub async fn start_with_dying_primary() -> Option<(Self, DyingVision)> {
+        let dying = DyingVision::default();
+        let origin = dying.clone().serve().await;
+        let harness =
+            Self::start_full(Workers::On, vec![], Version::V2, true, Some(origin)).await?;
+        Some((harness, dying))
     }
 
     async fn start_full(
@@ -232,6 +296,7 @@ impl Harness {
         cors_origins: Vec<reqwest::header::HeaderValue>,
         proposal_version: Version,
         with_fallback: bool,
+        primary_origin: Option<String>,
     ) -> Option<Self> {
         let Some(url) = std::env::var("MOVELOGIC_TEST_DATABASE_URL")
             .ok()
@@ -252,7 +317,10 @@ impl Harness {
         connection.close().await.unwrap();
 
         let vision = FakeVision::default();
-        let origin = vision.clone().serve().await;
+        let origin = match primary_origin {
+            Some(origin) => origin,
+            None => vision.clone().serve().await,
+        };
         let fallback = with_fallback.then(FakeVision::default);
         let fallback_origin = match &fallback {
             Some(fake) => Some(fake.clone().serve().await),

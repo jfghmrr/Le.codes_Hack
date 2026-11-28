@@ -116,10 +116,18 @@ fn transport_failure(error: &reqwest::Error) -> Reply {
             FailureCode::RecognitionUnavailable,
             "the CV worker is unreachable",
         ))
-    } else {
+    } else if error.is_builder() || error.is_redirect() {
         Reply::Refused(Failure::new(
             FailureCode::RecognitionUnavailable,
             format!("the CV worker request failed: {error}"),
+        ))
+    } else {
+        // The connection closed or broke before the whole answer arrived: the worker was restarted or killed
+        // mid-job, or the tunnel to it went away. The worker keeps nothing between requests, so another attempt
+        // is safe (at most MAX_ATTEMPTS, and a retry goes to a ready fallback).
+        Reply::Transient(Failure::new(
+            FailureCode::RecognitionUnavailable,
+            format!("the connection to the CV worker broke: {error}"),
         ))
     }
 }

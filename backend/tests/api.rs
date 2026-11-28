@@ -666,6 +666,38 @@ async fn a_retry_goes_to_a_ready_fallback_after_the_primary_failed_the_attempt()
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_connection_that_breaks_mid_request_is_retried() {
+    let Some((h, dying)) = Harness::start_with_dying_primary().await else {
+        return;
+    };
+    let fallback = h.fallback.clone().expect("fallback worker");
+    let owner = h.token("session-a", None);
+    // Found on the staging stack: a GPU worker killed in the middle of a job closed the connection before
+    // answering, and the scan failed at once although the worker keeps no state and the CPU fallback was
+    // ready. The attempt now counts as transient, so the retry goes to the ready fallback.
+    let (body, frames) = pair(61);
+    let (_, queued) = h.submit(&owner, &body, &frames).await;
+    let scan_id = queued["scan_id"].as_str().unwrap().to_owned();
+    let done = h.wait(&owner, &scan_id).await;
+    assert_eq!(done["state"], "ready", "{done}");
+    assert_eq!(h.attempts(&scan_id).await, 2);
+    assert_eq!((dying.dropped(), fallback.calls().len()), (1, 1));
+    // Without a ready fallback the same worker is tried again, at most MAX_ATTEMPTS times in total, and the
+    // scan then fails with a retryable error.
+    fallback.set_health("loading");
+    let (body, frames) = pair(62);
+    let (_, queued) = h.submit(&owner, &body, &frames).await;
+    let scan_id = queued["scan_id"].as_str().unwrap().to_owned();
+    let done = h.wait(&owner, &scan_id).await;
+    assert_eq!(done["state"], "failed", "{done}");
+    assert_eq!(done["error"]["code"], "RECOGNITION_UNAVAILABLE", "{done}");
+    assert_eq!(done["error"]["retryable"], true, "{done}");
+    assert_eq!(h.attempts(&scan_id).await, 3);
+    assert_eq!((dying.dropped(), fallback.calls().len()), (4, 1));
+    h.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn permanent_and_exhausted_failures_end_the_job() {
     let Some(h) = Harness::start(Workers::On).await else {
         return;
