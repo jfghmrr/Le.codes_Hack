@@ -407,14 +407,14 @@ class Reconstructor:
             mine = [v for v in votes if v.side == side]
             if mine:
                 values = np.array([v.offset for v in mine])
-                counts = np.array([v.count for v in mine], dtype=float)
+                counts = np.array([v.count / max(0.5, v.distance) ** 2 for v in mine], dtype=float)
                 order = np.argsort(values)
                 cumulative = np.cumsum(counts[order]) / counts.sum()
                 offset = float(values[order][min(len(values) - 1, int(np.searchsorted(cumulative, 0.5)))])
                 if len(cameras):  # a wall cannot stand behind a camera that looked at it
                     offset = min(offset, float((cameras @ d).min()) - 0.2)
                 offsets[side], status[side] = offset, "observed"
-                support[side] = round(min(1.0, counts.sum() / 3000.0), 3)
+                support[side] = round(min(1.0, sum(v.count for v in mine) / 3000.0), 3)
             else:
                 inside = float((interior @ d).min()) if len(interior) else 0.0
                 offsets[side], status[side] = inside - margin, "bounded"

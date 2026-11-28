@@ -208,6 +208,7 @@ class WallVote:
     side: int  # direction index in the reference Manhattan frame
     offset: float
     count: int
+    distance: float = 1.0  # from the photo's camera to the wall
 
 
 @dataclass
@@ -233,5 +234,5 @@ def wall_votes(manhattan: Manhattan, sim: Similarity, theta_ref: float) -> list[
         own = manhattan.direction(k)
         middle = wall.offset * own + wall.lateral_median * np.array([-own[1], own[0]])
         offset = float(ref_dir @ sim.apply_xz(middle))
-        votes.append(WallVote(side, offset, wall.count))
+        votes.append(WallVote(side, offset, wall.count, sim.scale * abs(wall.offset)))
     return votes

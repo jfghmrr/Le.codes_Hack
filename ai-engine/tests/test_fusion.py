@@ -146,3 +146,14 @@ def test_wall_votes_project_the_wall_points_on_the_reference_direction():
     aligned = Manhattan(theta=0.0, walls={0: wall}, support=1000)
     (vote,) = wall_votes(aligned, Similarity(1.1, 0.0, 0.3, -0.2), 0.0)
     assert math.isclose(vote.offset, 1.1 * -2.0 + 0.3)
+
+
+def test_nearer_wall_observation_outweighs_a_far_one_with_more_points():
+    from movelogic_cv.fusion import WallVote
+    from movelogic_cv.pipeline import Reconstructor
+
+    # The same wall seen 1.5 m away (900 points) and 4.5 m away (1500 points): depth errors grow with distance.
+    votes = [WallVote(0, -1.50, 900, 1.5), WallVote(0, -1.80, 1500, 4.5)]
+    room = Reconstructor._room(0.0, votes, np.zeros((1, 2)), np.zeros((1, 2)))
+    assert room.offsets[0] == -1.50 and room.status[0] == "observed"
+    assert room.support[0] == round(2400 / 3000, 3)  # reported support still counts every point
