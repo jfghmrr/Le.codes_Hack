@@ -4,9 +4,9 @@ The Product track requires an independently usable primary scenario, a LeStore l
 
 ## Real iPhone
 
-1. Ask the project owner to set `PUBLIC_MOVELOGIC_API=https://lecodes.lumnex.ru` and the matching `MOVELOGIC_API_SECRET` in LeCodes. Verify both names through the project CLI. Use the team owner's approved launch method. For a local device check on the same network, run `lecodes dev --entry main.ts --host <Mac LAN address>` from a checkout with the two keys in its ignored `.env`, then scan its QR inside LeCodes Viewer. Check that iPhone Safari can reach the Mac's dev URL before relying on that QR.
+1. Record the candidate Git SHA, iPhone model, iOS and Viewer version before launch. The team project's address and server secret have been set. For local device QA on a shared network, run `lecodes dev --entry main.ts --host <Mac LAN address>` in the candidate worktree with the matching keys in its ignored `.env`. Check that Safari can reach the dev URL, then scan its QR inside LeCodes Viewer. This uses a local backend for LeCodes server functions. A standalone JS compile has no LeCodes backend.
 2. Start as a guest. Tap «Новая комната» and choose photos. Allow camera access, take a frame, then add two overlapping views. For the gallery case, use the original JPEGs from an unoccupied room. Verify the review shows the frames and at least one visible item of supported furniture.
-3. Enter one tape-measured wall length, correct a category or size if needed, then confirm the scene. Check the 3D scene, orbit and zoom with no furniture selected, switch to 2D, and select the furniture. A camera gesture should leave the furniture in place.
+3. Enter a tape-measured wall length, correct a category or size if needed, then save the scene. Press «Как переставить» before reviewing geometry and verify the app asks for confirmation. Confirm the room and each blocking item individually in the editor, comparing its size and initial position with the room. Check that the uncertainty indicators remain visible. Orbit and zoom with no furniture selected, switch to 2D and select furniture. A camera gesture should leave furniture in place.
 4. Try an obstructed target, then choose a valid position. Request a route, step through the result, compare old and new layouts, and save. Reopen the saved project and confirm that the original and the variant remain distinct. Open «Карта проходов» in the comparison. A room without marked openings should show that opening data is missing.
 5. In a separate attempt, deny camera permission and use the gallery recovery path. Turn off Wi‑Fi and cellular data before another upload, then reconnect and retry without choosing the photos again. Record the device and Viewer version, what succeeded, and the first unexpected screen. Ask a second person to run steps 2–4 without guidance and record where they hesitate.
 
@@ -15,7 +15,7 @@ The Product track requires an independently usable primary scenario, a LeStore l
 | Approx. time | Show |
 |---|---|
 | 0:00–0:18 | Guest entry. Load photos of the real room and keep the actual processing stages visible. |
-| 0:18–0:35 | Review contours, distinguish category from geometry, enter one measured length and confirm. |
+| 0:18–0:35 | Review contours, enter one measured length, and explicitly check the room and the obstacle footprints. |
 | 0:35–0:55 | Change the layout in 2D or 3D. Show a real placement obstruction and pick a free target. |
 | 0:55–1:15 | Calculate the route, then play the computed move. |
 | 1:15–1:35 | Open the before/after comparison and the access map. Save and reopen the variant. |
@@ -30,3 +30,4 @@ If time allows, show a separate assistant request such as «Освободи ц�
 - **Services:** LeCodes UI, camera and gallery, interactive 3D, authentication and project storage. The team's Rust and Python service at `https://lecodes.lumnex.ru` processes photos and plans moves.
 - **Provenance:** see [prep/provenance.md](../prep/provenance.md). The contest version includes the v2 CV pipeline, editable reconstruction review, vetted route playback, persistent variants, assistant flow and before/after metrics.
 - **Recording:** attach the completed screen recording after the actual iPhone run. The older browser checks and the native desktop render establish local behaviour only.
+- **Evidence:** see [DEMO_METRICS.md](DEMO_METRICS.md) for separately labelled COCO, synthetic geometry and staging results. Real-room accuracy is unknown until measured rooms are evaluated.

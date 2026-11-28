@@ -14,6 +14,8 @@ The capture screen preserves selected photos and entered dimensions when informa
 
 The processing screen groups live status into upload, furniture recognition (decode, segmentation and depth) and scene construction (geometry, registration and fusion). It shows the current worker stage when known.
 
+Saving a scan does not confirm all estimates. In a scan-derived room, review the room and each unresolved existing object before route planning. Category edits do not verify dimensions or anchor pose. A route describes the reviewed model; missing furniture and unobserved regions still require checking in the room.
+
 1. The app uploads `capture` JSON and frames to `POST /api/v2/scans` with a bearer token. Limits: 1–8 frames, 12 MiB each, 64 MiB in total, JPEG/PNG/WebP by magic bytes.
 2. The Rust API stores originals privately, makes previews, creates a `queued` job. A repeated `request_id` returns the same job; a different payload under it is a conflict.
 3. A worker task claims the job, calls the CV worker, polls its stage (`decode → segmentation → depth → geometry → registration → fusion`), validates the SceneProposal and stores it (`ready`) or fails with a code. Only transient errors are retried, at most three attempts. Transient: timeout, worker unreachable, a connection that closes or breaks before the whole answer arrived (the worker restarted or was killed mid-job, or the tunnel to it went away; the worker keeps nothing between requests, so a second attempt is safe), 429 and 503. Until 2026-11-28 a connection that broke mid-request ended the scan at once with a retryable error, found on the staging stack (deploy/README.md, Staging on the RTX 4090 server).
