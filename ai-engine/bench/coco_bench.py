@@ -488,7 +488,7 @@ def make_segmenter(args, threshold: float):
 
     return Segmenter(threshold=threshold, device=resolve_device(args.device), model=args.model,
                      precision=args.precision, dedup_iou=args.dedup_iou or None, antialias=args.antialias,
-                     resolution=args.resolution or None)
+                     resolution=args.resolution or None, tta=args.tta)
 
 
 def run(args) -> None:
@@ -592,6 +592,7 @@ def run(args) -> None:
         "config": {"model": args.model, "weights_sha256": sha256_file(weights), "device": device,
                    "device_label": seg.device_label, "precision": seg.precision, "tf32": tf32,
                    "input_resolution": seg.resolution, "antialias": seg.antialias, "dedup_iou": seg.dedup_iou,
+                   "tta": seg.tta,
                    "batch": batch, "production_threshold": args.threshold,
                    "ap_min_score": args.ap_threshold, "preprocessing": "movelogic_cv.imageio.decode (EXIF transpose, "
                    "RGB, max side 1280) then Segmenter (rfdetr predict, COCO name mapping, mask >= 64 px, "
@@ -689,6 +690,7 @@ def add_segmenter_args(parser) -> None:
     parser.add_argument("--dedup-iou", type=float, default=DEFAULT_DEDUP_IOU, help="0 disables suppression")
     parser.add_argument("--antialias", action="store_true", help="antialiased resize to the model input")
     parser.add_argument("--resolution", type=int, default=0, help="square input side; 0 = model default")
+    parser.add_argument("--tta", action="store_true", help="horizontal-flip test-time augmentation (fuse_flip)")
 
 
 def coldstart(args, t_main: float) -> None:

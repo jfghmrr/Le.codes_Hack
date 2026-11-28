@@ -132,3 +132,22 @@ def test_duplicate_suppression_can_be_disabled_or_loosened():
     assert [i.score for i in to_instances(detections, dedup_iou=0.9)] == [0.8, 0.7, 0.5]
     assert [i.score for i in to_instances(detections, dedup_iou=0.8)] == [0.8, 0.7]
     assert [i.score for i in to_instances(detections)] == [0.8, 0.7]
+
+
+def test_flip_back_and_fusion():
+    from movelogic_cv.models import Instance, flip_instances, fuse_flip
+
+    left = np.zeros((32, 32), dtype=bool)
+    left[4:28, 0:10] = True
+    mirrored = flip_instances([Instance("chair", 0.6, (22.0, 4.0, 32.0, 28.0), left[:, ::-1].copy())], 32)
+    assert mirrored[0].box == (0.0, 4.0, 10.0, 28.0) and np.array_equal(mirrored[0].mask, left)
+    other = np.zeros((32, 32), dtype=bool)
+    other[0:8, 20:32] = True
+    direct = [Instance("chair", 0.8, (0.0, 4.0, 10.0, 28.0), left), Instance("sofa", 0.5, (20.0, 0.0, 32.0, 8.0), other)]
+    fused = fuse_flip(direct, mirrored)
+    # the chair is seen in both views: mean score, mask of the stronger view; the sofa only once: half its score
+    assert [(i.category, round(i.score, 3)) for i in fused] == [("chair", 0.7), ("sofa", 0.25)]
+    assert fused[0].mask is left
+    # a same-class pair below the IoU bar stays two objects at half score each
+    shifted = Instance("chair", 0.6, (16.0, 4.0, 26.0, 28.0), np.roll(left, 16, axis=1))
+    assert sorted(round(i.score, 3) for i in fuse_flip(direct[:1], [shifted])) == [0.3, 0.4]
