@@ -36,6 +36,20 @@ which had no committed script or manifest.
   with the same class. Latency is the segmenter call on an already decoded image after warmup, with
   `torch.cuda.synchronize`; VRAM is `torch.cuda.max_memory_allocated/reserved` after warmup.
 
+- Error breakdown at every operating point (`errors`): unmatched detections are split into wrong class (they
+  cover a free ground truth of another class), same-class and cross-class duplicates (they cover an already matched
+  ground truth) and background; unmatched ground truth into misclassified and missed. `matched_mask_iou` is the mean
+  mask IoU of the true positives.
+- Model choice (stage C, fixed on 2026-11-28 before any challenger was run): the primary metric is macro mask AP
+  over the four classes on val (COCOeval `segm` AP, which averages the per-class AP). Reported next to it, and
+  required for a switch: precision/recall at the operating threshold, FP and FN per image, wrong-class detections,
+  matched mask IoU, and per-class recall, where no class may lose more than 3 points against E00.
+- Options for experiments: `--model`, `--precision fp32|fp16|bf16|amp-fp16|amp-bf16`, `--tf32 default|on|off`
+  (importing rfdetr turns TF32 matmul on, so `default` is what the worker does), `--dedup-iou` (0 disables the
+  cross-class suppression), `--antialias`, `--resolution`, `--batch`. `coldstart` times one fresh process from
+  launch to the first result. `gpu/run_stage_c.sh` holds the stage C runs; `depth_precision.py` compares depth maps
+  between precisions (parity only, no depth ground truth).
+
 ```sh
 uv sync --group bench                       # pycocotools; not installed by the production image
 python -I bench/coco_bench.py manifest --coco COCO_DIR --out /tmp/check.jsonl   # must reproduce the sha256 above

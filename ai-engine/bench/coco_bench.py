@@ -137,6 +137,89 @@ def match_image(gts: list[dict], dets: list[dict], iou_threshold: float = 0.5) -
     return out
 
 
+def error_breakdown(gts: list[dict], dets: list[dict], iou_threshold: float = 0.5) -> dict:
+    """Where the operating-point errors come from, with the same one-to-one same-class matching as match_image.
+
+    Unmatched detections are split, in this order, into wrong_class (mask IoU >= threshold with a non-crowd ground
+    truth of another class that no same-class detection took), duplicate_same_class / duplicate_cross_class (IoU >=
+    threshold with a ground truth that a detection already matched, of the same / another class) and background
+    (anything else); detections inside a crowd region of their class are ignored, as in match_image. Unmatched ground
+    truth is split into misclassified (a wrong_class detection covers it) and missed. Returns {"matched_iou": [...],
+    "confusion": {det_class: {gt_class: n}}, "duplicate_same_class": n, "duplicate_cross_class": n,
+    "background": n, "missed": {class: n}, "misclassified": {class: n}}.
+    """
+    from pycocotools import mask as mask_utils
+    from scipy.optimize import linear_sum_assignment
+
+    out = {"matched_iou": [], "confusion": {c: dict.fromkeys(CLASSES, 0) for c in CLASSES},
+           "duplicate_same_class": 0, "duplicate_cross_class": 0, "background": 0, "missed": dict.fromkeys(CLASSES, 0), "misclassified": dict.fromkeys(CLASSES, 0)}
+    g_all = [x for x in gts if not x.get("iscrowd")]
+    crowd = [x for x in gts if x.get("iscrowd")]
+    matched_g: set[int] = set()
+    unmatched_d: list[int] = []
+    for category in CLASSES:
+        di = [i for i, x in enumerate(dets) if x["category"] == category]
+        gi = [j for j, x in enumerate(g_all) if x["category"] == category]
+        taken: set[int] = set()
+        if di and gi:
+            iou = np.asarray(mask_utils.iou([dets[i]["rle"] for i in di], [g_all[j]["rle"] for j in gi],
+                                            [0] * len(gi))).reshape(len(di), len(gi))
+            rows, cols = linear_sum_assignment(np.where(iou >= iou_threshold, iou, 0.0), maximize=True)
+            for r, c in zip(rows, cols):
+                if iou[r, c] >= iou_threshold:
+                    taken.add(di[r])
+                    matched_g.add(gi[c])
+                    out["matched_iou"].append(float(iou[r, c]))
+        unmatched_d.extend(i for i in di if i not in taken)
+    free_g = [j for j in range(len(g_all)) if j not in matched_g]
+    covered: set[int] = set()
+    for i in unmatched_d:
+        d = dets[i]
+        if crowd:
+            same_crowd = [x["rle"] for x in crowd if x["category"] == d["category"]]
+            if same_crowd and np.max(mask_utils.iou([d["rle"]], same_crowd, [1] * len(same_crowd))) >= iou_threshold:
+                continue
+        other = [j for j in free_g if g_all[j]["category"] != d["category"]]
+        if other:
+            iou = np.asarray(mask_utils.iou([d["rle"]], [g_all[j]["rle"] for j in other], [0] * len(other)))[0]
+            best = int(np.argmax(iou))
+            if iou[best] >= iou_threshold:
+                out["confusion"][d["category"]][g_all[other[best]]["category"]] += 1
+                covered.add(other[best])
+                continue
+        taken_g = sorted(matched_g)
+        if taken_g:
+            iou = np.asarray(mask_utils.iou([d["rle"]], [g_all[j]["rle"] for j in taken_g], [0] * len(taken_g)))[0]
+            best = int(np.argmax(iou))
+            if iou[best] >= iou_threshold:
+                same = g_all[taken_g[best]]["category"] == d["category"]
+                out["duplicate_same_class" if same else "duplicate_cross_class"] += 1
+                continue
+        out["background"] += 1
+    for j in free_g:
+        key = "misclassified" if j in covered else "missed"
+        out[key][g_all[j]["category"]] += 1
+    return out
+
+
+def summarize_errors(per_image: list[dict]) -> dict:
+    n = max(1, len(per_image))
+    ious = [v for x in per_image for v in x["matched_iou"]]
+    confusion = {c: {g: sum(x["confusion"][c][g] for x in per_image) for g in CLASSES} for c in CLASSES}
+    missed = {c: sum(x["missed"][c] for x in per_image) for c in CLASSES}
+    misclassified = {c: sum(x["misclassified"][c] for x in per_image) for c in CLASSES}
+    wrong = sum(sum(row.values()) for row in confusion.values())
+    return {"matched_mask_iou": {"n": len(ious), "mean": _r(np.mean(ious)) if ious else None,
+                                 "median": _r(np.median(ious)) if ious else None},
+            "fp_wrong_class": wrong, "fp_duplicate_same_class": sum(x["duplicate_same_class"] for x in per_image),
+            "fp_duplicate_cross_class": sum(x["duplicate_cross_class"] for x in per_image),
+            "fp_background": sum(x["background"] for x in per_image),
+            "fn_missed": sum(missed.values()), "fn_misclassified": sum(misclassified.values()),
+            "fn_missed_per_image": _r(sum(missed.values()) / n), "missed_per_class": missed,
+            "misclassified_per_class": misclassified,
+            "confusion_det_vs_gt": confusion}
+
+
 def summarize_counts(per_image: list[dict[str, dict[str, int]]]) -> dict:
     n = max(1, len(per_image))
     result: dict = {"per_class": {}}
@@ -224,14 +307,52 @@ def _percentiles(values: list[float]) -> dict:
             "p95": _r(np.percentile(a, 95), 2), "max": _r(a.max(), 2)}
 
 
+def peak_rss_mib() -> float:
+    """Peak resident set size of this process (ru_maxrss is KiB on Linux, bytes on macOS)."""
+    import resource
+
+    rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    return round(rss / (2**20 if sys.platform == "darwin" else 2**10), 1)
+
+
+def set_tf32(mode: str) -> dict:
+    """TF32 for fp32 matmul/conv on CUDA. Importing rfdetr already calls set_float32_matmul_precision("high"), so
+    "default" (the worker's behaviour) means TF32 matmul on; "off" forces true fp32, "on" turns cuDNN TF32 on too."""
+    import rfdetr  # noqa: F401  (its import-time setting is part of "default")
+    import torch
+
+    if mode == "off":
+        torch.backends.cuda.matmul.allow_tf32 = False
+        torch.backends.cudnn.allow_tf32 = False
+        torch.set_float32_matmul_precision("highest")
+    elif mode == "on":
+        torch.backends.cuda.matmul.allow_tf32 = True
+        torch.backends.cudnn.allow_tf32 = True
+        torch.set_float32_matmul_precision("high")
+    elif mode != "default":
+        raise ValueError(mode)
+    return {"float32_matmul_precision": torch.get_float32_matmul_precision(),
+            "matmul_allow_tf32": torch.backends.cuda.matmul.allow_tf32,
+            "cudnn_allow_tf32": torch.backends.cudnn.allow_tf32}
+
+
+def make_segmenter(args, threshold: float):
+    from movelogic_cv.models import Segmenter, resolve_device
+
+    return Segmenter(threshold=threshold, device=resolve_device(args.device), model=args.model,
+                     precision=args.precision, dedup_iou=args.dedup_iou or None, antialias=args.antialias,
+                     resolution=args.resolution or None)
+
+
 def run(args) -> None:
     import torch
     from pycocotools import mask as mask_utils
 
     from movelogic_cv.imageio import decode
-    from movelogic_cv.models import SEG_MODELS, Segmenter, model_dir, resolve_device
+    from movelogic_cv.models import SEG_MODELS, model_dir
 
     torch.set_num_threads(args.threads)
+    tf32 = set_tf32(args.tf32)
     coco_dir = Path(args.coco)
     manifest_path = Path(args.manifest)
     rows = load_manifest(manifest_path, args.split)
@@ -259,35 +380,49 @@ def run(args) -> None:
             gts_by_image[ann["image_id"]].append({"category": category, "iscrowd": int(ann.get("iscrowd", 0)),
                                                   "rle": raw.annToRLE(ann)})
 
-    device = resolve_device(args.device)
-    seg = Segmenter(threshold=args.ap_threshold, device=device, model=args.model)
+    seg = make_segmenter(args, args.ap_threshold)
+    device = seg.device
     weights = model_dir() / "rfdetr" / SEG_MODELS[args.model].weights
     first = coco_dir / "val2017" / rows[0]["file_name"]
     warm = decode("warmup", first.read_bytes()).image
     for _ in range(args.warmup):
-        seg(warm)
+        seg(warm) if args.batch <= 1 else seg.batch([warm] * args.batch)
     if device == "cuda":
         torch.cuda.synchronize()
         torch.cuda.reset_peak_memory_stats()
 
     dets, per_image_dets, latency, direct_mismatch, direct_checked, hash_mismatch = [], {}, [], [], 0, []
     started = time.perf_counter()
-    for n, r in enumerate(rows):
-        path = coco_dir / "val2017" / r["file_name"]
-        data_bytes = path.read_bytes()
+    batch = max(1, args.batch)
+
+    def load(r):
+        data_bytes = (coco_dir / "val2017" / r["file_name"]).read_bytes()
         if hashlib.sha256(data_bytes).hexdigest() != r["sha256"]:
             hash_mismatch.append(r["image_id"])
-            continue
+            return None
         image = decode(r["file_name"], data_bytes).image
         if image.size != (r["width"], r["height"]):
             raise SystemExit(f"{r['file_name']}: decoded {image.size} != annotated {(r['width'], r['height'])}")
-        if device == "cuda":
-            torch.cuda.synchronize()
-        t = time.perf_counter()
-        instances = seg(image)
-        if device == "cuda":
-            torch.cuda.synchronize()
-        latency.append((time.perf_counter() - t) * 1000)
+        return image
+
+    def results():
+        """(row, image, instances) per image; images go through the segmenter `batch` at a time."""
+        for start in range(0, len(rows), batch):
+            group = [(r, load(r)) for r in rows[start:start + batch]]
+            group = [(r, im) for r, im in group if im is not None]
+            if not group:
+                continue
+            if device == "cuda":
+                torch.cuda.synchronize()
+            t = time.perf_counter()
+            found = [seg(group[0][1])] if batch == 1 else seg.batch([im for _, im in group])
+            if device == "cuda":
+                torch.cuda.synchronize()
+            latency.append((time.perf_counter() - t) * 1000 / len(group))
+            for (r, im), inst in zip(group, found):
+                yield r, im, inst
+
+    for n, (r, image, instances) in enumerate(results()):
         mine = []
         for inst in instances:
             rle = mask_utils.encode(np.asfortranarray(inst.mask.astype(np.uint8)))
@@ -318,13 +453,14 @@ def run(args) -> None:
                    [{k: v for k, v in d.items() if k != "category"} for d in dets])
     operating = {}
     for threshold in sorted(set([args.threshold, *(SWEEP if args.sweep else ())])):
-        counts = []
+        counts, errors = [], []
         for image_id, mine in per_image_dets.items():
             keep = [{"category": d["category"], "score": d["score"],
                      "rle": {"size": d["segmentation"]["size"], "counts": d["segmentation"]["counts"].encode("ascii")}}
                     for d in mine if d["score"] >= threshold]
             counts.append(match_image(gts_by_image[image_id], keep))
-        operating[f"{threshold:.2f}"] = summarize_counts(counts)
+            errors.append(error_breakdown(gts_by_image[image_id], keep))
+        operating[f"{threshold:.2f}"] = {**summarize_counts(counts), "errors": summarize_errors(errors)}
 
     support = {c: sum(1 for i in per_image_dets for g in gts_by_image[i] if g["category"] == c and not g["iscrowd"])
                for c in CLASSES}
@@ -336,17 +472,21 @@ def run(args) -> None:
         "manifest": {"path": str(manifest_path.name), "sha256": sha256_file(manifest_path), "split": args.split,
                      "images": len(per_image_dets), "gt_instances": support, "hash_mismatches": hash_mismatch},
         "config": {"model": args.model, "weights_sha256": sha256_file(weights), "device": device,
-                   "device_label": seg.device_label, "precision": "fp32", "production_threshold": args.threshold,
+                   "device_label": seg.device_label, "precision": seg.precision, "tf32": tf32,
+                   "input_resolution": seg.resolution, "antialias": seg.antialias, "dedup_iou": seg.dedup_iou,
+                   "batch": batch, "production_threshold": args.threshold,
                    "ap_min_score": args.ap_threshold, "preprocessing": "movelogic_cv.imageio.decode (EXIF transpose, "
                    "RGB, max side 1280) then Segmenter (rfdetr predict, COCO name mapping, mask >= 64 px, "
-                   "duplicate suppression mask IoU 0.6)", "matching": "one-to-one Hungarian, mask IoU >= 0.5, same class"},
+                   "duplicate suppression at dedup_iou)", "matching": "one-to-one Hungarian, mask IoU >= 0.5, same class"},
         "environment": {"python": platform.python_version(), "torch": torch.__version__, "torch_cuda": torch.version.cuda,
                         "rfdetr": seg.version, "gpu": torch.cuda.get_device_name(0) if device == "cuda" else None,
                         "cpu_threads": args.threads, "host": platform.machine()},
         "coco_eval": ap,
         "operating_points": operating,
         "latency_ms_per_image": {**_percentiles(latency), "what": "Segmenter call on a decoded image (predict + "
-                                 "mapping + suppression), at the AP min score, after warmup; cuda synchronized"},
+                                 "mapping + suppression), at the AP min score, after warmup; cuda synchronized; "
+                                 "with batch > 1 the batch time divided by its size"},
+        "peak_rss_mib": peak_rss_mib(),
         "wall_s": round(wall, 1),
         "direct_threshold_check": {"images": direct_checked, "mismatched_image_ids": direct_mismatch},
     }
@@ -362,6 +502,8 @@ def run(args) -> None:
     print(json.dumps({"split": args.split, "images": len(per_image_dets),
                       "bbox_AP": ap["bbox"] and ap["bbox"]["AP"], "mask_AP": ap["segm"] and ap["segm"]["AP"],
                       "mask_AP50": ap["segm"] and ap["segm"]["AP50"], "op": op["micro"], "macro_f1": op["macro_f1"],
+                      "errors": {k: v for k, v in op["errors"].items() if k.startswith(("fp_", "fn_"))},
+                      "matched_mask_iou": op["errors"]["matched_mask_iou"]["mean"],
                       "latency": result["latency_ms_per_image"].get("p50"), "vram": result.get("vram_mib"),
                       "direct_mismatch": len(direct_mismatch)}))
 
@@ -419,7 +561,56 @@ def parity(path_a: str, path_b: str, threshold: float) -> dict:
             "max_score_abs_diff": _r(np.max(score_diff), 5) if score_diff else None}
 
 
+def add_segmenter_args(parser) -> None:
+    from movelogic_cv.models import DEFAULT_DEDUP_IOU, PRECISIONS, SEG_MODELS
+
+    parser.add_argument("--model", default="rf-detr-seg-nano", choices=sorted(SEG_MODELS))
+    parser.add_argument("--device", default="cuda", choices=("cpu", "cuda", "auto"))
+    parser.add_argument("--precision", default="fp32", choices=PRECISIONS)
+    parser.add_argument("--tf32", default="default", choices=("default", "on", "off"))
+    parser.add_argument("--dedup-iou", type=float, default=DEFAULT_DEDUP_IOU, help="0 disables suppression")
+    parser.add_argument("--antialias", action="store_true", help="antialiased resize to the model input")
+    parser.add_argument("--resolution", type=int, default=0, help="square input side; 0 = model default")
+
+
+def coldstart(args, t_main: float) -> None:
+    """Cold start of one fresh process: import time, model load, first image, then warm calls on that image."""
+    import torch
+
+    from movelogic_cv.imageio import decode
+
+    tf32 = set_tf32(args.tf32)
+    t_import = time.time()
+    seg = make_segmenter(args, args.threshold)
+    cuda = seg.device == "cuda"
+    if cuda:
+        torch.cuda.synchronize()
+    t_loaded = time.time()
+    image = decode("cold", Path(args.image).read_bytes()).image
+    seg(image)
+    if cuda:
+        torch.cuda.synchronize()
+    t_first = time.time()
+    warm = []
+    for _ in range(args.warm):
+        t = time.perf_counter()
+        seg(image)
+        if cuda:
+            torch.cuda.synchronize()
+        warm.append((time.perf_counter() - t) * 1000)
+    out = {"model": args.model, "device": seg.device, "precision": seg.precision, "tf32": tf32,
+           "interpreter_start_to_main_s": round(t_main - args.t0, 3),
+           "imports_s": round(t_import - t_main, 3), "model_load_s": round(t_loaded - t_import, 3),
+           "first_image_s": round(t_first - t_loaded, 3), "process_start_to_first_result_s": round(t_first - args.t0, 3),
+           "warm_same_image_ms": _percentiles(warm), "peak_rss_mib": peak_rss_mib()}
+    if cuda:
+        out["vram_mib"] = {"max_allocated": round(torch.cuda.max_memory_allocated() / 2**20, 1),
+                           "max_reserved": round(torch.cuda.max_memory_reserved() / 2**20, 1)}
+    print(json.dumps(out))
+
+
 def main() -> None:
+    t_main = time.time()
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
     m = sub.add_parser("manifest")
@@ -429,8 +620,7 @@ def main() -> None:
     r.add_argument("--coco", required=True)
     r.add_argument("--manifest", default=str(DEFAULT_MANIFEST))
     r.add_argument("--split", choices=("val", "test", "all"), required=True)
-    r.add_argument("--model", default="rf-detr-seg-nano")
-    r.add_argument("--device", default="cuda", choices=("cpu", "cuda", "auto"))
+    add_segmenter_args(r)
     r.add_argument("--threshold", type=float, default=0.35, help="production operating point")
     r.add_argument("--ap-threshold", type=float, default=0.05, help="lowest score kept for AP")
     r.add_argument("--sweep", action="store_true", help=f"also report operating points at {SWEEP}")
@@ -442,6 +632,13 @@ def main() -> None:
     r.add_argument("--save-dets", default="")
     r.add_argument("--git-sha", default="")
     r.add_argument("--out", required=True)
+    r.add_argument("--batch", type=int, default=1, help="images per segmenter call (Segmenter.batch)")
+    c = sub.add_parser("coldstart", help="process start -> imports -> model loaded -> first image, one process")
+    add_segmenter_args(c)
+    c.add_argument("--t0", type=float, required=True, help="time.time() taken by the shell right before launching")
+    c.add_argument("--image", required=True)
+    c.add_argument("--threshold", type=float, default=0.35)
+    c.add_argument("--warm", type=int, default=20, help="warm calls on the same image after the first")
     p = sub.add_parser("parity")
     p.add_argument("a")
     p.add_argument("b")
@@ -451,6 +648,8 @@ def main() -> None:
         build_manifest(Path(args.coco), Path(args.out))
     elif args.command == "run":
         run(args)
+    elif args.command == "coldstart":
+        coldstart(args, t_main)
     else:
         print(json.dumps(parity(args.a, args.b, args.threshold), indent=1))
 

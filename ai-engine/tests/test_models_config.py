@@ -90,3 +90,45 @@ def test_pipeline_reports_adapter_device():
     assert Reconstructor(Model(), Model())._device() == "cpu"
     assert Reconstructor(Model("cuda:NVIDIA GeForce RTX 4090"),
                          Model("cuda:NVIDIA GeForce RTX 4090"))._device() == "cuda:NVIDIA GeForce RTX 4090"
+
+
+def test_registry_resolution_and_block_match_rfdetr_configs():
+    from rfdetr import config
+
+    for name, spec in SEG_MODELS.items():
+        fields = getattr(config, spec.rfdetr_class + "Config").model_fields
+        assert spec.resolution == fields["resolution"].default, name
+        assert spec.block == fields["patch_size"].default * fields["num_windows"].default, name
+        assert spec.resolution % spec.block == 0
+
+
+def test_threshold_defaults_to_the_selected_models_registry_value():
+    for name, spec in SEG_MODELS.items():
+        assert config_from_env({"MOVELOGIC_SEG_MODEL": name}).seg_threshold == spec.threshold
+    assert config_from_env({"MOVELOGIC_SEG_MODEL": "rf-detr-seg-small", "MOVELOGIC_SEG_THRESHOLD": "0.5"}).seg_threshold == 0.5
+
+
+def test_segmenter_rejects_bad_options_before_loading_weights():
+    from movelogic_cv.models import Segmenter
+
+    for kwargs in ({"precision": "int8"}, {"precision": "fp16"}, {"dedup_iou": 0.0}, {"dedup_iou": 1.5},
+                   {"resolution": 318}, {"resolution": -12}, {"model": "rf-detr-seg-small", "resolution": 396}):
+        with pytest.raises(ValueError):
+            Segmenter(device="cpu", **kwargs)  # fp16 on cpu is not a measured configuration
+
+
+def test_depth_estimator_rejects_half_precision_on_cpu():
+    from movelogic_cv.models import DepthEstimator
+
+    with pytest.raises(ValueError):
+        DepthEstimator("cpu", precision="bf16")
+
+
+def test_duplicate_suppression_can_be_disabled_or_loosened():
+    detections = FakeDetections(["chair", "couch", "chair"], [0.5, 0.8, 0.7],
+                                [_mask(0, 16), _mask(0, 14), _mask(16, 32)])
+    # mask IoU of the first two is 14/16 = 0.875
+    assert [i.score for i in to_instances(detections, dedup_iou=None)] == [0.8, 0.7, 0.5]
+    assert [i.score for i in to_instances(detections, dedup_iou=0.9)] == [0.8, 0.7, 0.5]
+    assert [i.score for i in to_instances(detections, dedup_iou=0.8)] == [0.8, 0.7]
+    assert [i.score for i in to_instances(detections)] == [0.8, 0.7]

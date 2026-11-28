@@ -6,6 +6,7 @@ while a scan is processed.
 
 from __future__ import annotations
 
+import contextlib
 import math
 import os
 from dataclasses import dataclass
@@ -21,23 +22,33 @@ def model_dir() -> Path:
     return Path(os.environ.get("MOVELOGIC_MODEL_DIR", Path.home() / ".cache" / "movelogic-models")).expanduser()
 
 
+DEFAULT_SEG_THRESHOLD = 0.35
+DEFAULT_DEDUP_IOU = 0.6
+
+
 @dataclass(frozen=True)
 class SegModelSpec:
     rfdetr_class: str  # class name in rfdetr 1.12.1
     weights: str  # file name under $RF_HOME (the name rfdetr itself uses for the checkpoint)
+    resolution: int  # square input side of the rfdetr 1.12.1 config; predict() resizes to it
+    block: int  # patch_size * num_windows: any other input side must be a multiple of it
+    threshold: float = DEFAULT_SEG_THRESHOLD  # operating point used when MOVELOGIC_SEG_THRESHOLD is unset
 
 
 # RF-DETR Seg variants that may be selected with MOVELOGIC_SEG_MODEL. Only the nano checkpoint ships in the
 # production image; the others are fetched for experiments (see models.json for URL, size, checksum, licence).
+# XLarge/2XLarge are left out: their licence wording differs between rfdetr's README and FAQ (models.json).
 SEG_MODELS: dict[str, SegModelSpec] = {
-    "rf-detr-seg-nano": SegModelSpec("RFDETRSegNano", "rf-detr-seg-nano.pt"),
-    "rf-detr-seg-small": SegModelSpec("RFDETRSegSmall", "rf-detr-seg-small.pt"),
-    "rf-detr-seg-medium": SegModelSpec("RFDETRSegMedium", "rf-detr-seg-medium.pt"),
-    "rf-detr-seg-large": SegModelSpec("RFDETRSegLarge", "rf-detr-seg-large.pt"),
+    "rf-detr-seg-nano": SegModelSpec("RFDETRSegNano", "rf-detr-seg-nano.pt", 312, 12),
+    "rf-detr-seg-small": SegModelSpec("RFDETRSegSmall", "rf-detr-seg-small.pt", 384, 24),
+    "rf-detr-seg-medium": SegModelSpec("RFDETRSegMedium", "rf-detr-seg-medium.pt", 432, 24),
+    "rf-detr-seg-large": SegModelSpec("RFDETRSegLarge", "rf-detr-seg-large.pt", 504, 24),
 }
 DEFAULT_SEG_MODEL = "rf-detr-seg-nano"
-DEFAULT_SEG_THRESHOLD = 0.35
 DEVICE_CHOICES = ("cpu", "cuda", "auto")
+# Inference precisions the benchmark compares. fp32 is production; fp16/bf16 cast an rfdetr inference snapshot
+# (weights and activations), amp-* run the fp32 weights under torch.autocast.
+PRECISIONS = ("fp32", "fp16", "bf16", "amp-fp16", "amp-bf16")
 
 
 @dataclass(frozen=True)
@@ -48,7 +59,8 @@ class WorkerConfig:
 
 
 def config_from_env(env: dict | None = None) -> WorkerConfig:
-    """Worker model settings. Unset variables keep the production behaviour (Seg Nano, 0.35, CPU)."""
+    """Worker model settings. Unset variables keep the production behaviour (Seg Nano, 0.35, CPU).
+    Without MOVELOGIC_SEG_THRESHOLD the selected model's own registry threshold applies."""
     env = os.environ if env is None else env
     device = (env.get("MOVELOGIC_DEVICE") or "cpu").strip().lower()
     if device not in DEVICE_CHOICES:
@@ -57,7 +69,7 @@ def config_from_env(env: dict | None = None) -> WorkerConfig:
     if seg_model not in SEG_MODELS:
         raise ValueError(f"MOVELOGIC_SEG_MODEL must be one of {sorted(SEG_MODELS)}, got {seg_model!r}")
     raw = (env.get("MOVELOGIC_SEG_THRESHOLD") or "").strip()
-    threshold = float(raw) if raw else DEFAULT_SEG_THRESHOLD
+    threshold = float(raw) if raw else SEG_MODELS[seg_model].threshold
     if not (0.0 < threshold < 1.0) or math.isnan(threshold):
         raise ValueError(f"MOVELOGIC_SEG_THRESHOLD must be in (0, 1), got {raw!r}")
     return WorkerConfig(device, seg_model, threshold)
@@ -110,8 +122,11 @@ def _mask_iou(a: np.ndarray, b: np.ndarray) -> float:
     return float(inter / np.logical_or(a, b).sum())
 
 
-def suppress_duplicates(instances: list[Instance], iou: float = 0.6) -> list[Instance]:
-    """One physical object sometimes gets two labels (an armchair as chair and couch): keep the best."""
+def suppress_duplicates(instances: list[Instance], iou: float | None = DEFAULT_DEDUP_IOU) -> list[Instance]:
+    """One physical object sometimes gets two labels (an armchair as chair and couch): keep the best.
+    Any class pair counts. `iou=None` keeps everything (score order)."""
+    if iou is None:
+        return sorted(instances, key=lambda i: -i.score)
     kept: list[Instance] = []
     for inst in sorted(instances, key=lambda i: -i.score):
         if all(_mask_iou(inst.mask, other.mask) < iou for other in kept):
@@ -119,7 +134,7 @@ def suppress_duplicates(instances: list[Instance], iou: float = 0.6) -> list[Ins
     return kept
 
 
-def to_instances(detections) -> list[Instance]:
+def to_instances(detections, dedup_iou: float | None = DEFAULT_DEDUP_IOU) -> list[Instance]:
     """rfdetr/supervision Detections → contract categories. Mapping is by the class name the model reports,
     never by class index; classes outside the four categories and tiny masks are dropped, then duplicates."""
     if detections.mask is None:
@@ -134,14 +149,37 @@ def to_instances(detections) -> list[Instance]:
             continue
         found.append(Instance(category, float(detections.confidence[i]),
                               tuple(float(v) for v in detections.xyxy[i]), mask))
-    return suppress_duplicates(found)
+    return suppress_duplicates(found, dedup_iou)
+
+
+def _autocast_dtype(precision: str):
+    import torch
+
+    return {"amp-fp16": torch.float16, "amp-bf16": torch.bfloat16}.get(precision)
+
+
+def _check_precision(precision: str, device: str) -> None:
+    if precision not in PRECISIONS:
+        raise ValueError(f"precision must be one of {PRECISIONS}, got {precision!r}")
+    if precision != "fp32" and not device.startswith("cuda"):
+        raise ValueError(f"precision {precision} is only measured on CUDA; use fp32 on {device}")
 
 
 class Segmenter:
-    def __init__(self, threshold: float = DEFAULT_SEG_THRESHOLD, device: str = "cpu", model: str = DEFAULT_SEG_MODEL):
+    """RF-DETR Seg with the worker's postprocessing. Defaults are the production behaviour (fp32 eager model,
+    no antialias in the resize, cross-class duplicate suppression at mask IoU 0.6)."""
+
+    def __init__(self, threshold: float = DEFAULT_SEG_THRESHOLD, device: str = "cpu", model: str = DEFAULT_SEG_MODEL,
+                 *, precision: str = "fp32", dedup_iou: float | None = DEFAULT_DEDUP_IOU, antialias: bool = False,
+                 resolution: int | None = None):
         if model not in SEG_MODELS:
             raise ValueError(f"unknown segmentation model {model!r}")
+        _check_precision(precision, device)
+        if dedup_iou is not None and not 0.0 < dedup_iou <= 1.0:
+            raise ValueError(f"dedup_iou must be in (0, 1] or None, got {dedup_iou!r}")
         spec = SEG_MODELS[model]
+        if resolution is not None and (resolution <= 0 or resolution % spec.block):
+            raise ValueError(f"resolution {resolution} is not a positive multiple of {spec.block} for {model}")
         os.environ.setdefault("RF_HOME", str(model_dir() / "rfdetr"))
         weights = Path(os.environ["RF_HOME"]) / spec.weights
         if not weights.is_file():
@@ -153,24 +191,70 @@ class Segmenter:
         self.threshold = threshold
         self.device = device
         self.device_label = device_label(device)
-        self.version = f"rfdetr {getattr(rfdetr, '__version__', '1.12.1')}"
+        self.version = f"rfdetr {_package_version('rfdetr')}"
+        self.precision = precision
+        self.dedup_iou = dedup_iou
+        self.antialias = antialias
+        self.resolution = resolution or spec.resolution
+        self._shape = None if resolution is None else (resolution, resolution)
+        self._predictor = self.model
+        if precision in ("fp16", "bf16"):
+            import torch
+
+            # an inference-only snapshot cast to the half dtype; the eager source model stays fp32
+            self._predictor = self.model.inference(compile=False, dtype=getattr(torch, {"fp16": "float16",
+                                                                                         "bf16": "bfloat16"}[precision]))
+
+    def _predict(self, images):
+        amp = _autocast_dtype(self.precision)
+        if amp is None:
+            context = contextlib.nullcontext()
+        else:
+            import torch
+
+            context = torch.autocast(device_type="cuda", dtype=amp)
+        with context:
+            return self._predictor.predict(images, threshold=self.threshold, shape=self._shape,
+                                           antialias=self.antialias)
 
     def __call__(self, image: Image.Image) -> list[Instance]:
-        return to_instances(self.model.predict(image, threshold=self.threshold))
+        return to_instances(self._predict(image), self.dedup_iou)
+
+    def batch(self, images: list[Image.Image]) -> list[list[Instance]]:
+        """Several frames in one forward pass; each result equals what __call__ gives up to float rounding."""
+        if not images:
+            return []
+        out = self._predict(list(images))
+        return [to_instances(d, self.dedup_iou) for d in out]
+
+
+def _package_version(name: str) -> str:
+    from importlib.metadata import PackageNotFoundError, version
+
+    try:
+        return version(name)
+    except PackageNotFoundError:
+        return "unknown"
 
 
 class DepthEstimator:
     name = "depth-anything-v2-metric-indoor-small"
     revision = "8078d68a9c75a972131914f6afd0c1723be0da7f"
 
-    def __init__(self, device: str = "cpu"):
+    def __init__(self, device: str = "cpu", *, precision: str = "fp32"):
+        _check_precision(precision, device)
         path = model_dir() / "depth-anything-v2-metric-indoor-small"
         if not (path / "model.safetensors").is_file():
             raise FileNotFoundError(f"missing {path}; run fetch_models.py")
+        import torch
         from transformers import AutoImageProcessor, AutoModelForDepthEstimation
 
         self.processor = AutoImageProcessor.from_pretrained(path)
         self.model = AutoModelForDepthEstimation.from_pretrained(path).to(device).eval()
+        self.dtype = {"fp16": torch.float16, "bf16": torch.bfloat16}.get(precision, torch.float32)
+        if self.dtype != torch.float32:
+            self.model = self.model.to(self.dtype)
+        self.precision = precision
         self.device = device
         self.device_label = device_label(device)
         self.max_depth = float(getattr(self.model.config, "max_depth", 20.0) or 20.0)
@@ -180,8 +264,13 @@ class DepthEstimator:
         import torch
 
         inputs = self.processor(images=image, return_tensors="pt").to(self.device)
-        with torch.inference_mode():
+        if self.dtype != torch.float32:
+            inputs["pixel_values"] = inputs["pixel_values"].to(self.dtype)
+        amp = _autocast_dtype(self.precision)
+        context = torch.autocast(device_type="cuda", dtype=amp) if amp is not None else contextlib.nullcontext()
+        with torch.inference_mode(), context:
             outputs = self.model(**inputs)
+        outputs.predicted_depth = outputs.predicted_depth.float()  # resize and later geometry stay in fp32
         w, h = size
         depth = self.processor.post_process_depth_estimation(outputs, target_sizes=[(h, w)])[0]["predicted_depth"]
         return depth.float().cpu().numpy()

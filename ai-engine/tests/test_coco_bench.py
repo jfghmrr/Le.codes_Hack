@@ -85,3 +85,35 @@ def test_split_is_deterministic_and_balanced():
 def test_box_iou():
     assert cb.box_iou([0, 0, 10, 10], [0, 0, 10, 10]) == 1.0
     assert cb.box_iou([0, 0, 10, 10], [5, 0, 10, 10]) == pytest.approx(50 / 150)
+
+
+def test_error_breakdown_separates_confusion_duplicates_and_misses():
+    gts = [{"category": "chair", "rle": rle(0, 0, 10, 10)},
+           {"category": "sofa", "rle": rle(0, 20, 20, 40)},
+           {"category": "bed", "rle": rle(25, 25, 40, 40)},
+           {"category": "table", "rle": rle(20, 0, 40, 15)}]
+    dets = [{"category": "chair", "score": 0.9, "rle": rle(0, 0, 10, 10)},  # TP, IoU 1
+            {"category": "chair", "score": 0.8, "rle": rle(0, 0, 10, 9)},  # same-class duplicate of that chair
+            {"category": "table", "score": 0.75, "rle": rle(0, 0, 10, 10)},  # cross-class duplicate of that chair
+            {"category": "table", "score": 0.7, "rle": rle(0, 20, 20, 40)},  # sofa labelled table
+            {"category": "bed", "score": 0.6, "rle": rle(0, 10, 5, 15)},  # nothing there: background
+            {"category": "table", "score": 0.5, "rle": rle(20, 0, 40, 12)}]  # table TP, IoU 0.8
+    e = cb.error_breakdown(gts, dets)
+    assert sorted(round(v, 3) for v in e["matched_iou"]) == [0.8, 1.0]
+    assert e["confusion"]["table"]["sofa"] == 1 and sum(sum(r.values()) for r in e["confusion"].values()) == 1
+    assert (e["duplicate_same_class"], e["duplicate_cross_class"], e["background"]) == (1, 1, 1)
+    assert e["misclassified"] == {"chair": 0, "sofa": 1, "bed": 0, "table": 0}
+    assert e["missed"] == {"chair": 0, "sofa": 0, "bed": 1, "table": 0}
+    # the same split agrees with match_image's totals
+    counts = cb.match_image(gts, dets)
+    assert sum(c["fp"] for c in counts.values()) == 4 and sum(c["fn"] for c in counts.values()) == 2
+    s = cb.summarize_errors([e, e])
+    assert s["fp_wrong_class"] == 2 and s["fn_missed"] == 2 and s["fn_missed_per_image"] == 1.0
+    assert s["matched_mask_iou"]["mean"] == 0.9
+
+
+def test_error_breakdown_ignores_detections_in_crowd_regions():
+    gts = [{"category": "chair", "rle": rle(0, 0, 40, 40), "iscrowd": 1}]
+    dets = [{"category": "chair", "score": 0.9, "rle": rle(5, 5, 15, 15)}]
+    e = cb.error_breakdown(gts, dets)
+    assert e["background"] == 0 and e["matched_iou"] == []
