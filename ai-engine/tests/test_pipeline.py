@@ -281,3 +281,14 @@ def test_footprints_are_moved_out_of_observed_walls_only():
     assert np.allclose(inside_observed_walls(np.array([2.5, 3.8]), 0.0, 2.0, 0.9, room, observed), [2.5, 3.8])
     # Inside already: unchanged.
     assert np.allclose(inside_observed_walls(np.array([2.5, 2.0]), 30.0, 2.0, 0.9, room, observed), [2.5, 2.0])
+
+
+def test_mean_wall_angle_wraps_at_quarter_turns():
+    from movelogic_cv.pipeline import mean_wall_angle
+
+    d = math.radians
+    assert mean_wall_angle([]) is None
+    assert math.isclose(mean_wall_angle([(d(10), 1.0), (d(20), 1.0)]), d(15), abs_tol=1e-9)
+    # 89 and 1 degrees are 2 degrees apart on the 90-degree circle: the mean is 0, not 45.
+    assert min(mean_wall_angle([(d(89), 1.0), (d(1), 1.0)]), d(90) - mean_wall_angle([(d(89), 1.0), (d(1), 1.0)])) < 1e-9
+    assert math.isclose(mean_wall_angle([(d(100), 3.0), (d(4), 1.0)]), d(8.5), abs_tol=d(0.1))  # 100 == 10 (mod 90)

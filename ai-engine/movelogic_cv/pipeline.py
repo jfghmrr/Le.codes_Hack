@@ -180,15 +180,9 @@ class Reconstructor:
         warnings: list[dict] = []
         by_index = {fs.index: fs for fs in states}
         order = sorted(placed, key=lambda i: (i != reference, -(placed[i][1].inliers if placed[i][1] else 10**6)))
-        # Reference Manhattan angle: the best-supported wall analysis among placed photos.
-        theta_ref = None
-        best_support = -1
-        for i in order:
-            m = by_index[i].manhattan
-            if m is not None and m.support > best_support:
-                sim = placed[i][0]
-                theta_ref = (m.theta + sim.angle) % (math.pi / 2)
-                best_support = m.support
+        # Reference Manhattan angle from every placed photo (registration angles come from image geometry).
+        theta_ref = mean_wall_angle([(m.theta + placed[i][0].angle, m.support)
+                                     for i in order for m in [by_index[i].manhattan] if m is not None])
         # Candidates in the reference floor frame.
         candidates: dict[int, list[Candidate]] = {}
         for i in order:
@@ -430,6 +424,19 @@ class Reconstructor:
     def _world_similarity(room: RoomRect) -> Similarity:
         """Reference floor frame → contract world frame: rotate walls onto the axes, then move the inner corner to 0."""
         return Similarity(1.0, 0.0, -room.offsets[0], -room.offsets[1]).compose(Similarity(1.0, -room.theta, 0.0, 0.0))
+
+
+def mean_wall_angle(angles: list[tuple[float, float]]) -> float | None:
+    """Support-weighted mean of wall directions on the 90-degree circle (walls repeat every quarter turn).
+
+    Smooth monocular depth errors tilt each photo's walls independently, so the mean of all registered photos is
+    better than the best-supported one alone (synthetic bench, `…-E9-*`)."""
+    if not angles:
+        return None
+    total = sum(weight * np.exp(4j * angle) for angle, weight in angles)
+    if abs(total) < 1e-12:
+        return float(angles[0][0] % (math.pi / 2))
+    return float(np.angle(total) / 4) % (math.pi / 2)
 
 
 WALL_PUSH_LIMIT_M = 0.35
