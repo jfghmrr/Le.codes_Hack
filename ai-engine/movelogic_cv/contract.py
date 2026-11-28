@@ -147,11 +147,12 @@ def to_v2(proposal: Proposal) -> Proposal:
     2. observations are kept when they have a v2 label and do not belong to a dropped object;
     3. a kept object lists only its kept observations; one left with none is dropped; frames_seen is recounted as
        the distinct frames of the kept observations when its list changed;
-    4. warnings about a dropped object are dropped; with no object left, `no_objects` is added as the v2 pipeline
-       does (while fewer than 64 warnings exist);
+    4. warnings about a dropped object are dropped. If a placed object or unassigned extended detection is lost,
+       mark the result partial and add `room_partial` if there is room for another warning. Add `no_objects` when
+       no object remains and the warning fits;
     5. each kept item takes its v2 label as `category` and loses v2_category, subtype and visual_model.
 
-    Frames, room, calibration, pipeline, level and quality are unchanged. A v2 proposal comes back as a copy."""
+    Frames, room, calibration, pipeline and level are unchanged. A v2 proposal comes back as a copy."""
     if proposal.get("schema_version") == 2:
         return copy.deepcopy(proposal)
     if proposal.get("schema_version") != 3:
@@ -173,12 +174,19 @@ def to_v2(proposal: Proposal) -> Proposal:
             out["observation_ids"] = ids
             out["frames_seen"] = len({kept_frames[oid] for oid in ids})
         objects.append(out)
+    incomplete_coverage = bool(dropped) or any(
+        ob["object_id"] is None and ob["v2_category"] is None for ob in proposal["observations"]
+    )
     warnings = [dict(w) for w in proposal["warnings"] if w.get("object_id") not in dropped]
     if not objects and not any(w["code"] == "no_objects" for w in warnings) and len(warnings) < MAX_WARNINGS:
         warnings.append({"code": "no_objects"})
+    if incomplete_coverage and {"code": "room_partial"} not in warnings and len(warnings) < MAX_WARNINGS:
+        warnings.append({"code": "room_partial"})
     result = {key: copy.deepcopy(value) for key, value in proposal.items()
               if key not in ("observations", "objects", "warnings")}
     result["schema_version"] = 2
+    if incomplete_coverage:
+        result["quality"] = "partial"
     result["observations"] = [copy.deepcopy(_as_v2(ob)) for ob in observations]
     result["objects"] = [copy.deepcopy(o) for o in objects]
     result["warnings"] = warnings

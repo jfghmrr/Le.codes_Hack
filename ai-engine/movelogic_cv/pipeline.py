@@ -3,7 +3,7 @@
 v3 (contracts/scene-proposal-v3.schema.json) is produced only when the Reconstructor has an extended detector
 (MOVELOGIC_EXTENDED_CATEGORIES=1) and the caller asked for version 3. The v2 part of the superset is built first and
 exactly as for a v2 request; extended items are placed with the same floor, walls and world frame and appended after
-it, so contract.to_v2(superset) is the v2 answer (tests/test_extended_pipeline.py)."""
+it. A v2 projection preserves the base geometry and warns when it loses extended obstacles (contract.to_v2)."""
 
 from __future__ import annotations
 
@@ -415,7 +415,7 @@ class Reconstructor:
     def _superset(self, v2: dict, states: list[FrameState], frame: _Frame) -> dict:
         """The v3 superset of a finished v2 proposal: v2 items get their canonical category (refined where the extended
         pass says so), extended-only items are placed in the same world frame and appended within the remaining
-        size limits. Nothing of the v2 part changes, so contract.to_v2 of the result is `v2`."""
+        size limits. The base geometry stays the same; contract.to_v2 may mark obstacle coverage partial."""
         by_index = {fs.index: fs for fs in states}
         refinements = {f"{fs.frame_id}-o{n}": inst for fs in states for n, inst in fs.refined.items()}
         candidates: dict[int, list[Candidate]] = {}

@@ -795,9 +795,10 @@ impl SceneProposal {
     /// 3. a kept object lists only its kept observations and is dropped when
     ///    none is left; `frames_seen` is recounted as the distinct frames of
     ///    the kept observations when its list changed;
-    /// 4. warnings about a dropped object are dropped; with no object left,
-    ///    `no_objects` is added as the v2 pipeline does (while fewer than 64
-    ///    warnings exist);
+    /// 4. warnings about a dropped object are dropped. If a placed object or
+    ///    unassigned extended detection is lost, mark the result partial and
+    ///    add `room_partial` if there is room for another warning. Add
+    ///    `no_objects` when no object remains and the warning fits;
     /// 5. every kept item takes its v2 label as `category` and loses the v3
     ///    fields.
     fn downgrade(mut self) -> Self {
@@ -810,6 +811,9 @@ impl SceneProposal {
             .filter(|object| object.v2_category.flatten().is_none())
             .map(|object| object.object_id.clone())
             .collect();
+        let hidden_unassigned_detection = self.observations.iter().any(|observation| {
+            observation.object_id.is_none() && observation.v2_category.flatten().is_none()
+        });
         self.observations.retain(|observation| {
             observation.v2_category.flatten().is_some()
                 && observation
@@ -873,6 +877,22 @@ impl SceneProposal {
                 frame_id: None,
                 object_id: None,
             });
+        }
+        if !dropped.is_empty() || hidden_unassigned_detection {
+            self.quality = Quality::Partial;
+            if self.warnings.len() < MAX_WARNINGS
+                && !self.warnings.iter().any(|warning| {
+                    warning.code == WarningCode::RoomPartial
+                        && warning.frame_id.is_none()
+                        && warning.object_id.is_none()
+                })
+            {
+                self.warnings.push(Warning {
+                    code: WarningCode::RoomPartial,
+                    frame_id: None,
+                    object_id: None,
+                });
+            }
         }
         self.schema_version = 2;
         self
@@ -1852,6 +1872,7 @@ mod tests {
                 .collect()
         };
         json!({
+            "quality": v2["quality"],
             "objects": list("objects", &["object_id", "category", "observation_ids", "frames_seen"]),
             "observations": list("observations", &["observation_id", "category", "object_id"]),
             "warnings": list("warnings", &["code", "object_id"]),
@@ -1874,7 +1895,7 @@ mod tests {
             let v2 = as_v2(&document);
             assert!(check(&v2).is_ok(), "{name}: the result passes v2");
             let expected = json!({
-                "objects": case["objects"], "observations": case["observations"], "warnings": case["warnings"],
+                "quality": case["quality"], "objects": case["objects"], "observations": case["observations"], "warnings": case["warnings"],
             });
             assert_eq!(summary(&v2), expected, "{name}");
         }

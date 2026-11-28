@@ -222,6 +222,7 @@ def _apply(document, pointer, value):
 
 def _summary(p):
     return {
+        "quality": p["quality"],
         "objects": [[o["object_id"], o["category"], o["observation_ids"], o["frames_seen"]] for o in p["objects"]],
         "observations": [[o["observation_id"], o["category"], o["object_id"]] for o in p["observations"]],
         "warnings": [[w["code"], w.get("object_id")] for w in p["warnings"]],
@@ -238,7 +239,7 @@ def test_shared_down_conversion_cases(case):
     check(p)
     out = to_v2(p)
     valid_v2(out)
-    assert _summary(out) == {key: case[key] for key in ("objects", "observations", "warnings")}
+    assert _summary(out) == {key: case[key] for key in ("quality", "objects", "observations", "warnings")}
 
 
 def _random_variant(rng):

@@ -10,13 +10,14 @@ Unrelated photos do not register with each other, so this measures latency, memo
 of the worker, not reconstruction accuracy. Nothing here is a room-level or geometric accuracy number.
 
 For every set the worker answers a v3 request (the superset, when MOVELOGIC_EXTENDED_CATEGORIES=1) and a v2 request.
-Checks per set: v3 JSON Schema + contract.check, v2 JSON Schema + contract.check, and contract.to_v2(v3) equal to the
-v2 answer apart from timings. Saved proposals (numbers only, no pixels) feed the Rust and TypeScript validators.
+Checks per set: both contracts, exact comparison apart from timings, and compatibility when the v3 projection
+warns about obstacles the direct v2 run could not observe. Saved proposals (numbers only, no pixels) feed the Rust and TypeScript validators.
 """
 
 from __future__ import annotations
 
 import argparse
+import copy
 import json
 import os
 import resource
@@ -64,6 +65,26 @@ def without_timings(proposal: dict) -> str:
     copy = json.loads(json.dumps(proposal))
     copy["pipeline"]["timings_ms"] = {}
     return json.dumps(copy)
+
+
+def expected_legacy_projection(latest: dict, direct_v2: dict) -> dict:
+    """The direct v2 answer plus the expected loss warning for an older client."""
+    if latest["schema_version"] != 3:
+        return direct_v2
+    retained_ids = {obj["object_id"] for obj in direct_v2["objects"]}
+    hidden_objects = any(obj["object_id"] not in retained_ids for obj in latest["objects"])
+    hidden_detections = any(
+        ob["object_id"] is None and ob["v2_category"] is None for ob in latest["observations"]
+    )
+    if not (hidden_objects or hidden_detections):
+        return direct_v2
+    expected = copy.deepcopy(direct_v2)
+    expected["quality"] = "partial"
+    warnings = expected["warnings"]
+    warning = {"code": "room_partial"}
+    if len(warnings) < contract.MAX_WARNINGS and warning not in warnings:
+        warnings.append(warning)
+    return expected
 
 
 def validators():
@@ -136,9 +157,11 @@ def main() -> None:
                 except contract.ContractError as exc:
                     bad.append(str(exc))
                 checks[name] = bad
-            checks["to_v2_equals_v2"] = without_timings(contract.to_v2(v3)) == without_timings(v2)
+            projected = without_timings(contract.to_v2(v3))
+            checks["to_v2_equals_v2"] = projected == without_timings(v2)
+            checks["to_v2_compatible_with_v2"] = projected == without_timings(expected_legacy_projection(v3, v2))
             row["checks"] = checks
-            row["valid"] = not checks["latest"] and not checks["v2"] and checks["to_v2_equals_v2"]
+            row["valid"] = not checks["latest"] and not checks["v2"] and checks["to_v2_compatible_with_v2"]
             row["counts"] = {
                 "objects": len(v3["objects"]), "objects_v2": len(v2["objects"]),
                 "extended_objects": sum(1 for o in v3["objects"] if o.get("v2_category", o["category"]) is None),

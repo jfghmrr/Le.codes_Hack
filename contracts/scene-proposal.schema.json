@@ -10,7 +10,7 @@
     "schema_version": {"const": 2},
     "kind": {"const": "scene_proposal"},
     "level": {"description": "L0: detections only. L1: single-frame geometry. L2: several registered frames fused.", "enum": ["L0", "L1", "L2"]},
-    "quality": {"enum": ["complete", "partial"]},
+    "quality": {"enum": ["complete", "partial"], "description": "Overall proposal quality. A v3 projection that hides a placed object or an unassigned extended detection is partial."},
     "pipeline": {
       "type": "object",
       "additionalProperties": false,

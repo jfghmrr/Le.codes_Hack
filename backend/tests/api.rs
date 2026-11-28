@@ -790,7 +790,13 @@ async fn extended_categories_reach_only_clients_that_ask() {
         return;
     };
     let owner = h.token("session-a", None);
-    h.vision.then(200, golden_proposal_v3());
+    let mut proposal = golden_proposal_v3();
+    proposal["quality"] = json!("complete");
+    proposal["warnings"]
+        .as_array_mut()
+        .unwrap()
+        .retain(|warning| warning["code"] != "room_partial");
+    h.vision.then(200, proposal);
     let (body, frames) = pair(70);
     let (status, queued) = h.submit(&owner, &body, &frames).await;
     assert_eq!(status, StatusCode::ACCEPTED, "{queued}");
@@ -802,6 +808,13 @@ async fn extended_categories_reach_only_clients_that_ask() {
     assert_eq!(v2["state"], "ready", "{v2}");
     let result = &v2["result"];
     assert_eq!(result["schema_version"], 2);
+    assert_eq!(result["quality"], "partial");
+    assert!(
+        result["warnings"]
+            .as_array()
+            .unwrap()
+            .contains(&json!({"code":"room_partial"}))
+    );
     assert_eq!(object_ids(result), ["o0", "o1", "o2", "o3"]);
     assert_eq!(result["objects"][2]["category"], "chair");
     assert!(result["objects"][1].get("subtype").is_none());
@@ -829,6 +842,7 @@ async fn extended_categories_reach_only_clients_that_ask() {
             .await;
         assert_eq!(status, StatusCode::OK, "{v3}");
         assert_eq!(v3["result"]["schema_version"], 3);
+        assert_eq!(v3["result"]["quality"], "complete");
         assert_eq!(
             object_ids(&v3["result"]),
             ["o0", "o1", "o2", "o3", "o4", "o5"]

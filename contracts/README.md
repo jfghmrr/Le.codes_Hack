@@ -100,13 +100,13 @@ Rule beyond the schema shape (also stated in the schema with `if`/`then`): a can
 
 ### Down-conversion v3 → v2
 
-One implementation in production: `backend/src/schema/proposal.rs` (`downgrade`, `serve`), run when a stored v3 result is read by a client that did not ask for v3. `ai-engine/movelogic_cv/contract.py` (`to_v2`, `for_version`) is the same algorithm for the worker and tests. The golden v3 fixture down-converts to exactly `fixtures/scene-proposal.valid.json` in both, and both run the shared cases of `fixtures/scene-proposal-v3.downgrade-cases.json` (patches of the v3 fixture with the expected v2 objects, observations and warnings).
+One implementation in production: `backend/src/schema/proposal.rs` (`downgrade`, `serve`), run when a stored v3 result is read by a client that did not ask for v3. `ai-engine/movelogic_cv/contract.py` (`to_v2`, `for_version`) is the same algorithm for the worker and tests. The golden v3 fixture down-converts to exactly `fixtures/scene-proposal.valid.json` in both, and both run the shared cases of `fixtures/scene-proposal-v3.downgrade-cases.json` (patches of the v3 fixture with the expected v2 quality, objects, observations and warnings).
 
 1. Objects with `v2_category: null` are dropped.
 2. Observations are kept when they have a v2 label and do not belong to a dropped object.
 3. A kept object lists only its kept observations and is dropped when none is left; `frames_seen` becomes the number of distinct frames of the kept observations when its list changed.
-4. Warnings about a dropped object are dropped. When no object is left and there is no `no_objects` warning, one is added, as the v2 pipeline does (only while fewer than 64 warnings exist).
-5. Each kept item takes its v2 label as `category` and loses `v2_category`, `subtype` and `visual_model`. Frames, room, calibration, pipeline, `level` and `quality` are unchanged.
+4. Warnings that point to a dropped object are removed. If the projection hides an object or an unassigned extended-only detection, the v2 result has `quality: partial`. It also includes the existing unscoped `room_partial` warning when the warning list has room. Add `no_objects` as before when no object remains and the warning fits (64 warnings maximum). Older clients can read both fields and still display the partial state if the list is full.
+5. Each kept item takes its v2 label as `category` and loses `v2_category`, `subtype` and `visual_model`. Frames, room dimensions, calibration, pipeline and `level` are unchanged. A direct v2 run may never observe extended-only detections. Its geometry must still match the projection on equivalent inputs; coverage metadata can differ.
 
 An item is never relabelled with another category: it keeps the label v2 gave it, or it is dropped.
 
@@ -118,7 +118,7 @@ An item is never relabelled with another category: it keeps the label v2 gave it
 
 1. Deploy the Rust API with v3 support; keep `MOVELOGIC_CV_PROPOSAL_VERSION=2`. Nothing changes for any client.
 2. Deploy the worker that can build v3. It must answer v2 unless the request carries the header (`contract.for_version(proposal, contract.requested_version(header))`); the worker on this branch does this (`movelogic_cv/api.py`), and it builds v3 only when `MOVELOGIC_EXTENDED_CATEGORIES=1` as well; real worker answers in both versions are in `fixtures/worker/` (checked by Python, Rust and TypeScript).
-3. With the owner's permission, set `MOVELOGIC_CV_PROPOSAL_VERSION=3`. v2 clients still get v2 (down-converted by Rust).
+3. With the owner's permission, set `MOVELOGIC_CV_PROPOSAL_VERSION=3`. v2 clients still get v2 (down-converted by Rust), with the partial-coverage warning where applicable.
 4. Release the app with `EXTENDED_PROPOSALS_ENABLED = true`, after checking it against the deployed API.
 
 Rollback: release the app with the flag off (it asks for v2 again; an app build with the flag on keeps working, because the API still serves v3 to it), then `MOVELOGIC_CV_PROPOSAL_VERSION=2` (new results are v2 again). Rolling the Rust binary back to a version without v3 support is safe only when no stored result is v3, because an old binary serves stored results unchanged: check `SELECT count(*) FROM scan_jobs WHERE result->>'schema_version' = '3';` (results expire with their scan after 7 days). Stored SceneDocuments are not affected: they stay SceneDocument v2, whose category enum already has every canonical category.

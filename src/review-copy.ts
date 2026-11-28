@@ -125,7 +125,7 @@ export function captureAdvice(code: ProposalWarningCode, frame?: ProposalFrame):
   switch (code) {
     case "duplicate_frames": return "Сделайте следующий снимок с другой точки."
     case "frames_unregistered": return "Оставьте на новом снимке часть того же пола и мебели, что на соседнем кадре."
-    case "room_partial": return "Снимите ту часть комнаты, которая не видна, захватив часть предыдущего ракурса."
+    case "room_partial": return "Если часть комнаты не попала в кадр, снимите её, захватив часть предыдущего ракурса."
     case "low_quality_frame": return frame?.quality.flags.map(flag => qualityAdvice[flag]).filter(Boolean).join(" ") ?? ""
     default: return ""
   }
@@ -141,7 +141,7 @@ export function warningText(code: ProposalWarningCode, frame: number | null, nam
     case "frames_unregistered": return frame ? `Снимок ${frame} не удалось совместить с остальными.` : "Часть снимков не удалось совместить."
     case "floor_not_found": return "Пол не найден. Укажите размер комнаты."
     case "walls_not_found": return "Стены не найдены. Укажите размер комнаты."
-    case "room_partial": return "Часть комнаты не видна на снимках."
+    case "room_partial": return "Модель комнаты неполная. Проверьте, все ли препятствия есть на плане."
     case "duplicate_frames": return frame ? `Снимок ${frame} почти повторяет другой.` : "Есть почти одинаковые снимки."
     case "low_quality_frame": return frame ? `Качество снимка ${frame} снижено.` : "У части снимков снижено качество."
     case "object_outside_room": return `${item} оказался за стеной. Передвиньте его.`
