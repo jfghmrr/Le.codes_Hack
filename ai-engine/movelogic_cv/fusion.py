@@ -102,6 +102,12 @@ class FusedObject:
     members: list[Candidate] = field(default_factory=list)
 
 
+# Which local axis is the long one, where the category makes it unambiguous: a sofa is wider than deep, a bed is
+# longer (front = foot end) than wide; for a table the rule is only a labelling convention (front = back).
+LONG_AXIS_RULE = {"sofa": "width", "table": "width", "bed": "depth"}
+LONG_AXIS_MARGIN = 1.15
+
+
 def _snap(yaw: float, theta: float | None, limit: float = 20.0) -> float:
     if theta is None:
         return yaw % 360.0
@@ -154,7 +160,18 @@ def merge(cluster: list[Candidate], theta: float | None) -> FusedObject:
 
     width, w_done = extent(widths)
     depth, d_done = extent(depths)
-    if max(width, depth) < 1.15 * min(width, depth):
+    swapped = False
+    if category in LONG_AXIS_RULE and max(width, depth) >= LONG_AXIS_MARGIN * min(width, depth):
+        # Photos that disagreed on the heading can leave a sofa 2 m deep and 0.9 m wide: the same footprint, but the
+        # editor would draw the model turned sideways. Turn the labels to the category's rule; the footprint stays.
+        if (depth > width) != (LONG_AXIS_RULE[category] == "depth"):
+            width, depth, w_done, d_done = depth, width, d_done, w_done
+            a = math.radians(yaw)
+            side = np.array([math.cos(a), -math.sin(a)])  # old local +X becomes the front axis
+            towards = np.mean([m.camera_xz for m in cluster], axis=0) - centre
+            yaw = yaw_of(side if side @ towards >= 0 else -side)
+            swapped = True
+    if swapped or max(width, depth) < 1.15 * min(width, depth):
         ambiguous = True  # a near-square footprint does not tell its front from its side
     height = float(np.median([m.box.height for m in cluster]))
     statuses = {m.box.status for m in cluster}
@@ -175,8 +192,8 @@ def merge(cluster: list[Candidate], theta: float | None) -> FusedObject:
     n = len(cluster)
     uncertainty = {
         "position_m": round(max(best / math.sqrt(n), spread), 3),
-        "width_m": round(min(m.box.uncertainty["width_m"] for m in cluster) + (0.25 if w_done else 0.0), 3),
-        "depth_m": round(min(m.box.uncertainty["depth_m"] for m in cluster) + (0.25 if d_done else 0.0), 3),
+        "width_m": round(min(m.box.uncertainty["depth_m" if swapped else "width_m"] for m in cluster) + (0.25 if w_done else 0.0), 3),
+        "depth_m": round(min(m.box.uncertainty["width_m" if swapped else "depth_m"] for m in cluster) + (0.25 if d_done else 0.0), 3),
         "height_m": round(min(m.box.uncertainty["height_m"] for m in cluster), 3),
         "yaw_deg": round(min(m.box.uncertainty["yaw_deg"] for m in cluster), 1),
     }

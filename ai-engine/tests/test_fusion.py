@@ -102,3 +102,27 @@ def test_association_is_one_to_one_per_photo_and_merges_armchair_labels():
     clusters = associate([0, 1], {0: [_cand(0, "f0-o0", "bed", 2.0, 1.0, w=1.6, d=2.0)],
                                   1: [_cand(1, "f1-o0", "table", 2.0, 1.0, w=1.2, d=0.8)]})
     assert len(clusters) == 2
+
+
+def test_sofa_and_bed_labels_follow_the_long_axis_without_moving_the_footprint():
+    import math
+
+    from bench.room_eval import footprint
+
+    def fused(category, w, d, yaw):
+        box = ObjectBox(np.array([2.0, 1.0]), yaw, w, d, 0.8, "estimated", "camera", "floor", "manhattan", 500,
+                        {"position_m": 0.1, "width_m": 0.05, "depth_m": 0.2, "height_m": 0.06, "yaw_deg": 8.0})
+        return merge([Candidate(0, "f0-o0", category, 0.9, box, np.array([2.0, 4.0]))], 0.0), box
+
+    sofa, box = fused("sofa", 0.9, 2.0, 90.0)  # labelled 2 m deep: the editor would draw it sideways
+    assert (sofa.width, sofa.depth) == (2.0, 0.9) and sofa.yaw_ambiguous
+    assert sofa.uncertainty["width_m"] == 0.2 and sofa.uncertainty["depth_m"] == 0.05  # uncertainties travel along
+    a = math.radians(sofa.yaw_deg)
+    assert np.array([math.sin(a), math.cos(a)]) @ np.array([0.0, 3.0]) > 0  # front towards the camera
+    before = footprint(2.0, 1.0, box.yaw_deg, box.width, box.depth)
+    after = footprint(2.0, 1.0, sofa.yaw_deg, sofa.width, sofa.depth)
+    assert sorted(map(tuple, np.round(before, 6))) == sorted(map(tuple, np.round(after, 6)))
+    bed, _ = fused("bed", 2.0, 1.6, 0.0)
+    assert (bed.width, bed.depth) == (1.6, 2.0)
+    chair, _ = fused("chair", 0.45, 0.6, 0.0)  # chairs may be deeper than wide: left alone
+    assert (chair.width, chair.depth, chair.yaw_deg) == (0.45, 0.6, 0.0)
