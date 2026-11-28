@@ -1,5 +1,6 @@
 /**
- * TypeScript mirror of contracts/*.schema.json (v2). Shared by the app and the *.server.ts functions.
+ * TypeScript mirror of contracts/*.schema.json (v2, plus the opt-in SceneProposal v3). Shared by the app and the
+ * *.server.ts functions.
  * Conventions (contracts/README.md): metres, +Y up, floor Y = 0, origin at the room's inner corner,
  * yaw_deg in [0, 360) with +90° mapping local +X to world −Z (LeCodes Node.eulerAngles[1]),
  * width along local X, depth along local Z, the front faces local +Z.
@@ -61,7 +62,14 @@ export type SceneDocument = {
   reconstruction: { level: "L0" | "L1" | "L2" | "manual" | "demo"; scan_id?: string; frames_total?: number; frames_registered?: number }
 }
 
-// ---- SceneProposal (CV output, contracts/scene-proposal.schema.json) ----------------------------------------
+// ---- SceneProposal (CV output, contracts/scene-proposal.schema.json and scene-proposal-v3.schema.json) --------
+//
+// One type for both versions. v2: `category` is a DetectedCategory and the v3 fields are absent. v3 (only when the
+// app asked for it, see validate.ts EXTENDED_PROPOSALS_ENABLED): `category` is the canonical SceneDocument category,
+// `v2_category` is the v2 label of the same item or null, `subtype` is an open-vocabulary refinement and objects may
+// suggest a catalog `visual_model`.
+
+export type ProposalVersion = 2 | 3
 
 export type ProposalWarningCode = "no_objects" | "scale_unverified" | "intrinsics_assumed" | "frames_unregistered" | "floor_not_found"
   | "walls_not_found" | "room_partial" | "duplicate_frames" | "low_quality_frame" | "object_outside_room" | "object_from_prior"
@@ -82,7 +90,9 @@ export type ProposalFrame = {
 export type ProposalObservation = {
   observation_id: string
   frame_id: string
-  category: DetectedCategory
+  category: Category
+  v2_category?: DetectedCategory | null
+  subtype?: string
   category_confidence: number
   bbox: [number, number, number, number]
   mask: { format: "polygon"; points: [number, number][]; area_fraction: number } | null
@@ -93,7 +103,10 @@ export type ProposalObservation = {
 
 export type ProposalObject = {
   object_id: string
-  category: DetectedCategory
+  category: Category
+  v2_category?: DetectedCategory | null
+  subtype?: string
+  visual_model?: string
   position: { x: number; y: number; z: number }
   yaw_deg: number
   yaw_ambiguous: boolean
@@ -108,7 +121,7 @@ export type ProposalObject = {
 }
 
 export type SceneProposal = {
-  schema_version: 2
+  schema_version: ProposalVersion
   kind: "scene_proposal"
   level: "L0" | "L1" | "L2"
   quality: "complete" | "partial"
