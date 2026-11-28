@@ -1,0 +1,1623 @@
+{
+  "schema_version": 1,
+  "review_date": "2026-11-28",
+  "provenance": {
+    "baseline_ref": "c090a54",
+    "integration_base": "aba42336f3f7b1fb8c29a6c234d64a15ef3b584f",
+    "candidate": "2ae1b358af5a2a87d3debb1253390020aa4a2d9e",
+    "repository_sources": [
+      "ai-engine/bench/results/detector-stage-c-2026-11-28.md",
+      "ai-engine/bench/results/detector-test-per-class-bootstrap-2026-11-28.json",
+      "ai-engine/bench/results/synthetic-geometry-2026-11-28-base-100x3000.json",
+      "ai-engine/bench/results/synthetic-geometry-2026-11-28-W4-100x3000.json",
+      "ai-engine/bench/results/pipeline-worker-2026-11-28.md",
+      "ai-engine/bench/results/staging-acceptance-2026-11-28.json",
+      "ai-engine/bench/README.md",
+      "ai-engine/models.json"
+    ]
+  },
+  "gaps": [
+    {
+      "id": "GAP-01",
+      "severity": "P0",
+      "status": "blocked",
+      "issue": "Точность на измеренных комнатах неизвестна.",
+      "observed": "Ноль независимо измеренных комнат. Имеются COCO, синтетические и staging результаты.",
+      "evidence": "ai-engine/bench/README.md:157–207 и :224–225; tools real_manifest.py, real_bench.py.",
+      "impact": "Нельзя заявить метрическую точность, число исправлений или пригодность для маршрута. Частота ошибок неизвестна.",
+      "next": "Собрать D01; отдельно измерить полноту препятствий, raw и calibrated ошибки, затраты review и ложные разрешения.",
+      "gate": "≥5 независимых измеренных комнат, зафиксированные входы, отдельный validation/test по домам."
+    },
+    {
+      "id": "GAP-02",
+      "severity": "P0",
+      "status": "confirmed",
+      "issue": "У детектора ограничены классы и полнота.",
+      "observed": "Micro recall 57.0% на COCO для четырёх классов. Неизвестные предметы v2 не получает от расширенного детектора.",
+      "evidence": "detector-stage-c-2026-11-28.md, SceneProposal v2/v3, extended-categories-2026-11-28.findings.md.",
+      "impact": "Возможны пропущенные препятствия и ложное разрешение пути в неполной модели. Доля в реальных комнатах неизвестна.",
+      "next": "Показывать ограничение на этапе review, учитывать ручные препятствия и непроверенные зоны. M06–M07 оставить выключенными.",
+      "gate": "Негативные эталоны с пропущенным объектом, неизвестной зоной и объектом вне четырёх классов."
+    },
+    {
+      "id": "GAP-03",
+      "severity": "P0",
+      "status": "confirmed",
+      "issue": "Неопределённость зависит от допущений о камере.",
+      "observed": "Синтетическое покрытие position radius 95–98% при совпадающем focal, 83% при Focal ×1.1. Все объекты выше 0.25 м.",
+      "evidence": "ai-engine/bench/README.md:225; synthetic-geometry-2026-11-28-F1.1-20x1000.json.",
+      "impact": "Отдельный размер и локальная ошибка положения нуждаются в проверке. Масштаб и score класса не синонимы.",
+      "next": "Сохранять радиусы и происхождение, не снижать порог для демо. Оценить несколько FOV и режимов EXIF на D01.",
+      "gate": "Измерять эмпирическое покрытие и ошибку в метрах, без обучения на held-out комнатах."
+    },
+    {
+      "id": "GAP-04",
+      "severity": "P0",
+      "status": "confirmed",
+      "issue": "Room-level benchmark не измеряет истинную проходимость помещения.",
+      "observed": "Текущий room_eval использует геометрию распознанных объектов и проверки на выход за контур; не сопоставляет истинные opening/path outcomes.",
+      "evidence": "ai-engine/bench/room_eval.py:183–353; docs/LOGIC.md и контракты планировщика.",
+      "impact": "Метрика layout/IoU и sweep в модели не гарантируют физическую выполнимость пути.",
+      "next": "Собрать размеченные пары начального/целевого положения, препятствия, проёмы и зоны без наблюдений. Оценивать ложное разрешение и отказ.",
+      "gate": "На негативных эталонах нет безусловно успешного маршрута через неизвестное препятствие."
+    },
+    {
+      "id": "GAP-05",
+      "severity": "P1",
+      "status": "confirmed",
+      "issue": "Воспроизводимая оценка 1/3/6/8 фото требует подготовленных подмножеств.",
+      "observed": "real_bench.py запускает все перечисленные фото; есть проверка хэшей и разделение по зданию. Нужны замороженные подмножества и отдельный отчет покрытия.",
+      "evidence": "ai-engine/bench/real_bench.py:73–112; ai-engine/bench/real_manifest.py.",
+      "impact": "Подмножества, выбранные после теста, могут смещать результаты.",
+      "next": "Фиксировать порядок заранее. Пример равномерных индексов для 8 позиций 0…7: [0], [0,3,7], [0,1,3,4,6,7], [0…7].",
+      "gate": "Те же room IDs и photo hashes доступны для CPU/GPU; группировка по зданиям."
+    },
+    {
+      "id": "GAP-06",
+      "severity": "P0",
+      "status": "blocked",
+      "issue": "GPU профиль подтверждён исторически на staging, текущий rollout не подтверждён.",
+      "observed": "Существуют committed staging runs и fault-recovery. Это отдельная среда и дата; production switch не выполнен этим проходом.",
+      "evidence": "pipeline-worker-2026-11-28.md; staging-acceptance-2026-11-28.json; deploy/README.md.",
+      "impact": "На общем GPU ресурсы и доступность могут измениться. Нужен проверенный CPU fallback.",
+      "next": "Повторить минимальный smoke/fault drill из интегрированной ревизии только на своём staging, проверить digest, маршрут и откат.",
+      "gate": "Парные scan traces, GPU действительно используется; fallback ready и подтверждён после отказа."
+    },
+    {
+      "id": "GAP-07",
+      "severity": "P1",
+      "status": "blocked",
+      "issue": "Физическое устройство и ручное review ещё не валидация.",
+      "observed": "CV artifacts не содержат прохода capture/review/editor на физическом iPhone.",
+      "evidence": "ai-engine/bench/README.md:245; docs/HANDOFF.md.",
+      "impact": "Открытие Viewer, обработка разрешений, 3D и сохранение могут отличаться от headless.",
+      "next": "На одном фиксированном SHA проверить съёмку/импорт, корректировку размеров, перезапуск и повторное открытие.",
+      "gate": "Модель устройства, версия iOS, SHA, время, исход и осмысленные признаки успеха."
+    }
+  ],
+  "benchmark": [
+    [
+      "COCO • mask AP",
+      "0.355",
+      "0.378",
+      "525 test фото, 1 488 экземпляров. Δ +0.023, парный 95% CI +0.011…+0.035. Сегментация одиночных кадров."
+    ],
+    [
+      "COCO • precision / recall",
+      "0.677 / 0.511",
+      "0.725 / 0.570",
+      "Micro @0.35. COCO test использовался ранее; нельзя считать свежим скрытым тестом для следующей модели."
+    ],
+    [
+      "COCO • Bed mask AP",
+      "0.477",
+      "0.466",
+      "Парный 95% интервал разницы −4.1…+1.5 п.п.; изменение неотличимо от нуля."
+    ],
+    [
+      "Синтетика • centre median / p90",
+      "0.317 / 0.658 м",
+      "0.201 / 0.456 м",
+      "100 комнат × 3, 273 эталонных объекта. Идеальные маски, depth искажается синтетически."
+    ],
+    [
+      "Синтетика • footprint IoU, missed",
+      "0.45; 3",
+      "0.60; 0",
+      "Тот же синтетический тест. Масштаб и геометрию реального жилья не подтверждает."
+    ],
+    [
+      "Синтетика • размеры ширина / глубина (median)",
+      "0.054 / 0.058 м",
+      "0.055 / 0.060 м",
+      "Сопоставимые габариты, улучшения нет."
+    ],
+    [
+      "Worker 8 фото • p50/p95",
+      "2961/3137 мс",
+      "1366/1532 мс",
+      "CPU Nano N=12; GPU Medium N=40. Несвязанные COCO снимки; отличаются железо и модель."
+    ],
+    [
+      "Валидный формат",
+      "37/40 до исправления floor",
+      "40/40 GPU; 12/12 CPU",
+      "Проверяет формат ответа и v2/v3 совместимость на заданном наборе."
+    ],
+    [
+      "Staging • scan acceptance",
+      "—",
+      "296/296",
+      "20+60+148+20+20+8+20. Смешанные профили включая fallback, не равно счётчику jobs."
+    ],
+    [
+      "Реальные измеренные комнаты",
+      "0",
+      "0",
+      "Точность UNKNOWN."
+    ]
+  ],
+  "resources": [
+    {
+      "id": "M01",
+      "gap_ids": [
+        "GAP-02",
+        "GAP-06"
+      ],
+      "type": "Модели",
+      "name": "RF-DETR Seg Nano",
+      "author": "Roboflow, ICLR 2026",
+      "version": "rfdetr 1.12.1 • 312px",
+      "license": {
+        "code": "Apache-2.0",
+        "weights": "Apache-2.0 для Seg Nano–Large (Roboflow)",
+        "data": "COCO train2017, права на изображения отдельные",
+        "commercial_and_redistribution": "Допустимо для кода и указанных весов по Apache-2.0. При перераспространении соблюдать LICENSE/NOTICE."
+      },
+      "access": "Карточки и прямой URL; файл не скачивали повторно.",
+      "data_or_io": "RGB 312×312 → классы, маски и score. MoveLogic принимает chair, couch→sofa, bed, dining table→table.",
+      "applicability": "Сохранить исходный CPU-профиль и сравнивать те же фотографии и threshold 0.35.",
+      "decision": "USE • CPU fallback",
+      "sources": [
+        {
+          "label": "Статья",
+          "url": "https://arxiv.org/abs/2511.09554"
+        },
+        {
+          "label": "Репозиторий",
+          "url": "https://github.com/roboflow/rf-detr"
+        },
+        {
+          "label": "Лицензия",
+          "url": "https://github.com/roboflow/rf-detr/blob/develop/LICENSE"
+        },
+        {
+          "label": "Таблица весов",
+          "url": "https://rfdetr.roboflow.com/latest/learn/pretrained/"
+        },
+        {
+          "label": "Пакет 1 12 1",
+          "url": "https://pypi.org/project/rfdetr/1.12.1/"
+        },
+        {
+          "label": "COCO",
+          "url": "https://cocodataset.org/"
+        }
+      ],
+      "review_date": "2026-11-28",
+      "hardware": "8 потоков CPU, 8 фото p50/p95 2961/3137 мс; RSS 1816 МиБ (N=12 наборов).",
+      "verified_download_this_pass": false,
+      "sha256_this_pass": null,
+      "project_model_id": "rf-detr-seg-nano",
+      "pinned_files": [
+        {
+          "path": "rfdetr/rf-detr-seg-nano.pt",
+          "url": "https://repo.roboflow.com/rfdetr/rf-detr-seg-n-ft.pth",
+          "bytes": 134545398,
+          "md5": "9995497791d0ff1664a1d9ddee9cfd20",
+          "sha256": "a44613a4ecd6b5ba61a62002c600b0b6cb7a9da2936a45317ec4b62c635fb99b"
+        }
+      ],
+      "project_registry_license_note": "rfdetr 1.12.1 package README (PyPI METADATA of the pinned wheel, licence table and segmentation table, read 2026-11-28): every RF-DETR-Seg size 'Nano through 2XLarge' is Apache 2.0; https://github.com/roboflow/rf-detr/blob/develop/README.md#license (same wording, develop branch, read 2026-11-28); https://github.com/roboflow/rf-detr/blob/develop/docs/faq.md says 'Nano to Large are Apache 2.0' without separating detection and segmentation; checkpoint URL and md5 from rfdetr 1.12.1 rfdetr/assets/model_weights.py; input resolution from rfdetr 1.12.1 rfdetr/config.py",
+      "checksum_provenance": "Existing repository manifest, 2ae1b358af5a2a87d3debb1253390020aa4a2d9e:ai-engine/models.json. Not rehashed in this pass."
+    },
+    {
+      "id": "M02",
+      "gap_ids": [
+        "GAP-02",
+        "GAP-06"
+      ],
+      "type": "Модели",
+      "name": "RF-DETR Seg Medium",
+      "author": "Roboflow, ICLR 2026",
+      "version": "rfdetr 1.12.1 • 432px",
+      "license": {
+        "code": "Apache-2.0",
+        "weights": "Apache-2.0 для Seg Nano–Large (Roboflow)",
+        "data": "COCO train2017, права на изображения отдельные",
+        "commercial_and_redistribution": "Допустимо для кода и указанных весов по Apache-2.0. При перераспространении соблюдать LICENSE/NOTICE."
+      },
+      "access": "Карточки и прямой URL; файл не скачивали повторно.",
+      "data_or_io": "RGB 432×432 → классы, маски и score. MoveLogic принимает chair, couch→sofa, bed, dining table→table.",
+      "applicability": "Кандидат, threshold 0.35, штатный fp32 с TF32. Принятие после проверки совместимости и fallback.",
+      "decision": "TEST • кандидат GPU",
+      "sources": [
+        {
+          "label": "Статья",
+          "url": "https://arxiv.org/abs/2511.09554"
+        },
+        {
+          "label": "Репозиторий",
+          "url": "https://github.com/roboflow/rf-detr"
+        },
+        {
+          "label": "Лицензия",
+          "url": "https://github.com/roboflow/rf-detr/blob/develop/LICENSE"
+        },
+        {
+          "label": "Таблица весов",
+          "url": "https://rfdetr.roboflow.com/latest/learn/pretrained/"
+        },
+        {
+          "label": "Пакет 1 12 1",
+          "url": "https://pypi.org/project/rfdetr/1.12.1/"
+        },
+        {
+          "label": "COCO",
+          "url": "https://cocodataset.org/"
+        }
+      ],
+      "review_date": "2026-11-28",
+      "hardware": "RTX 4090: 8 фото p50/p95 1366/1532 мс; 428 МиБ allocated / 924 МиБ reserved, N=40 наборов.",
+      "verified_download_this_pass": false,
+      "sha256_this_pass": null,
+      "project_model_id": "rf-detr-seg-medium",
+      "pinned_files": [
+        {
+          "path": "rfdetr/rf-detr-seg-medium.pt",
+          "url": "https://repo.roboflow.com/rfdetr/rf-detr-seg-m-ft.pth",
+          "bytes": 143024058,
+          "md5": "a49af1562c3719227ad43d0ca53b4c7a",
+          "sha256": "3ad325094735f431aee9962a8d204d68eb5bfc393d53e7e836e70998fef5ea58"
+        }
+      ],
+      "project_registry_license_note": "rfdetr 1.12.1 package README (PyPI METADATA of the pinned wheel, licence table and segmentation table, read 2026-11-28): every RF-DETR-Seg size 'Nano through 2XLarge' is Apache 2.0; https://github.com/roboflow/rf-detr/blob/develop/README.md#license (same wording, develop branch, read 2026-11-28); https://github.com/roboflow/rf-detr/blob/develop/docs/faq.md says 'Nano to Large are Apache 2.0' without separating detection and segmentation; checkpoint URL and md5 from rfdetr 1.12.1 rfdetr/assets/model_weights.py; input resolution from rfdetr 1.12.1 rfdetr/config.py",
+      "checksum_provenance": "Existing repository manifest, 2ae1b358af5a2a87d3debb1253390020aa4a2d9e:ai-engine/models.json. Not rehashed in this pass."
+    },
+    {
+      "id": "M03",
+      "gap_ids": [
+        "GAP-02",
+        "GAP-06"
+      ],
+      "type": "Модели",
+      "name": "RF-DETR Seg Small",
+      "author": "Roboflow, ICLR 2026",
+      "version": "rfdetr 1.12.1 • 384px",
+      "license": {
+        "code": "Apache-2.0",
+        "weights": "Apache-2.0 для Seg Nano–Large (Roboflow)",
+        "data": "COCO train2017, права на изображения отдельные",
+        "commercial_and_redistribution": "Допустимо для кода и указанных весов по Apache-2.0. При перераспространении соблюдать LICENSE/NOTICE."
+      },
+      "access": "Карточки и прямой URL; файл не скачивали повторно.",
+      "data_or_io": "RGB 384×384 → классы, маски и score. MoveLogic принимает chair, couch→sofa, bed, dining table→table.",
+      "applicability": "Выигрыш на validation меньше Medium. Повтор нужен только после изменения протокола или ограничения ресурсов.",
+      "decision": "DEFER • проверен ранее",
+      "sources": [
+        {
+          "label": "Статья",
+          "url": "https://arxiv.org/abs/2511.09554"
+        },
+        {
+          "label": "Репозиторий",
+          "url": "https://github.com/roboflow/rf-detr"
+        },
+        {
+          "label": "Лицензия",
+          "url": "https://github.com/roboflow/rf-detr/blob/develop/LICENSE"
+        },
+        {
+          "label": "Таблица весов",
+          "url": "https://rfdetr.roboflow.com/latest/learn/pretrained/"
+        },
+        {
+          "label": "Пакет 1 12 1",
+          "url": "https://pypi.org/project/rfdetr/1.12.1/"
+        },
+        {
+          "label": "COCO",
+          "url": "https://cocodataset.org/"
+        }
+      ],
+      "review_date": "2026-11-28",
+      "hardware": null,
+      "verified_download_this_pass": false,
+      "sha256_this_pass": null,
+      "project_model_id": "rf-detr-seg-small",
+      "pinned_files": [
+        {
+          "path": "rfdetr/rf-detr-seg-small.pt",
+          "url": "https://repo.roboflow.com/rfdetr/rf-detr-seg-s-ft.pth",
+          "bytes": 135042342,
+          "md5": "0a2a3006381d0c42853907e700eadd08",
+          "sha256": "6de3da31b2572cac214a1c76cce4a92a13966d56390ac2b3a3de9a8dc2b2bca3"
+        }
+      ],
+      "project_registry_license_note": "rfdetr 1.12.1 package README (PyPI METADATA of the pinned wheel, licence table and segmentation table, read 2026-11-28): every RF-DETR-Seg size 'Nano through 2XLarge' is Apache 2.0; https://github.com/roboflow/rf-detr/blob/develop/README.md#license (same wording, develop branch, read 2026-11-28); https://github.com/roboflow/rf-detr/blob/develop/docs/faq.md says 'Nano to Large are Apache 2.0' without separating detection and segmentation; checkpoint URL and md5 from rfdetr 1.12.1 rfdetr/assets/model_weights.py; input resolution from rfdetr 1.12.1 rfdetr/config.py",
+      "checksum_provenance": "Existing repository manifest, 2ae1b358af5a2a87d3debb1253390020aa4a2d9e:ai-engine/models.json. Not rehashed in this pass."
+    },
+    {
+      "id": "M04",
+      "gap_ids": [
+        "GAP-02",
+        "GAP-06"
+      ],
+      "type": "Модели",
+      "name": "RF-DETR Seg Large",
+      "author": "Roboflow, ICLR 2026",
+      "version": "rfdetr 1.12.1 • 504px",
+      "license": {
+        "code": "Apache-2.0",
+        "weights": "Apache-2.0 для Seg Nano–Large (Roboflow)",
+        "data": "COCO train2017, права на изображения отдельные",
+        "commercial_and_redistribution": "Допустимо для кода и указанных весов по Apache-2.0. При перераспространении соблюдать LICENSE/NOTICE."
+      },
+      "access": "Карточки и прямой URL; файл не скачивали повторно.",
+      "data_or_io": "RGB 504×504 → классы, маски и score. MoveLogic принимает chair, couch→sofa, bed, dining table→table.",
+      "applicability": "Парный 95% интервал val AP Large - Medium: −0.3…+1.5 п.п.; усложнять профиль сейчас оснований нет.",
+      "decision": "DEFER • проверен ранее",
+      "sources": [
+        {
+          "label": "Статья",
+          "url": "https://arxiv.org/abs/2511.09554"
+        },
+        {
+          "label": "Репозиторий",
+          "url": "https://github.com/roboflow/rf-detr"
+        },
+        {
+          "label": "Лицензия",
+          "url": "https://github.com/roboflow/rf-detr/blob/develop/LICENSE"
+        },
+        {
+          "label": "Таблица весов",
+          "url": "https://rfdetr.roboflow.com/latest/learn/pretrained/"
+        },
+        {
+          "label": "Пакет 1 12 1",
+          "url": "https://pypi.org/project/rfdetr/1.12.1/"
+        },
+        {
+          "label": "COCO",
+          "url": "https://cocodataset.org/"
+        }
+      ],
+      "review_date": "2026-11-28",
+      "hardware": null,
+      "verified_download_this_pass": false,
+      "sha256_this_pass": null,
+      "project_model_id": "rf-detr-seg-large",
+      "pinned_files": [
+        {
+          "path": "rfdetr/rf-detr-seg-large.pt",
+          "url": "https://repo.roboflow.com/rfdetr/rf-detr-seg-l-ft.pth",
+          "bytes": 145055866,
+          "md5": "275f7b094909544ed2841c94a677d07e",
+          "sha256": "ca7b7c630ba22496067cc4f034c4e70c8e47fd7adcea04c3a49aa8c1755cbe6b"
+        }
+      ],
+      "project_registry_license_note": "rfdetr 1.12.1 package README (PyPI METADATA of the pinned wheel, licence table and segmentation table, read 2026-11-28): every RF-DETR-Seg size 'Nano through 2XLarge' is Apache 2.0; https://github.com/roboflow/rf-detr/blob/develop/README.md#license (same wording, develop branch, read 2026-11-28); https://github.com/roboflow/rf-detr/blob/develop/docs/faq.md says 'Nano to Large are Apache 2.0' without separating detection and segmentation; checkpoint URL and md5 from rfdetr 1.12.1 rfdetr/assets/model_weights.py; input resolution from rfdetr 1.12.1 rfdetr/config.py",
+      "checksum_provenance": "Existing repository manifest, 2ae1b358af5a2a87d3debb1253390020aa4a2d9e:ai-engine/models.json. Not rehashed in this pass."
+    },
+    {
+      "id": "M05",
+      "gap_ids": [
+        "GAP-01",
+        "GAP-03"
+      ],
+      "type": "Модели",
+      "name": "Depth Anything V2 Metric Indoor Small",
+      "author": "Depth Anything, 2024",
+      "version": "HF 8078d68a",
+      "license": {
+        "code": "Apache-2.0 для Small",
+        "weights": "Apache-2.0 указана у авторского Small Hypersim; поле лицензии в карточке конверсии отсутствует.",
+        "data": "Hypersim, CC BY-SA 3.0",
+        "commercial_and_redistribution": "Авторский Small разрешён по Apache-2.0. Сохранить происхождение закреплённой конверсии. Веса Base/Large/Giant не наследуют лицензию Small."
+      },
+      "access": "Открыты обе карточки; закреплённый файл повторно не загружали.",
+      "data_or_io": "Одно RGB → оценка planar Z в метрах; indoor max_depth 20 м в исходной конфигурации авторов. Геометрия отдельно использует EXIF/assumed intrinsics и ручную калибровку.",
+      "applicability": "Сохранить закреплённый Indoor Small. Лицензия модели не даёт права свободно публиковать исходные изображения.",
+      "decision": "USE • действующий профиль",
+      "sources": [
+        {
+          "label": "Статья",
+          "url": "https://arxiv.org/abs/2406.09414"
+        },
+        {
+          "label": "Метрика и веса",
+          "url": "https://github.com/DepthAnything/Depth-Anything-V2/tree/main/metric_depth"
+        },
+        {
+          "label": "Лицензии",
+          "url": "https://github.com/DepthAnything/Depth-Anything-V2#license"
+        },
+        {
+          "label": "Оригинальные веса",
+          "url": "https://huggingface.co/depth-anything/Depth-Anything-V2-Metric-Hypersim-Small"
+        },
+        {
+          "label": "Закреплённая конверсия",
+          "url": "https://huggingface.co/depth-anything/Depth-Anything-V2-Metric-Indoor-Small-hf"
+        }
+      ],
+      "review_date": "2026-11-28",
+      "hardware": "RTX 4090, отдельный depth stage на 60 val изображениях: fp32+TF32 p50 9.9 мс, 266 МиБ allocated (исторический parity test, не качество).",
+      "verified_download_this_pass": false,
+      "sha256_this_pass": null,
+      "project_model_id": "depth-anything-v2-metric-indoor-small",
+      "pinned_files": [
+        {
+          "path": "depth-anything-v2-metric-indoor-small/model.safetensors",
+          "url": "https://huggingface.co/depth-anything/Depth-Anything-V2-Metric-Indoor-Small-hf/resolve/8078d68a9c75a972131914f6afd0c1723be0da7f/model.safetensors",
+          "bytes": 99173660,
+          "sha256": "e990eb82fbf11b05b7813261196a2b841bdcf5a05f64396724a8987fa90504a3"
+        },
+        {
+          "path": "depth-anything-v2-metric-indoor-small/config.json",
+          "url": "https://huggingface.co/depth-anything/Depth-Anything-V2-Metric-Indoor-Small-hf/resolve/8078d68a9c75a972131914f6afd0c1723be0da7f/config.json",
+          "bytes": 1063
+        },
+        {
+          "path": "depth-anything-v2-metric-indoor-small/preprocessor_config.json",
+          "url": "https://huggingface.co/depth-anything/Depth-Anything-V2-Metric-Indoor-Small-hf/resolve/8078d68a9c75a972131914f6afd0c1723be0da7f/preprocessor_config.json",
+          "bytes": 437
+        }
+      ],
+      "project_registry_license_note": "https://huggingface.co/depth-anything/Depth-Anything-V2-Metric-Hypersim-Small (same weights; the -hf conversion card has no license field) and https://github.com/DepthAnything/Depth-Anything-V2#license",
+      "checksum_provenance": "Existing repository manifest, 2ae1b358af5a2a87d3debb1253390020aa4a2d9e:ai-engine/models.json. Not rehashed in this pass."
+    },
+    {
+      "id": "M06",
+      "gap_ids": [
+        "GAP-02",
+        "GAP-06"
+      ],
+      "type": "Модели",
+      "name": "OWLv2 Base Patch16 Ensemble",
+      "author": "Google Research, 2023",
+      "version": "HF cfd3195b",
+      "license": {
+        "code": "Apache-2.0, Scenic",
+        "weights": "Apache-2.0 по карточке Google",
+        "data": "WebLI и fine-tune LVIS base (см. конфигурацию Scenic)",
+        "commercial_and_redistribution": "Хранить notices. Не переносить лицензию модели на данные."
+      },
+      "access": "Публичная карточка и pinned safetensors; повторный download не выполнялся.",
+      "data_or_io": "RGB + текст → боксы и score; нужен отдельный сегментатор.",
+      "applicability": "Оставить feature flag OFF. LVIS base не zero-shot; desk precision на чистом COCO val subset 0.698, N=46 (исторический артефакт).",
+      "decision": "DEFER • opt-in изолированно",
+      "sources": [
+        {
+          "label": "Карточка",
+          "url": "https://huggingface.co/google/owlv2-base-patch16-ensemble"
+        },
+        {
+          "label": "Scenic конфигурация",
+          "url": "https://github.com/google-research/scenic/tree/main/scenic/projects/owl_vit"
+        },
+        {
+          "label": "Статья",
+          "url": "https://arxiv.org/abs/2306.09683"
+        }
+      ],
+      "review_date": "2026-11-28",
+      "hardware": null,
+      "verified_download_this_pass": false,
+      "sha256_this_pass": null,
+      "project_model_id": "owlv2-base-patch16-ensemble",
+      "pinned_files": [
+        {
+          "path": "owlv2-base-patch16-ensemble/model.safetensors",
+          "url": "https://huggingface.co/google/owlv2-base-patch16-ensemble/resolve/cfd3195ba4ea9592eec887ded089f4c08eff231d/model.safetensors",
+          "bytes": 619918824,
+          "sha256": "e1e130b9e404cf91a75ad45644c1da9d7fa5284085eecc864266a6923efb99e7"
+        },
+        {
+          "path": "owlv2-base-patch16-ensemble/config.json",
+          "url": "https://huggingface.co/google/owlv2-base-patch16-ensemble/resolve/cfd3195ba4ea9592eec887ded089f4c08eff231d/config.json",
+          "bytes": 414
+        },
+        {
+          "path": "owlv2-base-patch16-ensemble/preprocessor_config.json",
+          "url": "https://huggingface.co/google/owlv2-base-patch16-ensemble/resolve/cfd3195ba4ea9592eec887ded089f4c08eff231d/preprocessor_config.json",
+          "bytes": 425
+        },
+        {
+          "path": "owlv2-base-patch16-ensemble/added_tokens.json",
+          "url": "https://huggingface.co/google/owlv2-base-patch16-ensemble/resolve/cfd3195ba4ea9592eec887ded089f4c08eff231d/added_tokens.json",
+          "bytes": 67
+        },
+        {
+          "path": "owlv2-base-patch16-ensemble/special_tokens_map.json",
+          "url": "https://huggingface.co/google/owlv2-base-patch16-ensemble/resolve/cfd3195ba4ea9592eec887ded089f4c08eff231d/special_tokens_map.json",
+          "bytes": 121
+        },
+        {
+          "path": "owlv2-base-patch16-ensemble/tokenizer_config.json",
+          "url": "https://huggingface.co/google/owlv2-base-patch16-ensemble/resolve/cfd3195ba4ea9592eec887ded089f4c08eff231d/tokenizer_config.json",
+          "bytes": 1100
+        },
+        {
+          "path": "owlv2-base-patch16-ensemble/vocab.json",
+          "url": "https://huggingface.co/google/owlv2-base-patch16-ensemble/resolve/cfd3195ba4ea9592eec887ded089f4c08eff231d/vocab.json",
+          "bytes": 1059962
+        },
+        {
+          "path": "owlv2-base-patch16-ensemble/merges.txt",
+          "url": "https://huggingface.co/google/owlv2-base-patch16-ensemble/resolve/cfd3195ba4ea9592eec887ded089f4c08eff231d/merges.txt",
+          "bytes": 524619
+        }
+      ],
+      "project_registry_license_note": "https://huggingface.co/google/owlv2-base-patch16-ensemble (model card licence apache-2.0, HF API cardData read 2026-11-28); checkpoint lineage from https://github.com/google-research/scenic/blob/main/scenic/projects/owl_vit/README.md (owl2-b16-960-st-ngrams-curated-ft-lvisbase-ens: self-trained, then fine-tuned on LVIS base classes, so LVIS numbers for base classes are not zero-shot)",
+      "checksum_provenance": "Existing repository manifest, 2ae1b358af5a2a87d3debb1253390020aa4a2d9e:ai-engine/models.json. Not rehashed in this pass."
+    },
+    {
+      "id": "M07",
+      "gap_ids": [
+        "GAP-02",
+        "GAP-06"
+      ],
+      "type": "Модели",
+      "name": "SAM 2.1 Hiera Tiny",
+      "author": "Meta, 2024",
+      "version": "HF de431c40",
+      "license": {
+        "code": "Apache-2.0",
+        "weights": "Apache-2.0",
+        "data": "SA-V, отдельные условия",
+        "commercial_and_redistribution": "Сохранить Apache-2.0 LICENSE/NOTICE; проверять условия SA-V отдельно."
+      },
+      "access": "Публичная карточка и закреплённый файл.",
+      "data_or_io": "RGB + box/point prompt → маска. Самостоятельно полноту детектора не повышает.",
+      "applicability": "Дополнение к M06. Не ставить в production до независимой проверки ложных препятствий и затрат.",
+      "decision": "DEFER • opt-in изолированно",
+      "sources": [
+        {
+          "label": "Репозиторий и лицензия",
+          "url": "https://github.com/facebookresearch/sam2#license"
+        },
+        {
+          "label": "Карточка",
+          "url": "https://huggingface.co/facebook/sam2.1-hiera-tiny"
+        },
+        {
+          "label": "Статья",
+          "url": "https://arxiv.org/abs/2408.00714"
+        }
+      ],
+      "review_date": "2026-11-28",
+      "hardware": null,
+      "verified_download_this_pass": false,
+      "sha256_this_pass": null,
+      "project_model_id": "sam2.1-hiera-tiny",
+      "pinned_files": [
+        {
+          "path": "sam2.1-hiera-tiny/config.json",
+          "url": "https://huggingface.co/facebook/sam2.1-hiera-tiny/resolve/de431c4043854a71d8101e17995dfe596bf101a5/config.json",
+          "bytes": 5695,
+          "sha256": "860aff9751b139d83a4ad7df1e5535416fded533e0ead02625edbefcb9953cce"
+        },
+        {
+          "path": "sam2.1-hiera-tiny/model.safetensors",
+          "url": "https://huggingface.co/facebook/sam2.1-hiera-tiny/resolve/de431c4043854a71d8101e17995dfe596bf101a5/model.safetensors",
+          "bytes": 155908064,
+          "sha256": "48c14467e5cf9e51870511feb72c89688e82dd74523142c0538b663e193ac2a7"
+        },
+        {
+          "path": "sam2.1-hiera-tiny/preprocessor_config.json",
+          "url": "https://huggingface.co/facebook/sam2.1-hiera-tiny/resolve/de431c4043854a71d8101e17995dfe596bf101a5/preprocessor_config.json",
+          "bytes": 683,
+          "sha256": "6ebf229ee259368ce4a8d4f2fe893a72b053023710853e257253939e601f583d"
+        },
+        {
+          "path": "sam2.1-hiera-tiny/processor_config.json",
+          "url": "https://huggingface.co/facebook/sam2.1-hiera-tiny/resolve/de431c4043854a71d8101e17995dfe596bf101a5/processor_config.json",
+          "bytes": 95,
+          "sha256": "f8a68e865cfad115c1c2763f3d93eca7b1c622da06da2a9273eb437fb2389b6d"
+        }
+      ],
+      "project_registry_license_note": "https://huggingface.co/facebook/sam2.1-hiera-tiny (licence apache-2.0, read 2026-11-28) and https://github.com/facebookresearch/sam2#license ('The SAM 2 model checkpoints ... are licensed under Apache 2.0')",
+      "checksum_provenance": "Existing repository manifest, 2ae1b358af5a2a87d3debb1253390020aa4a2d9e:ai-engine/models.json. Not rehashed in this pass."
+    },
+    {
+      "id": "M08",
+      "gap_ids": [
+        "GAP-02"
+      ],
+      "type": "Модели",
+      "name": "Grounding DINO Tiny",
+      "author": "IDEA Research, 2023",
+      "version": "HF a2bb814d",
+      "license": {
+        "code": "Apache-2.0",
+        "weights": "Apache-2.0 по карточке IDEA-Research; точный исходный checkpoint конверсии не назван",
+        "data": null,
+        "commercial_and_redistribution": "Лицензия модели не покрывает датасеты."
+      },
+      "access": "Публичная модель и закреплённый файл.",
+      "data_or_io": "RGB + текст → боксы и score.",
+      "applicability": "Существующий LVIS эксперимент уступил OWLv2 по скорости и по большинству проверенных классов.",
+      "decision": "REJECT • не повторять",
+      "sources": [
+        {
+          "label": "Репозиторий",
+          "url": "https://github.com/IDEA-Research/GroundingDINO"
+        },
+        {
+          "label": "Карточка",
+          "url": "https://huggingface.co/IDEA-Research/grounding-dino-tiny"
+        },
+        {
+          "label": "Статья",
+          "url": "https://arxiv.org/abs/2303.05499"
+        }
+      ],
+      "review_date": "2026-11-28",
+      "hardware": null,
+      "verified_download_this_pass": false,
+      "sha256_this_pass": null,
+      "project_model_id": "grounding-dino-tiny",
+      "pinned_files": [
+        {
+          "path": "grounding-dino-tiny/added_tokens.json",
+          "url": "https://huggingface.co/IDEA-Research/grounding-dino-tiny/resolve/a2bb814dd30d776dcf7e30523b00659f4f141c71/added_tokens.json",
+          "bytes": 82,
+          "sha256": "909e96cb32d92ce728a01bc99850cbba26196d74115c17ebeb019275412588f2"
+        },
+        {
+          "path": "grounding-dino-tiny/config.json",
+          "url": "https://huggingface.co/IDEA-Research/grounding-dino-tiny/resolve/a2bb814dd30d776dcf7e30523b00659f4f141c71/config.json",
+          "bytes": 1644,
+          "sha256": "eec82c5ab66e16df12a9a212e68ac011779927c2536cf9078658e35d85f0c67a"
+        },
+        {
+          "path": "grounding-dino-tiny/model.safetensors",
+          "url": "https://huggingface.co/IDEA-Research/grounding-dino-tiny/resolve/a2bb814dd30d776dcf7e30523b00659f4f141c71/model.safetensors",
+          "bytes": 689359096,
+          "sha256": "1a2412ef99bd74bcd3c2a246fa1e48581f8889a1300c9051974741314fc042f3"
+        },
+        {
+          "path": "grounding-dino-tiny/preprocessor_config.json",
+          "url": "https://huggingface.co/IDEA-Research/grounding-dino-tiny/resolve/a2bb814dd30d776dcf7e30523b00659f4f141c71/preprocessor_config.json",
+          "bytes": 457,
+          "sha256": "8454179ba95e2ad22947835aad7b45862a601fc0055ab88bf1ee70892d3aea60"
+        },
+        {
+          "path": "grounding-dino-tiny/special_tokens_map.json",
+          "url": "https://huggingface.co/IDEA-Research/grounding-dino-tiny/resolve/a2bb814dd30d776dcf7e30523b00659f4f141c71/special_tokens_map.json",
+          "bytes": 125,
+          "sha256": "b6d346be366a7d1d48332dbc9fdf3bf8960b5d879522b7799ddba59e76237ee3"
+        },
+        {
+          "path": "grounding-dino-tiny/tokenizer.json",
+          "url": "https://huggingface.co/IDEA-Research/grounding-dino-tiny/resolve/a2bb814dd30d776dcf7e30523b00659f4f141c71/tokenizer.json",
+          "bytes": 711396,
+          "sha256": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66"
+        },
+        {
+          "path": "grounding-dino-tiny/tokenizer_config.json",
+          "url": "https://huggingface.co/IDEA-Research/grounding-dino-tiny/resolve/a2bb814dd30d776dcf7e30523b00659f4f141c71/tokenizer_config.json",
+          "bytes": 1237,
+          "sha256": "d40ab645b68211910b9170d22433d43186a6ec8ee6fd10ba170524b25bf4fb56"
+        },
+        {
+          "path": "grounding-dino-tiny/vocab.txt",
+          "url": "https://huggingface.co/IDEA-Research/grounding-dino-tiny/resolve/a2bb814dd30d776dcf7e30523b00659f4f141c71/vocab.txt",
+          "bytes": 231508,
+          "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3"
+        }
+      ],
+      "project_registry_license_note": "https://huggingface.co/IDEA-Research/grounding-dino-tiny (model card by IDEA-Research, licence apache-2.0, read 2026-11-28) and https://github.com/IDEA-Research/GroundingDINO/blob/main/LICENSE (Apache 2.0, code); the card names it the tiny variant and does not state which original checkpoint it was converted from",
+      "checksum_provenance": "Existing repository manifest, 2ae1b358af5a2a87d3debb1253390020aa4a2d9e:ai-engine/models.json. Not rehashed in this pass."
+    },
+    {
+      "id": "M09",
+      "gap_ids": [
+        "GAP-03"
+      ],
+      "type": "Модели",
+      "name": "MoGe-2 ViT-S Normal",
+      "author": "Microsoft Research, 2025",
+      "version": "HF 26b477f4",
+      "license": {
+        "code": "MIT для MoGe и Apache-2.0 для включённого DINOv2",
+        "weights": "MIT по карточке автора",
+        "data": null,
+        "commercial_and_redistribution": "Проверять права на данные отдельно."
+      },
+      "access": "Публичная карточка и закреплённый файл.",
+      "data_or_io": "RGB → point map, depth, normal, mask и intrinsics.",
+      "applicability": "Отдельный оценочный challenger; адаптер должен сохранять convention planar Z и provenance. Не менять production без held-out результата.",
+      "decision": "DEFER • ждать GT",
+      "sources": [
+        {
+          "label": "Репозиторий",
+          "url": "https://github.com/microsoft/MoGe"
+        },
+        {
+          "label": "Карточка",
+          "url": "https://huggingface.co/Ruicheng/moge-2-vits-normal"
+        }
+      ],
+      "review_date": "2026-11-28",
+      "hardware": null,
+      "verified_download_this_pass": false,
+      "sha256_this_pass": null,
+      "project_model_id": "moge-2-vits-normal",
+      "pinned_files": [
+        {
+          "path": "moge-2-vits-normal/model.pt",
+          "url": "https://huggingface.co/Ruicheng/moge-2-vits-normal/resolve/26b477f41595707c5db6770294c0d1721e8ed4ed/model.pt",
+          "bytes": 140550416,
+          "sha256": "79a16621928c2bf0ed04659218c55c01075e950507f40bb3332fb4c873d3e1dc"
+        }
+      ],
+      "project_registry_license_note": "https://huggingface.co/Ruicheng/moge-2-vits-normal and https://github.com/microsoft/MoGe/blob/main/LICENSE",
+      "checksum_provenance": "Existing repository manifest, 2ae1b358af5a2a87d3debb1253390020aa4a2d9e:ai-engine/models.json. Not rehashed in this pass."
+    },
+    {
+      "id": "M10",
+      "gap_ids": [
+        "GAP-03"
+      ],
+      "type": "Модели",
+      "name": "Metric3D v2",
+      "author": "Metric3D authors, 2024",
+      "version": "v2",
+      "license": {
+        "code": "BSD-2-Clause по репозиторию",
+        "weights": null,
+        "data": null,
+        "commercial_and_redistribution": "Проверить лицензию выбранного файла и модельного уровня отдельно до использования."
+      },
+      "access": "Авторский репозиторий и ссылки на выпуск.",
+      "data_or_io": "RGB → глубина и нормали, canonical camera pipeline.",
+      "applicability": "Сравнить устойчивость к неверному focal и нативному FOV, если независимый validation покажет проблему.",
+      "decision": "DEFER • права весов/GT",
+      "sources": [
+        {
+          "label": "Репозиторий и проверка прав",
+          "url": "https://github.com/YvanYin/Metric3D"
+        },
+        {
+          "label": "Статья",
+          "url": "https://arxiv.org/abs/2404.15506"
+        }
+      ],
+      "review_date": "2026-11-28",
+      "hardware": null,
+      "verified_download_this_pass": false,
+      "sha256_this_pass": null
+    },
+    {
+      "id": "M11",
+      "gap_ids": [
+        "GAP-03"
+      ],
+      "type": "Модели",
+      "name": "UniDepth / UniDepthV2",
+      "author": "ETH Zürich, 2024–2025",
+      "version": "v1 / v2",
+      "license": {
+        "code": "CC BY-NC 4.0 у репозитория",
+        "weights": null,
+        "data": null,
+        "commercial_and_redistribution": "Ограничение NC, не использовать в коммерческом релизе без отдельного разрешения."
+      },
+      "access": "Публичная документация, файл не скачивали.",
+      "data_or_io": "RGB → метрическая глубина и камера.",
+      "applicability": "На данных продукта не проверен.",
+      "decision": "REJECT • NC",
+      "sources": [
+        {
+          "label": "Репозиторий и лицензия",
+          "url": "https://github.com/lpiccinelli-eth/UniDepth#license"
+        },
+        {
+          "label": "Статья",
+          "url": "https://arxiv.org/abs/2403.18913"
+        }
+      ],
+      "review_date": "2026-11-28",
+      "hardware": null,
+      "verified_download_this_pass": false,
+      "sha256_this_pass": null
+    },
+    {
+      "id": "M12",
+      "gap_ids": [
+        "GAP-03",
+        "GAP-04"
+      ],
+      "type": "Модели",
+      "name": "DUSt3R / MASt3R",
+      "author": "NAVER, 2024",
+      "version": "Публичные исходные выпуски",
+      "license": {
+        "code": "CC BY-NC-SA 4.0",
+        "weights": "CC BY-NC-SA 4.0 и условия учебных данных/исходных весов по NOTICE",
+        "data": null,
+        "commercial_and_redistribution": "Точные веса и дополнительные ограничения зависят от выпуска. NC уже исключает текущий коммерческий путь."
+      },
+      "access": "Публичные readme и ссылки.",
+      "data_or_io": "RGB пары → point maps / соответствия. Нужна независимая метрическая привязка.",
+      "applicability": "Пользовательские фото не передавать в демо; no-go для текущего релиза.",
+      "decision": "REJECT • NC",
+      "sources": [
+        {
+          "label": "DUSt3R",
+          "url": "https://github.com/naver/dust3r"
+        },
+        {
+          "label": "MASt3R",
+          "url": "https://github.com/naver/mast3r"
+        },
+        {
+          "label": "Статья",
+          "url": "https://arxiv.org/abs/2312.14132"
+        }
+      ],
+      "review_date": "2026-11-28",
+      "hardware": null,
+      "verified_download_this_pass": false,
+      "sha256_this_pass": null
+    },
+    {
+      "id": "M13",
+      "gap_ids": [
+        "GAP-03",
+        "GAP-04"
+      ],
+      "type": "Модели",
+      "name": "VGGT, исходный выпуск",
+      "author": "Meta / Oxford, 2025",
+      "version": "CVPR 2025",
+      "license": {
+        "code": "Условия версии и её LICENSE отдельно",
+        "weights": "Исходный checkpoint non-commercial. VGGT-1B-Commercial имеет отдельную VGGT License и AUP.",
+        "data": null,
+        "commercial_and_redistribution": "Исходный checkpoint исключён; не переносить права с альтернативного выпуска на исходный."
+      },
+      "access": "Авторский репозиторий перечисляет варианты. Ничего не загружалось.",
+      "data_or_io": "RGB набор → параметры камер, point maps и depth.",
+      "applicability": "Не подменяет реальную калибровку; сначала доказать пользу на парных 3/6/8 кадрах.",
+      "decision": "REJECT • исходный; альтернативу проверить отдельно",
+      "sources": [
+        {
+          "label": "Репозиторий и варианты",
+          "url": "https://github.com/facebookresearch/vggt#license"
+        },
+        {
+          "label": "Статья",
+          "url": "https://arxiv.org/abs/2503.11651"
+        },
+        {
+          "label": "Отдельная коммерческая версия",
+          "url": "https://huggingface.co/facebook/VGGT-1B-Commercial"
+        }
+      ],
+      "review_date": "2026-11-28",
+      "hardware": null,
+      "verified_download_this_pass": false,
+      "sha256_this_pass": null
+    },
+    {
+      "id": "M14",
+      "gap_ids": [
+        "GAP-02",
+        "GAP-06"
+      ],
+      "type": "Модели",
+      "name": "RF-DETR Seg XLarge / 2XLarge",
+      "author": "Roboflow, 2026",
+      "version": "Отдельные размеры вне закреплённого профиля",
+      "license": {
+        "code": "rfdetr Apache-2.0",
+        "weights": "Текущая таблица выделяет все Seg как Apache-2.0; FAQ об XLarge/2XLarge описывает detection. Точные checkpoint и версия требуют фиксации.",
+        "data": "COCO",
+        "commercial_and_redistribution": "Не переносить PML или Apache между detection и Seg."
+      },
+      "access": "Официальные ссылки; не скачивали.",
+      "data_or_io": "RGB → маски, выше модельный размер; измерений MoveLogic нет.",
+      "applicability": "Отложено без нового измеримого требования к качеству и вычислениям.",
+      "decision": "DEFER • не требуется",
+      "sources": [
+        {
+          "label": "Статья",
+          "url": "https://arxiv.org/abs/2511.09554"
+        },
+        {
+          "label": "Репозиторий",
+          "url": "https://github.com/roboflow/rf-detr"
+        },
+        {
+          "label": "Лицензия",
+          "url": "https://github.com/roboflow/rf-detr/blob/develop/LICENSE"
+        },
+        {
+          "label": "Таблица весов",
+          "url": "https://rfdetr.roboflow.com/latest/learn/pretrained/"
+        },
+        {
+          "label": "Пакет 1 12 1",
+          "url": "https://pypi.org/project/rfdetr/1.12.1/"
+        },
+        {
+          "label": "COCO",
+          "url": "https://cocodataset.org/"
+        }
+      ],
+      "review_date": "2026-11-28",
+      "hardware": null,
+      "verified_download_this_pass": false,
+      "sha256_this_pass": null
+    },
+    {
+      "id": "M15",
+      "gap_ids": [
+        "GAP-03",
+        "GAP-04"
+      ],
+      "type": "Модели",
+      "name": "VGGT-1B-Commercial",
+      "author": "Meta / Oxford, 2025",
+      "version": "VGGT License v1, 29.07.2025",
+      "license": {
+        "code": "Код VGGT под собственным соглашением Meta.",
+        "weights": "VGGT License v1 и Acceptable Use Policy.",
+        "data": null,
+        "commercial_and_redistribution": "Разрешено коммерческое использование в рамках AUP. Передавать получателям текст соглашения. Упоминать использование в публикациях с результатами."
+      },
+      "access": "Требуется HF аккаунт и отдельное принятие условий; модель не скачивалась.",
+      "data_or_io": "RGB изображения → камеры, карты глубины, 3D-точки. Метрическую привязку проверять отдельно. В каталоге model.safetensors 5.03 GB.",
+      "applicability": "Слишком тяжёл для первого пилота. Рассмотреть при установленном дефиците регистрации после опорной проверки COLMAP и метрик 3/6/8 кадров.",
+      "decision": "DEFER • отдельные права и бюджет",
+      "sources": [
+        {
+          "label": "Карточка и допуск",
+          "url": "https://huggingface.co/facebook/VGGT-1B-Commercial"
+        },
+        {
+          "label": "Точный файл",
+          "url": "https://huggingface.co/facebook/VGGT-1B-Commercial/blob/main/model.safetensors"
+        },
+        {
+          "label": "Условия",
+          "url": "https://huggingface.co/facebook/VGGT-1B-Commercial/blob/main/LICENSE"
+        }
+      ],
+      "review_date": "2026-11-28",
+      "hardware": null,
+      "verified_download_this_pass": false,
+      "sha256_this_pass": null
+    },
+    {
+      "id": "D01",
+      "gap_ids": [
+        "GAP-01",
+        "GAP-03",
+        "GAP-04"
+      ],
+      "type": "Датасеты",
+      "name": "Собственные измеренные комнаты",
+      "author": "MoveLogic",
+      "version": "real-room v1",
+      "license": {
+        "code": null,
+        "weights": null,
+        "data": "Условия согласия, evaluation/обучение/публикация отдельно. Хранить фото вне Git.",
+        "commercial_and_redistribution": "Публикация производных и обучение требуют отдельного согласия."
+      },
+      "access": "Нет предоставленных пакетов фото и замеров; шифровать/ограничить хранение договорённым способом.",
+      "data_or_io": "Нужно ≥5 комнат из разных доступных домов, 6–8 перекрывающихся RGB фото на комнату, замеры в метрах, глубина/ширина/высота мебели, дверь, препятствия, видимость и позы. Сейчас 0 комнат.",
+      "applicability": "Критический пилот на целевом устройстве: сравнить 1/3/6/8 фото, CPU/GPU, до/после ручных правок. Использовать building split.",
+      "decision": "USE • при предоставлении с согласием",
+      "sources": [],
+      "review_date": "2026-11-28",
+      "hardware": null,
+      "verified_download_this_pass": false,
+      "sha256_this_pass": null
+    },
+    {
+      "id": "D02",
+      "gap_ids": [
+        "GAP-02"
+      ],
+      "type": "Датасеты",
+      "name": "COCO val2017 • indoor-4",
+      "author": "COCO Consortium",
+      "version": "2017",
+      "license": {
+        "code": null,
+        "weights": null,
+        "data": "Аннотации CC BY 4.0; фотографии под условиями авторов, проверять поля лицензии и Flickr.",
+        "commercial_and_redistribution": "Атрибуция аннотаций; лицензии изображений проверять по каждому файлу."
+      },
+      "access": "Официальные архивы, имеющийся JSONL в репозитории. Размер подмножества не проверялся.",
+      "data_or_io": "Зафиксированы val 523 изображения/1 402 объекта и test 525/1 488: chair, couch, bed, dining table, маски/боксы. Отбор фиксирован по image ID.",
+      "applicability": "Регрессия детектора на одиночных фото. Предобучение RF-DETR на train2017; использовать только frozen val2017 и учитывать возможное дополнительное пересечение.",
+      "decision": "USE • регрессия сегментации",
+      "sources": [
+        {
+          "label": "Правила",
+          "url": "https://cocodataset.org/#termsofuse"
+        },
+        {
+          "label": "Загрузка",
+          "url": "https://cocodataset.org/#download"
+        },
+        {
+          "label": "Статья",
+          "url": "https://arxiv.org/abs/1405.0312"
+        }
+      ],
+      "review_date": "2026-11-28",
+      "hardware": null,
+      "verified_download_this_pass": false,
+      "sha256_this_pass": null
+    },
+    {
+      "id": "D03",
+      "gap_ids": [
+        "GAP-02"
+      ],
+      "type": "Датасеты",
+      "name": "LVIS Furniture • v1 val",
+      "author": "Gupta, Dollár, Girshick",
+      "version": "v1.0",
+      "license": {
+        "code": "BSD-2-Clause",
+        "weights": null,
+        "data": "Условия перераспространения аннотаций проверить у владельца при повторной загрузке; права COCO-фото отдельные.",
+        "commercial_and_redistribution": "NO-GO для перераспространения полного датасета без закрытия прав каждого компонента."
+      },
+      "access": "Сайт исходной регистрации не отдал страницу при проверке; доступны авторская статья, API и официальный архив val аннотаций.",
+      "data_or_io": "Замороженный набор MoveLogic: val 2 489 / test 2 457 фото. Federated masks; отсутствие аннотации не означает отсутствие предмета. COCO train/val входит в выборку.",
+      "applicability": "Опциональные классы, non-exhaustive labels и contamination. Держать отдельно val2017-only и все изображения.",
+      "decision": "TEST • только на имеющихся артефактах",
+      "sources": [
+        {
+          "label": "Статья",
+          "url": "https://openaccess.thecvf.com/content_CVPR_2019/html/Gupta_LVIS_A_Dataset_for_Large_Vocabulary_Instance_Segmentation_CVPR_2019_paper.html"
+        },
+        {
+          "label": "API",
+          "url": "https://github.com/lvis-dataset/lvis-api"
+        },
+        {
+          "label": "Архив val",
+          "url": "https://dl.fbaipublicfiles.com/LVIS/lvis_v1_val.json.zip"
+        },
+        {
+          "label": "Лицензия API",
+          "url": "https://raw.githubusercontent.com/lvis-dataset/lvis-api/master/LICENSE"
+        }
+      ],
+      "review_date": "2026-11-28",
+      "hardware": null,
+      "verified_download_this_pass": false,
+      "sha256_this_pass": null
+    },
+    {
+      "id": "D04",
+      "gap_ids": [
+        "GAP-01",
+        "GAP-03",
+        "GAP-04"
+      ],
+      "type": "Датасеты",
+      "name": "ARKitScenes",
+      "author": "Apple, NeurIPS 2021",
+      "version": "3DOD / raw",
+      "license": {
+        "code": null,
+        "weights": null,
+        "data": "Условия Apple, некоммерческое использование. README направляет к LICENSE и владельцу данных.",
+        "commercial_and_redistribution": "Не включать в коммерческий продукт, обучение или конкурсный пакет без соответствующих прав."
+      },
+      "access": "Официальный скрипт загружает по video_id, полный архив не скачивался.",
+      "data_or_io": "5 047 RGB-D захватов, 1 661 уникальных сцен; 3D боксы мебели, позы, в raw есть эталон Faro. 623.4 GB для 3DOD целиком.",
+      "applicability": "Лучший внешний кандидат для 3D-боксов и масштаба при отдельном разрешении. Подавать только RGB, позы/глубину держать в эталоне.",
+      "decision": "DEFER • NC; запрашивать условия только с решением владельца",
+      "sources": [
+        {
+          "label": "Данные",
+          "url": "https://github.com/apple-aiml-research/ARKitScenes/blob/main/DATA.md"
+        },
+        {
+          "label": "Лицензия",
+          "url": "https://github.com/apple-aiml-research/ARKitScenes/blob/main/LICENSE"
+        },
+        {
+          "label": "Репозиторий",
+          "url": "https://github.com/apple-aiml-research/ARKitScenes"
+        }
+      ],
+      "review_date": "2026-11-28",
+      "hardware": null,
+      "verified_download_this_pass": false,
+      "sha256_this_pass": null
+    },
+    {
+      "id": "D05",
+      "gap_ids": [
+        "GAP-01",
+        "GAP-03",
+        "GAP-04"
+      ],
+      "type": "Датасеты",
+      "name": "ScanNet",
+      "author": "Dai et al., CVPR 2017",
+      "version": "v2",
+      "license": {
+        "code": null,
+        "weights": null,
+        "data": "ScanNet Terms of Use, некоммерческие исследования/образование.",
+        "commercial_and_redistribution": null
+      },
+      "access": "Официальный запрос signed agreement и загрузчик после подтверждения.",
+      "data_or_io": "1 513 RGB-D сканов, 2.5 млн кадров, камера, метрическая поверхность и 3D instance semantics. Для сравнения только RGB на входе.",
+      "applicability": "Сложные сцены и зарегистрированные позы; не воспроизводит сценарий разрозненных фото телефона.",
+      "decision": "DEFER • gated / NC",
+      "sources": [
+        {
+          "label": "Репозиторий",
+          "url": "https://github.com/ScanNet/ScanNet"
+        },
+        {
+          "label": "Статья",
+          "url": "https://arxiv.org/abs/1702.04405"
+        }
+      ],
+      "review_date": "2026-11-28",
+      "hardware": null,
+      "verified_download_this_pass": false,
+      "sha256_this_pass": null
+    },
+    {
+      "id": "D06",
+      "gap_ids": [
+        "GAP-01",
+        "GAP-03",
+        "GAP-04"
+      ],
+      "type": "Датасеты",
+      "name": "ScanNet++",
+      "author": "Yeshwanth et al., ICCV 2023",
+      "version": "1000+ сцен",
+      "license": {
+        "code": null,
+        "weights": null,
+        "data": "Подписанные Terms of Use; non-commercial research / educational only.",
+        "commercial_and_redistribution": null
+      },
+      "access": "Официальная регистрация. Не скачивался.",
+      "data_or_io": "1000+ 3D комнат в текущем выпуске, лазерная поверхность, связанная DSLR и iPhone RGB-D съёмка.",
+      "applicability": "Уместен для внешней проверки масштабов / регистрации только при согласовании условий.",
+      "decision": "DEFER • gated / NC",
+      "sources": [
+        {
+          "label": "Выпуск",
+          "url": "https://scannetpp.mlsg.cit.tum.de/scannetpp/"
+        },
+        {
+          "label": "Условия",
+          "url": "https://kaldir.vc.in.tum.de/scannetpp/static/scannetpp-terms-of-use.pdf"
+        },
+        {
+          "label": "Статья",
+          "url": "https://arxiv.org/abs/2308.11417"
+        }
+      ],
+      "review_date": "2026-11-28",
+      "hardware": null,
+      "verified_download_this_pass": false,
+      "sha256_this_pass": null
+    },
+    {
+      "id": "D07",
+      "gap_ids": [
+        "GAP-01",
+        "GAP-03",
+        "GAP-04"
+      ],
+      "type": "Датасеты",
+      "name": "Matterport3D",
+      "author": "Chang et al., 3DV 2017",
+      "version": "Matterport3D",
+      "license": {
+        "code": null,
+        "weights": null,
+        "data": "Авторская страница требует подписанной Terms of Use. Коммерческое разрешение для нашего сценария не подтверждено.",
+        "commercial_and_redistribution": null
+      },
+      "access": "Доступ после обращения к владельцу; файлы не скачивались.",
+      "data_or_io": "90 зданий, 10 800 панорам, 194 400 RGB-D изображений, глобальные позы, 2D/3D семантика.",
+      "applicability": "Панорамный домен; не приоритет для проверки одиночных комнат телефона.",
+      "decision": "DEFER • gated",
+      "sources": [
+        {
+          "label": "Проект и доступ",
+          "url": "https://niessner.github.io/Matterport/"
+        },
+        {
+          "label": "Статья",
+          "url": "https://arxiv.org/abs/1709.06158"
+        }
+      ],
+      "review_date": "2026-11-28",
+      "hardware": null,
+      "verified_download_this_pass": false,
+      "sha256_this_pass": null
+    },
+    {
+      "id": "D08",
+      "gap_ids": [
+        "GAP-01",
+        "GAP-03",
+        "GAP-04"
+      ],
+      "type": "Датасеты",
+      "name": "SUN RGB-D",
+      "author": "Song, Lichtenberg, Xiao, CVPR 2015",
+      "version": "SUN RGB-D",
+      "license": {
+        "code": null,
+        "weights": null,
+        "data": "Коммерческие условия конкретной копии не подтверждены; входные наборы имеют отдельное происхождение.",
+        "commercial_and_redistribution": null
+      },
+      "access": "Архив Princeton отдал HTTP 403 при проверке. Авторская статья доступна.",
+      "data_or_io": "10 335 RGB-D изображений 4 сенсоров, разметка 2D и 3D боксов и layout по статье.",
+      "applicability": "Тест однокадровых ошибок размеров и стен при разрешении владельца; multi-view отсутствует.",
+      "decision": "DEFER • доступ и права",
+      "sources": [
+        {
+          "label": "Статья",
+          "url": "https://openaccess.thecvf.com/content_cvpr_2015/html/Song_SUN_RGB-D_A_2015_CVPR_paper.html"
+        },
+        {
+          "label": "Проект",
+          "url": "https://rgbd.cs.princeton.edu/"
+        }
+      ],
+      "review_date": "2026-11-28",
+      "hardware": null,
+      "verified_download_this_pass": false,
+      "sha256_this_pass": null
+    },
+    {
+      "id": "D09",
+      "gap_ids": [
+        "GAP-01",
+        "GAP-03",
+        "GAP-04"
+      ],
+      "type": "Датасеты",
+      "name": "NYU Depth V2",
+      "author": "Silberman et al., ECCV 2012",
+      "version": "v2",
+      "license": {
+        "code": null,
+        "weights": null,
+        "data": "На первичной странице проверены ссылки на данные; коммерческие и производные права не подтверждены.",
+        "commercial_and_redistribution": null
+      },
+      "access": "Официальные страницы и внешние файлы, архив не загружался.",
+      "data_or_io": "1 449 размеченных RGB-D пар 464 сцен, сырые последовательности Kinect. Разметка pixel classes и depth; не полноразмерный список препятствий.",
+      "applicability": "Имеет смысл как внешний анализ depth-only с учётом Kinect и возможного pretraining overlap; не пилот смартфона.",
+      "decision": "DEFER • права не подтверждены",
+      "sources": [
+        {
+          "label": "Страница данных",
+          "url": "https://cs.nyu.edu/~silberman/datasets/nyu_depth_v2.html"
+        }
+      ],
+      "review_date": "2026-11-28",
+      "hardware": null,
+      "verified_download_this_pass": false,
+      "sha256_this_pass": null
+    },
+    {
+      "id": "D10",
+      "gap_ids": [
+        "GAP-01",
+        "GAP-03",
+        "GAP-04"
+      ],
+      "type": "Датасеты",
+      "name": "Hypersim",
+      "author": "Apple, ICCV 2021",
+      "version": "Публичный release",
+      "license": {
+        "code": null,
+        "weights": null,
+        "data": "CC BY-SA 3.0 для датасета.",
+        "commercial_and_redistribution": "Атрибуция и ShareAlike для производных данных; не переносить права на сцены/модели без проверки."
+      },
+      "access": "Загрузка по ZIP 1–20 GB. Полный датасет не скачивали.",
+      "data_or_io": "461 синтетическая сцена; 77 400 сгенерировано, 74 619 кадров выпущено; геометрия, depth/ray distance, per-pixel. Полный объём около 1.9 TB.",
+      "applicability": "Технический стресс-тест геометрии только на согласованной малой выборке; Depth Anything Indoor Small обучался на Hypersim, независимая оценка невозможна без исключения overlap.",
+      "decision": "DEFER • синтетика / overlap",
+      "sources": [
+        {
+          "label": "Проект и условия",
+          "url": "https://github.com/apple-aiml-research/ml-hypersim"
+        },
+        {
+          "label": "Статья",
+          "url": "https://arxiv.org/abs/2011.02523"
+        }
+      ],
+      "review_date": "2026-11-28",
+      "hardware": null,
+      "verified_download_this_pass": false,
+      "sha256_this_pass": null
+    },
+    {
+      "id": "D11",
+      "gap_ids": [
+        "GAP-01",
+        "GAP-03",
+        "GAP-04"
+      ],
+      "type": "Датасеты",
+      "name": "3D-FRONT",
+      "author": "Fu et al., ICCV 2021",
+      "version": "3D-FRONT / 3D-FUTURE",
+      "license": {
+        "code": null,
+        "weights": null,
+        "data": "Условия для сцен и 3D-FUTURE assets отдельно; коммерческие права не подтверждены.",
+        "commercial_and_redistribution": null
+      },
+      "access": "Старый линк зеркала перенаправил на каталог; официальный paper доступен.",
+      "data_or_io": "Синтетические интерьеры и CAD-мебель: в статье 6 813 домов и 18 968 комнат.",
+      "applicability": "Варианты расстановок на синтетике. Не нужен для первого реалистичного пилота.",
+      "decision": "DEFER • права/доступ",
+      "sources": [
+        {
+          "label": "Статья",
+          "url": "https://arxiv.org/abs/2011.09127"
+        },
+        {
+          "label": "Доступ",
+          "url": "https://tianchi.aliyun.com/dataset/98063"
+        }
+      ],
+      "review_date": "2026-11-28",
+      "hardware": null,
+      "verified_download_this_pass": false,
+      "sha256_this_pass": null
+    },
+    {
+      "id": "D12",
+      "gap_ids": [
+        "GAP-01",
+        "GAP-03",
+        "GAP-04"
+      ],
+      "type": "Датасеты",
+      "name": "Replica",
+      "author": "Straub et al., 2019",
+      "version": "v1",
+      "license": {
+        "code": null,
+        "weights": null,
+        "data": "Собственные условия некоммерческих исследований/образования; некоммерческое не означает право перераспространять.",
+        "commercial_and_redistribution": null
+      },
+      "access": "Авторский репозиторий и скрипт, архив не загружался.",
+      "data_or_io": "18 фотореалистичных реконструированных indoor сцен, meshes, class/instance labels и renderer.",
+      "applicability": "Отклонён из production ранее в HANDOFF; re-render не имитирует распределение реальных снимков.",
+      "decision": "REJECT • NC",
+      "sources": [
+        {
+          "label": "Репозиторий",
+          "url": "https://github.com/facebookresearch/Replica-Dataset"
+        },
+        {
+          "label": "Лицензия",
+          "url": "https://github.com/facebookresearch/Replica-Dataset/blob/main/LICENSE"
+        },
+        {
+          "label": "Статья",
+          "url": "https://arxiv.org/abs/1906.05797"
+        }
+      ],
+      "review_date": "2026-11-28",
+      "hardware": null,
+      "verified_download_this_pass": false,
+      "sha256_this_pass": null
+    },
+    {
+      "id": "D13",
+      "gap_ids": [
+        "GAP-01",
+        "GAP-03",
+        "GAP-04"
+      ],
+      "type": "Датасеты",
+      "name": "Habitat Matterport 3D",
+      "author": "Matterport / Meta, NeurIPS 2021",
+      "version": "HM3D",
+      "license": {
+        "code": null,
+        "weights": null,
+        "data": "Официальная страница: академические некоммерческие исследования.",
+        "commercial_and_redistribution": null
+      },
+      "access": "Gated доступ через Matterport; данные не загружались.",
+      "data_or_io": "1 000 высокодетальных сканов, здания жилые/коммерческие/общественные; test withheld.",
+      "applicability": "Сложные планировки для навигации; не валидация деталей мебели по кадрам смартфона.",
+      "decision": "DEFER • NC / другой домен",
+      "sources": [
+        {
+          "label": "Официальный доступ",
+          "url": "https://aihabitat.org/datasets/hm3d/"
+        },
+        {
+          "label": "Статья",
+          "url": "https://arxiv.org/abs/2109.08238"
+        }
+      ],
+      "review_date": "2026-11-28",
+      "hardware": null,
+      "verified_download_this_pass": false,
+      "sha256_this_pass": null
+    },
+    {
+      "id": "D14",
+      "gap_ids": [
+        "GAP-01",
+        "GAP-03",
+        "GAP-04"
+      ],
+      "type": "Датасеты",
+      "name": "RoboTHOR",
+      "author": "Allen Institute for AI, CVPR 2020",
+      "version": "AI2-THOR / RoboTHOR",
+      "license": {
+        "code": "Apache-2.0 для кода",
+        "weights": null,
+        "data": "Код AI2-THOR Apache-2.0. Права конкретных материалов и выгрузок задаются отдельно.",
+        "commercial_and_redistribution": null
+      },
+      "access": "Публичная документация и репозиторий; не загружался.",
+      "data_or_io": "Симуляция с соответствующими физическими комнатами, embodied navigation и сравнительная проверка sim-to-real.",
+      "applicability": "Не заменяет метрики свободной съёмки жилья. Может служить отложенным симулятором препятствий.",
+      "decision": "DEFER • непрямой домен",
+      "sources": [
+        {
+          "label": "Проект",
+          "url": "https://ai2thor.allenai.org/robothor/"
+        },
+        {
+          "label": "Код",
+          "url": "https://github.com/allenai/ai2thor"
+        },
+        {
+          "label": "Статья",
+          "url": "https://arxiv.org/abs/2004.06799"
+        }
+      ],
+      "review_date": "2026-11-28",
+      "hardware": null,
+      "verified_download_this_pass": false,
+      "sha256_this_pass": null
+    },
+    {
+      "id": "T01",
+      "gap_ids": [
+        "GAP-03",
+        "GAP-04"
+      ],
+      "type": "Инструменты",
+      "name": "OpenCV + геометрические ограничения",
+      "author": "OpenCV",
+      "version": "4.5.0+ Apache",
+      "license": {
+        "code": "Apache-2.0 (4.5+)",
+        "weights": null,
+        "data": null,
+        "commercial_and_redistribution": "Проверить runtime зависимости, сохранить LICENSE/NOTICE."
+      },
+      "access": "Официальная документация; зависимость уже входит в проект.",
+      "data_or_io": "SIFT/совпадения, PnP/RANSAC, intrinsics и углы. Метры от валидного depth/reference.",
+      "applicability": "Отклонять слабо связанные ракурсы, валидировать размер и coverage до утверждений о маршруте. Отдельный GO тест на чётком тэге зонирования.",
+      "decision": "USE • продолжить текущий путь",
+      "sources": [
+        {
+          "label": "Лицензия",
+          "url": "https://github.com/opencv/opencv/blob/4.x/LICENSE"
+        },
+        {
+          "label": "Геометрические функции",
+          "url": "https://github.com/opencv/opencv/blob/4.x/modules/calib3d/include/opencv2/calib3d.hpp"
+        }
+      ],
+      "review_date": "2026-11-28",
+      "hardware": null,
+      "verified_download_this_pass": false,
+      "sha256_this_pass": null
+    },
+    {
+      "id": "T02",
+      "gap_ids": [
+        "GAP-03",
+        "GAP-04"
+      ],
+      "type": "Инструменты",
+      "name": "COLMAP",
+      "author": "Schönberger et al.",
+      "version": "Официальный release",
+      "license": {
+        "code": "BSD-3-Clause",
+        "weights": null,
+        "data": null,
+        "commercial_and_redistribution": "Лицензии сторонних библиотек проверять по выбранной сборке."
+      },
+      "access": "Официальные инструкции и releases, не устанавливался.",
+      "data_or_io": "Несколько перекрывающихся RGB кадров → SfM камеры и разрежённая реконструкция в произвольном масштабе.",
+      "applicability": "Локальная диагностика связности ракурсов и focal. Один кадр и повторяющиеся текстуры остаются ограничением.",
+      "decision": "TEST • офлайн oracle для 3/6/8 фото",
+      "sources": [
+        {
+          "label": "Документация",
+          "url": "https://colmap.github.io/"
+        },
+        {
+          "label": "Лицензия",
+          "url": "https://colmap.github.io/license.html"
+        },
+        {
+          "label": "Репозиторий",
+          "url": "https://github.com/colmap/colmap"
+        }
+      ],
+      "review_date": "2026-11-28",
+      "hardware": null,
+      "verified_download_this_pass": false,
+      "sha256_this_pass": null
+    },
+    {
+      "id": "T03",
+      "gap_ids": [
+        "GAP-01",
+        "GAP-03",
+        "GAP-04"
+      ],
+      "type": "Инструменты",
+      "name": "Независимые контуры, unknown space и точная геометрия",
+      "author": "MoveLogic",
+      "version": "2ae1b358",
+      "license": {
+        "code": "Код проекта",
+        "weights": null,
+        "data": "Только согласованные данные",
+        "commercial_and_redistribution": "Условия фото указаны в D01."
+      },
+      "access": "Инструменты оценки имеются; sensor coverage ещё требует независимой проверки.",
+      "data_or_io": "Контур и устойчивые ID, известные полигоны, непроверенные зоны, явная метрическая привязка, swept collision.",
+      "applicability": "Минимальный путь к пригодному плану: подтверждение важных зон и препятствий плюс негативные маршруты. Расширение конкретных боксов не заменяет проверку недетектируемых объектов.",
+      "decision": "USE • приоритет перед сменой модели",
+      "sources": [],
+      "review_date": "2026-11-28",
+      "hardware": null,
+      "verified_download_this_pass": false,
+      "sha256_this_pass": null
+    }
+  ]
+}
