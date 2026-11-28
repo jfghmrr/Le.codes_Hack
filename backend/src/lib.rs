@@ -15,6 +15,9 @@ mod schema;
 mod storage;
 mod worker;
 
+/// The SceneProposal version a client or the CV worker is asked for.
+pub use schema::proposal::Version as ProposalVersion;
+
 use auth::TokenKey;
 use axum::{
     Router,

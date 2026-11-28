@@ -13,7 +13,7 @@ use axum::{
 };
 use image::{RgbImage, codecs::jpeg::JpegEncoder};
 use movelogic_backend::{
-    App,
+    App, ProposalVersion as Version,
     auth::{AUDIENCE, Claims, TokenKey},
     clock::unix_now,
     config::{Config, VisionConfig, WorkerConfig},
@@ -38,11 +38,20 @@ pub const SECRET: &[u8] = b"integration-secret-integration-secret";
 pub const WORKER_KEY: &str = "integration-worker-key";
 
 pub fn golden_proposal() -> Value {
-    let path = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../contracts/fixtures/scene-proposal.valid.json"
+    fixture("scene-proposal.valid.json")
+}
+
+/// The golden SceneProposal v3 (extended categories).
+pub fn golden_proposal_v3() -> Value {
+    fixture("scene-proposal-v3.valid.json")
+}
+
+fn fixture(name: &str) -> Value {
+    let path = format!(
+        "{}/../contracts/fixtures/{name}",
+        env!("CARGO_MANIFEST_DIR")
     );
-    serde_json::from_str(&std::fs::read_to_string(path).expect("golden proposal")).unwrap()
+    serde_json::from_str(&std::fs::read_to_string(&path).expect("contract fixture")).unwrap()
 }
 
 /// A JPEG whose content depends on `seed`.
@@ -62,6 +71,8 @@ pub fn jpeg(seed: u8) -> Vec<u8> {
 #[derive(Clone, Debug)]
 pub struct Call {
     pub key: Option<String>,
+    /// `x-movelogic-proposal-version`, when sent.
+    pub proposal_version: Option<String>,
     pub job: Value,
     /// File names and byte lengths of the `frame` parts, in order.
     pub frames: Vec<(String, usize)>,
@@ -114,6 +125,10 @@ async fn reconstruct(
         .get("x-movelogic-worker-key")
         .and_then(|v| v.to_str().ok())
         .map(str::to_owned);
+    let proposal_version = headers
+        .get("x-movelogic-proposal-version")
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_owned);
     let mut job = Value::Null;
     let mut frames = Vec::new();
     while let Some(field) = multipart.next_field().await.unwrap() {
@@ -128,7 +143,12 @@ async fn reconstruct(
             frames.push((file_name.unwrap_or_default(), bytes.len()));
         }
     }
-    fake.calls.lock().unwrap().push(Call { key, job, frames });
+    fake.calls.lock().unwrap().push(Call {
+        key,
+        proposal_version,
+        job,
+        frames,
+    });
     let scripted = fake.script.lock().unwrap().pop_front();
     match scripted {
         Some((delay, status, body)) => {
@@ -177,6 +197,16 @@ impl Harness {
         workers: Workers,
         cors_origins: Vec<reqwest::header::HeaderValue>,
     ) -> Option<Self> {
+        Self::start_with(workers, cors_origins, Version::V2).await
+    }
+
+    /// With `proposal_version` asked of the CV worker
+    /// (`MOVELOGIC_CV_PROPOSAL_VERSION`).
+    pub async fn start_with(
+        workers: Workers,
+        cors_origins: Vec<reqwest::header::HeaderValue>,
+        proposal_version: Version,
+    ) -> Option<Self> {
         let Some(url) = std::env::var("MOVELOGIC_TEST_DATABASE_URL")
             .ok()
             .filter(|url| !url.is_empty())
@@ -213,6 +243,7 @@ impl Harness {
                 timeout_base: Duration::from_secs(10),
                 timeout_per_frame: Duration::from_secs(1),
                 progress_interval: Duration::from_millis(50),
+                proposal_version,
             },
             worker: WorkerConfig {
                 concurrency: 1,
@@ -295,6 +326,18 @@ impl Harness {
         capture: &Value,
         frames: &[(&str, Vec<u8>)],
     ) -> (StatusCode, Value) {
+        self.submit_at("/api/v2/scans", token, capture, frames)
+            .await
+    }
+
+    /// [`Harness::submit`] to `path`, which may carry a query string.
+    pub async fn submit_at(
+        &self,
+        path: &str,
+        token: &str,
+        capture: &Value,
+        frames: &[(&str, Vec<u8>)],
+    ) -> (StatusCode, Value) {
         let mut form = Form::new().part(
             "capture",
             Part::bytes(capture.to_string().into_bytes())
@@ -313,7 +356,7 @@ impl Harness {
         }
         let response = self
             .http
-            .post(format!("{}/api/v2/scans", self.base))
+            .post(format!("{}{path}", self.base))
             .bearer_auth(token)
             .multipart(form)
             .send()

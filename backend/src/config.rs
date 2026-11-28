@@ -1,6 +1,7 @@
 //! Settings read once at start-up. The server refuses to start on anything
 //! missing or unsafe rather than running half-configured.
 
+use crate::schema::proposal::Version;
 use axum::http::HeaderValue;
 use sqlx::postgres::PgConnectOptions;
 use std::{fmt, net::SocketAddr, path::PathBuf, str::FromStr, time::Duration};
@@ -31,6 +32,10 @@ pub struct VisionConfig {
     pub timeout_base: Duration,
     pub timeout_per_frame: Duration,
     pub progress_interval: Duration,
+    /// `MOVELOGIC_CV_PROPOSAL_VERSION` (2 by default): the SceneProposal
+    /// version asked of the worker. 3 lets it answer with extended
+    /// categories, stored as they are and down-converted for v2 clients.
+    pub proposal_version: Version,
 }
 
 /// The job runner inside this process.
@@ -123,6 +128,18 @@ impl Config {
             timeout_base: seconds(&get, "MOVELOGIC_VISION_TIMEOUT_S", 60, 1..=3600)?,
             timeout_per_frame: seconds(&get, "MOVELOGIC_VISION_TIMEOUT_PER_FRAME_S", 30, 0..=600)?,
             progress_interval: Duration::from_secs(1),
+            proposal_version: match get("MOVELOGIC_CV_PROPOSAL_VERSION")
+                .as_deref()
+                .map(str::trim)
+            {
+                None | Some("2") => Version::V2,
+                Some("3") => Version::V3,
+                Some(_) => {
+                    return Err(ConfigError(
+                        "MOVELOGIC_CV_PROPOSAL_VERSION must be 2 or 3".into(),
+                    ));
+                }
+            },
         };
         let worker = WorkerConfig {
             concurrency: number(&get, "MOVELOGIC_WORKER_CONCURRENCY", 1, 1..=8)? as usize,
@@ -238,6 +255,23 @@ mod tests {
         assert_eq!(config.vision.timeout_per_frame, Duration::from_secs(30));
         assert_eq!(config.worker.concurrency, 1);
         assert!(config.cors_origins.is_empty());
+        assert_eq!(config.vision.proposal_version, Version::V2);
+    }
+
+    #[test]
+    fn proposal_version_asked_of_the_worker() {
+        let mut vars = base();
+        vars.insert("MOVELOGIC_CV_PROPOSAL_VERSION", "3".into());
+        assert_eq!(load(&vars).unwrap().vision.proposal_version, Version::V3);
+        vars.insert("MOVELOGIC_CV_PROPOSAL_VERSION", "2".into());
+        assert_eq!(load(&vars).unwrap().vision.proposal_version, Version::V2);
+        // Empty counts as unset, like every other setting.
+        vars.insert("MOVELOGIC_CV_PROPOSAL_VERSION", " ".into());
+        assert_eq!(load(&vars).unwrap().vision.proposal_version, Version::V2);
+        for bad in ["4", "v3", "1"] {
+            vars.insert("MOVELOGIC_CV_PROPOSAL_VERSION", bad.into());
+            assert!(load(&vars).is_err(), "{bad:?}");
+        }
     }
 
     #[test]

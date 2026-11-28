@@ -1,7 +1,13 @@
-//! SceneProposal v2 (contracts/scene-proposal.schema.json) as strict serde
-//! types, plus the domain rules the schema cannot state: finite numbers,
+//! SceneProposal v2 (contracts/scene-proposal.schema.json) and its opt-in
+//! extension v3 (contracts/scene-proposal-v3.schema.json) as strict serde
+//! types, plus the domain rules the schemas cannot state: finite numbers,
 //! unique and resolvable ids, valid polygons and rigid camera poses. A
 //! proposal is stored only after it passes.
+//!
+//! v3 adds canonical SceneDocument categories, the v2 label of each item
+//! (`v2_category`, null when v2 has no class for it), semantic subtypes and
+//! visual models. This module is the one place that turns a stored v3
+//! proposal into the v2 a client gets unless it asked for v3 ([`serve`]).
 
 use crate::schema::{is_frame_id, is_id, present};
 use serde::{
@@ -25,13 +31,107 @@ impl fmt::Display for ProposalError {
 
 type Checked = Result<(), ProposalError>;
 
-/// Parses a worker response and checks it against the job's frames. Returns
-/// the proposal re-serialized from the checked types.
+/// Parses a worker response (v2 or v3) and checks it against the job's
+/// frames. Returns the proposal re-serialized from the checked types. A v3
+/// proposal passes only when its v2 down-conversion passes too, so serving
+/// a stored proposal in either version cannot fail later.
 pub fn validate(bytes: &[u8], frame_ids: &[&str]) -> Result<serde_json::Value, ProposalError> {
     let proposal: SceneProposal =
         serde_json::from_slice(bytes).map_err(|error| ProposalError(format!("shape: {error}")))?;
     proposal.check(frame_ids)?;
-    serde_json::to_value(&proposal).map_err(|error| ProposalError(format!("serialize: {error}")))
+    let stored = to_json(&proposal)?;
+    if proposal.schema_version == 3 {
+        proposal
+            .downgrade()
+            .check(frame_ids)
+            .map_err(|error| ProposalError(format!("v2 down-conversion: {error}")))?;
+    }
+    Ok(stored)
+}
+
+/// [`validate`] for an answer to a request that accepted `asked`: a v3
+/// answer to a v2 request is refused, so `MOVELOGIC_CV_PROPOSAL_VERSION=2`
+/// keeps every stored result v2.
+pub fn validate_answer(
+    bytes: &[u8],
+    frame_ids: &[&str],
+    asked: Version,
+) -> Result<serde_json::Value, ProposalError> {
+    let stored = validate(bytes, frame_ids)?;
+    let v3 = stored
+        .get("schema_version")
+        .and_then(serde_json::Value::as_u64)
+        == Some(3);
+    ensure(!v3 || asked == Version::V3, || {
+        "schema_version 3 was not asked for".into()
+    })?;
+    Ok(stored)
+}
+
+/// The SceneProposal version a client accepts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Version {
+    V2,
+    V3,
+}
+
+impl Version {
+    /// Highest version this server writes; also asked of the CV worker
+    /// when the extension is enabled.
+    pub const LATEST: Self = Self::V3;
+
+    /// A requested version: absent means v2; otherwise the highest version
+    /// supported that is not above the request, so a later client asking
+    /// for 4 gets 3. Anything but an integer of up to 4 digits >= 2 is
+    /// refused.
+    pub fn requested(raw: Option<&str>) -> Result<Self, ProposalError> {
+        let Some(raw) = raw else {
+            return Ok(Self::V2);
+        };
+        let text = raw.trim();
+        let refused = || {
+            ProposalError(format!(
+                "proposal_version must be an integer >= 2, got {raw:?}"
+            ))
+        };
+        if text.is_empty() || text.len() > 4 || !text.bytes().all(|b| b.is_ascii_digit()) {
+            return Err(refused());
+        }
+        match text.parse::<u16>().map_err(|_| refused())? {
+            0 | 1 => Err(refused()),
+            2 => Ok(Self::V2),
+            _ => Ok(Self::V3),
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::V2 => "2",
+            Self::V3 => "3",
+        }
+    }
+}
+
+/// A stored proposal for a client that accepts `version`: v2 as it is, v3
+/// as it is when v3 was asked for, otherwise its v2 down-conversion.
+pub fn serve(
+    stored: &serde_json::Value,
+    version: Version,
+) -> Result<serde_json::Value, ProposalError> {
+    let stored_v3 = stored
+        .get("schema_version")
+        .and_then(serde_json::Value::as_u64)
+        == Some(3);
+    if !stored_v3 || version == Version::V3 {
+        return Ok(stored.clone());
+    }
+    let proposal: SceneProposal = serde_json::from_value(stored.clone())
+        .map_err(|error| ProposalError(format!("stored proposal: {error}")))?;
+    to_json(&proposal.downgrade())
+}
+
+fn to_json(proposal: &SceneProposal) -> Result<serde_json::Value, ProposalError> {
+    serde_json::to_value(proposal).map_err(|error| ProposalError(format!("serialize: {error}")))
 }
 
 // ---- model ---------------------------------------------------------------------------------------
@@ -243,6 +343,19 @@ struct Observation {
     observation_id: String,
     frame_id: String,
     category: Category,
+    /// v3 only: the v2 label (`Some(None)` is JSON null).
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    v2_category: Option<Option<V2Category>>,
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    subtype: Option<String>,
     category_confidence: f64,
     bbox: [f64; 4],
     #[serde(deserialize_with = "Option::deserialize")]
@@ -272,13 +385,113 @@ enum MaskFormat {
     Polygon,
 }
 
-#[derive(Debug, Deserialize, Serialize)]
+/// SceneDocument categories; v2 allows only the four of [`V2Category`].
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 enum Category {
+    Sofa,
+    Armchair,
+    Chair,
+    Table,
+    Desk,
+    Bed,
+    Wardrobe,
+    Dresser,
+    Nightstand,
+    Shelf,
+    Unknown,
+}
+
+/// SceneProposal v2 DetectedCategory.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+enum V2Category {
     Chair,
     Sofa,
     Bed,
     Table,
+}
+
+impl From<V2Category> for Category {
+    fn from(value: V2Category) -> Self {
+        match value {
+            V2Category::Chair => Self::Chair,
+            V2Category::Sofa => Self::Sofa,
+            V2Category::Bed => Self::Bed,
+            V2Category::Table => Self::Table,
+        }
+    }
+}
+
+impl Category {
+    fn as_v2(self) -> Option<V2Category> {
+        match self {
+            Self::Chair => Some(V2Category::Chair),
+            Self::Sofa => Some(V2Category::Sofa),
+            Self::Bed => Some(V2Category::Bed),
+            Self::Table => Some(V2Category::Table),
+            _ => None,
+        }
+    }
+}
+
+/// The category fields of an observation or an object.
+struct Labels<'a> {
+    category: Category,
+    v2_category: Option<Option<V2Category>>,
+    subtype: Option<&'a str>,
+    visual_model: Option<&'a str>,
+}
+
+impl Labels<'_> {
+    /// v2: one of the four categories and none of the v3 fields. v3: the v2
+    /// label is present (possibly null); a v2 category keeps its own label
+    /// or none; subtypes match `^[a-z][a-z0-9_]{0,31}$`; visual models are ids.
+    fn check(&self, path: &str, version: u32) -> Checked {
+        if version == 2 {
+            ensure(self.category.as_v2().is_some(), || {
+                format!("{path}.category must be chair, sofa, bed or table in schema_version 2")
+            })?;
+            for (field, present) in [
+                ("v2_category", self.v2_category.is_some()),
+                ("subtype", self.subtype.is_some()),
+                ("visual_model", self.visual_model.is_some()),
+            ] {
+                ensure(!present, || {
+                    format!("{path}.{field} exists only in schema_version 3")
+                })?;
+            }
+            return Ok(());
+        }
+        let Some(label) = self.v2_category else {
+            return fail(format!(
+                "{path}.v2_category is missing (null when v2 has no class for the item)"
+            ));
+        };
+        if let (Some(label), Some(own)) = (label, self.category.as_v2()) {
+            ensure(label == own, || {
+                format!("{path}.v2_category must be the category itself or null")
+            })?;
+        }
+        if let Some(subtype) = self.subtype {
+            ensure(is_subtype(subtype), || {
+                format!("{path}.subtype must match ^[a-z][a-z0-9_]{{0,31}}$")
+            })?;
+        }
+        if let Some(model) = self.visual_model {
+            ensure(is_id(model), || {
+                format!("{path}.visual_model is not a valid id")
+            })?;
+        }
+        Ok(())
+    }
+}
+
+/// `^[a-z][a-z0-9_]{0,31}$`
+fn is_subtype(value: &str) -> bool {
+    matches!(value.as_bytes(), [first, rest @ ..] if first.is_ascii_lowercase()
+        && rest.len() <= 31
+        && rest.iter().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'_'))
 }
 
 #[derive(Debug, Deserialize, Serialize, PartialEq, Eq, Hash)]
@@ -357,6 +570,25 @@ enum RoomGeometryStatus {
 struct Object {
     object_id: String,
     category: Category,
+    /// v3 only: the v2 label (`Some(None)` is JSON null).
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    v2_category: Option<Option<V2Category>>,
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    subtype: Option<String>,
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    visual_model: Option<String>,
     position: Position,
     yaw_deg: f64,
     yaw_ambiguous: bool,
@@ -472,7 +704,7 @@ struct Warning {
     object_id: Option<String>,
 }
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 enum WarningCode {
     NoObjects,
@@ -525,6 +757,126 @@ where
     D: Deserializer<'de>,
 {
     whole(deserializer).map(Some)
+}
+
+// ---- v3 -> v2 ----
+
+const MAX_WARNINGS: usize = 64;
+
+impl Observation {
+    fn labels(&self) -> Labels<'_> {
+        Labels {
+            category: self.category,
+            v2_category: self.v2_category,
+            subtype: self.subtype.as_deref(),
+            visual_model: None,
+        }
+    }
+}
+
+impl Object {
+    fn labels(&self) -> Labels<'_> {
+        Labels {
+            category: self.category,
+            v2_category: self.v2_category,
+            subtype: self.subtype.as_deref(),
+            visual_model: self.visual_model.as_deref(),
+        }
+    }
+}
+
+impl SceneProposal {
+    /// The v2 document of a checked v3 proposal (a v2 one is returned as it
+    /// is). Mirrored by ai-engine/movelogic_cv/contract.py `to_v2`:
+    ///
+    /// 1. objects whose v2 label is null are dropped;
+    /// 2. observations are kept when they have a v2 label and do not belong
+    ///    to a dropped object;
+    /// 3. a kept object lists only its kept observations and is dropped when
+    ///    none is left; `frames_seen` is recounted as the distinct frames of
+    ///    the kept observations when its list changed;
+    /// 4. warnings about a dropped object are dropped; with no object left,
+    ///    `no_objects` is added as the v2 pipeline does (while fewer than 64
+    ///    warnings exist);
+    /// 5. every kept item takes its v2 label as `category` and loses the v3
+    ///    fields.
+    fn downgrade(mut self) -> Self {
+        if self.schema_version != 3 {
+            return self;
+        }
+        let mut dropped: HashSet<String> = self
+            .objects
+            .iter()
+            .filter(|object| object.v2_category.flatten().is_none())
+            .map(|object| object.object_id.clone())
+            .collect();
+        self.observations.retain(|observation| {
+            observation.v2_category.flatten().is_some()
+                && observation
+                    .object_id
+                    .as_ref()
+                    .is_none_or(|id| !dropped.contains(id))
+        });
+        let kept: HashMap<String, String> = self
+            .observations
+            .iter()
+            .map(|o| (o.observation_id.clone(), o.frame_id.clone()))
+            .collect();
+        let mut objects = Vec::with_capacity(self.objects.len());
+        for mut object in std::mem::take(&mut self.objects) {
+            let Some(label) = object.v2_category.flatten() else {
+                continue;
+            };
+            let listed = object.observation_ids.len();
+            object.observation_ids.retain(|id| kept.contains_key(id));
+            if object.observation_ids.is_empty() {
+                dropped.insert(object.object_id.clone());
+                continue;
+            }
+            if object.observation_ids.len() != listed {
+                let frames: HashSet<&str> = object
+                    .observation_ids
+                    .iter()
+                    .map(|id| kept[id].as_str())
+                    .collect();
+                object.frames_seen = frames.len() as u32;
+            }
+            object.category = label.into();
+            object.v2_category = None;
+            object.subtype = None;
+            object.visual_model = None;
+            objects.push(object);
+        }
+        self.objects = objects;
+        for observation in &mut self.observations {
+            if let Some(label) = observation.v2_category.flatten() {
+                observation.category = label.into();
+            }
+            observation.v2_category = None;
+            observation.subtype = None;
+        }
+        self.warnings.retain(|warning| {
+            warning
+                .object_id
+                .as_ref()
+                .is_none_or(|id| !dropped.contains(id))
+        });
+        if self.objects.is_empty()
+            && !self
+                .warnings
+                .iter()
+                .any(|w| w.code == WarningCode::NoObjects)
+            && self.warnings.len() < MAX_WARNINGS
+        {
+            self.warnings.push(Warning {
+                code: WarningCode::NoObjects,
+                frame_id: None,
+                object_id: None,
+            });
+        }
+        self.schema_version = 2;
+        self
+    }
 }
 
 // ---- checks --------------------------------------------------------------------------------------
@@ -588,8 +940,8 @@ fn distinct<T: Hash + Eq>(path: &str, items: impl IntoIterator<Item = T>) -> Che
 
 impl SceneProposal {
     fn check(&self, frame_ids: &[&str]) -> Checked {
-        ensure(self.schema_version == 2, || {
-            "schema_version must be 2".into()
+        ensure(matches!(self.schema_version, 2 | 3), || {
+            "schema_version must be 2 or 3".into()
         })?;
         self.pipeline.check()?;
         let frames = self.check_frames(frame_ids)?;
@@ -656,6 +1008,7 @@ impl SceneProposal {
         for (i, observation) in self.observations.iter().enumerate() {
             let path = format!("observations[{i}]");
             observation.check(&path)?;
+            observation.labels().check(&path, self.schema_version)?;
             ensure(
                 by_id
                     .insert(observation.observation_id.as_str(), observation)
@@ -681,6 +1034,7 @@ impl SceneProposal {
         for (i, object) in self.objects.iter().enumerate() {
             let path = format!("objects[{i}]");
             object.check(&path)?;
+            object.labels().check(&path, self.schema_version)?;
             for id in &object.observation_ids {
                 let points_back = observations
                     .get(id.as_str())
@@ -1016,14 +1370,47 @@ mod tests {
     use super::*;
     use serde_json::{Value, json};
 
-    fn golden() -> Value {
-        let path = concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../contracts/fixtures/scene-proposal.valid.json"
+    fn fixture(name: &str) -> Value {
+        let path = format!(
+            "{}/../contracts/fixtures/{name}",
+            env!("CARGO_MANIFEST_DIR")
         );
-        let text =
-            std::fs::read_to_string(path).expect("contracts/fixtures/scene-proposal.valid.json");
+        let text = std::fs::read_to_string(&path).expect("contract fixture");
         serde_json::from_str(&text).unwrap()
+    }
+
+    fn golden() -> Value {
+        fixture("scene-proposal.valid.json")
+    }
+
+    fn golden_v3() -> Value {
+        fixture("scene-proposal-v3.valid.json")
+    }
+
+    /// The v2 document a client gets for `document` when it did not ask for v3.
+    fn as_v2(document: &Value) -> Value {
+        let stored = check(document).unwrap();
+        serve(&stored, Version::V2).unwrap()
+    }
+
+    fn rejects_v3(change: impl FnOnce(&mut Value), expected: &str) {
+        let mut document = golden_v3();
+        change(&mut document);
+        let error = check(&document).expect_err(expected);
+        assert!(
+            error.0.contains(expected),
+            "expected {expected:?} in {:?}",
+            error.0
+        );
+    }
+
+    fn ids(document: &Value, list: &str, key: &str) -> Vec<String> {
+        document[list]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|item| item[key].as_str().unwrap().to_owned())
+            .collect()
     }
 
     fn check(document: &Value) -> Result<Value, ProposalError> {
@@ -1237,5 +1624,216 @@ mod tests {
             |d| d["frames"][0]["pose"]["world_from_camera"] = json!([1, 0, 0, 1]),
             "invalid length",
         );
+    }
+    #[test]
+    fn v3_golden_passes_round_trips_and_down_converts_to_the_v2_golden() {
+        let stored = check(&golden_v3()).unwrap();
+        let reparsed: SceneProposal = serde_json::from_value(stored.clone()).unwrap();
+        assert_eq!(serde_json::to_value(&reparsed).unwrap(), stored);
+        assert_eq!(stored["schema_version"], json!(3));
+        assert_eq!(stored["objects"][2]["category"], json!("armchair"));
+        assert_eq!(stored["objects"][2]["v2_category"], json!("chair"));
+        assert_eq!(stored["objects"][4]["v2_category"], Value::Null);
+        assert_eq!(stored["objects"][1]["visual_model"], json!("table_coffee"));
+        assert!(stored["objects"][3].get("subtype").is_none());
+
+        let v2 = check(&golden()).unwrap();
+        assert_eq!(serve(&stored, Version::V2).unwrap(), v2);
+        assert_eq!(serve(&stored, Version::V3).unwrap(), stored);
+        assert_eq!(serve(&v2, Version::V3).unwrap(), v2);
+        assert_eq!(serve(&v2, Version::V2).unwrap(), v2);
+        // The served v2 passes the v2 rules on its own.
+        assert!(check(&serve(&stored, Version::V2).unwrap()).is_ok());
+    }
+
+    #[test]
+    fn v2_keeps_its_four_categories_and_has_no_v3_fields() {
+        rejects(
+            |d| d["objects"][0]["category"] = json!("wardrobe"),
+            "objects[0].category must be chair, sofa, bed or table in schema_version 2",
+        );
+        rejects(
+            |d| d["observations"][2]["category"] = json!("unknown"),
+            "observations[2].category must be chair, sofa, bed or table",
+        );
+        rejects(
+            |d| d["objects"][0]["v2_category"] = json!("sofa"),
+            "objects[0].v2_category exists only in schema_version 3",
+        );
+        rejects(
+            |d| d["observations"][0]["subtype"] = json!("corner"),
+            "observations[0].subtype exists only in schema_version 3",
+        );
+        rejects(
+            |d| d["objects"][0]["visual_model"] = json!("sofa_3"),
+            "objects[0].visual_model exists only in schema_version 3",
+        );
+        rejects(
+            |d| d["schema_version"] = json!(4),
+            "schema_version must be 2 or 3",
+        );
+        rejects(
+            |d| d["objects"][0]["category"] = json!("television"),
+            "unknown variant",
+        );
+    }
+
+    #[test]
+    fn v3_labels_are_checked() {
+        rejects_v3(
+            |d| {
+                d["objects"][0]
+                    .as_object_mut()
+                    .unwrap()
+                    .remove("v2_category");
+            },
+            "objects[0].v2_category is missing",
+        );
+        rejects_v3(
+            |d| d["objects"][1]["v2_category"] = json!("chair"),
+            "objects[1].v2_category must be the category itself or null",
+        );
+        rejects_v3(
+            |d| d["observations"][0]["v2_category"] = json!("bed"),
+            "observations[0].v2_category must be the category itself or null",
+        );
+        rejects_v3(
+            |d| d["objects"][0]["subtype"] = json!("Big Sofa"),
+            "objects[0].subtype must match",
+        );
+        rejects_v3(
+            |d| d["objects"][0]["subtype"] = json!(format!("a{}", "b".repeat(32))),
+            "objects[0].subtype must match",
+        );
+        rejects_v3(
+            |d| d["objects"][0]["visual_model"] = json!("sofa.3"),
+            "objects[0].visual_model is not a valid id",
+        );
+        rejects_v3(
+            |d| d["observations"][0]["visual_model"] = json!("sofa_3"),
+            "unknown field `visual_model`",
+        );
+        rejects_v3(
+            |d| d["objects"][0]["category"] = json!("television"),
+            "unknown variant",
+        );
+        rejects_v3(
+            |d| d["objects"][0]["v2_category"] = json!("armchair"),
+            "unknown variant",
+        );
+        // Other canonical categories may carry the v2 label of the same instance.
+        let mut stool = golden_v3();
+        stool["objects"][3]["category"] = json!("unknown");
+        stool["objects"][3]["subtype"] = json!("stool");
+        stool["observations"][7]["category"] = json!("unknown");
+        assert_eq!(as_v2(&stool), check(&golden()).unwrap());
+        let mut desk = golden_v3();
+        desk["objects"][1]["category"] = json!("desk");
+        desk["observations"][1]["category"] = json!("desk");
+        assert_eq!(as_v2(&desk), check(&golden()).unwrap());
+    }
+
+    #[test]
+    fn down_conversion_drops_extended_items_and_keeps_references() {
+        let v2 = as_v2(&golden_v3());
+        assert_eq!(v2["schema_version"], json!(2));
+        assert_eq!(ids(&v2, "objects", "object_id"), ["o0", "o1", "o2", "o3"]);
+        assert_eq!(
+            ids(&v2, "observations", "observation_id"),
+            ["f0-o0", "f0-o1", "f0-o2", "f1-o0", "f1-o1", "f1-o2"]
+        );
+        // o1 keeps only its v2 observation and is now seen in one frame.
+        assert_eq!(v2["objects"][1]["observation_ids"], json!(["f0-o1"]));
+        assert_eq!(v2["objects"][1]["frames_seen"], json!(1));
+        // The warning about the dropped obstacle o5 is gone.
+        assert!(
+            v2["warnings"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|w| w["object_id"] != "o5")
+        );
+        for list in ["objects", "observations"] {
+            for item in v2[list].as_array().unwrap() {
+                for field in ["v2_category", "subtype", "visual_model"] {
+                    assert!(item.get(field).is_none(), "{list}: {field}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn an_object_left_without_v2_observations_goes_with_its_warnings() {
+        let mut document = golden_v3();
+        // f1-o2 is the only observation of chair o3, which has a warning.
+        document["observations"][7]["v2_category"] = Value::Null;
+        let v2 = as_v2(&document);
+        assert_eq!(ids(&v2, "objects", "object_id"), ["o0", "o1", "o2"]);
+        assert!(!ids(&v2, "observations", "observation_id").contains(&"f1-o2".to_owned()));
+        assert!(
+            v2["warnings"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|w| w["object_id"] != "o3")
+        );
+    }
+
+    #[test]
+    fn only_extended_objects_become_no_objects() {
+        let mut document = golden_v3();
+        for list in ["observations", "objects"] {
+            for item in document[list].as_array_mut().unwrap() {
+                item["v2_category"] = Value::Null;
+                if ["chair", "sofa", "bed", "table"].contains(&item["category"].as_str().unwrap()) {
+                    item["category"] = json!("unknown");
+                }
+            }
+        }
+        let v2 = as_v2(&document);
+        assert_eq!(v2["objects"], json!([]));
+        assert_eq!(v2["observations"], json!([]));
+        let codes: Vec<_> = v2["warnings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|w| w["code"].clone())
+            .collect();
+        assert_eq!(
+            codes,
+            [
+                json!("scale_unverified"),
+                json!("intrinsics_assumed"),
+                json!("room_partial"),
+                json!("no_objects")
+            ]
+        );
+    }
+
+    #[test]
+    fn a_v3_answer_needs_a_v3_request() {
+        let v3 = golden_v3().to_string();
+        let v2 = golden().to_string();
+        let frames = ["f0", "f1"];
+        assert_eq!(
+            validate_answer(v3.as_bytes(), &frames, Version::V2),
+            Err(ProposalError("schema_version 3 was not asked for".into()))
+        );
+        assert!(validate_answer(v3.as_bytes(), &frames, Version::V3).is_ok());
+        assert!(validate_answer(v2.as_bytes(), &frames, Version::V2).is_ok());
+        assert!(validate_answer(v2.as_bytes(), &frames, Version::V3).is_ok());
+    }
+
+    #[test]
+    fn requested_versions() {
+        assert_eq!(Version::requested(None), Ok(Version::V2));
+        assert_eq!(Version::requested(Some("2")), Ok(Version::V2));
+        assert_eq!(Version::requested(Some("3")), Ok(Version::V3));
+        assert_eq!(Version::requested(Some(" 3 ")), Ok(Version::V3));
+        assert_eq!(Version::requested(Some("7")), Ok(Version::V3));
+        assert_eq!(Version::requested(Some("0003")), Ok(Version::V3));
+        for bad in ["", "1", "0", "-3", "3.0", "v3", "\u{663}", "99999", "+3"] {
+            assert!(Version::requested(Some(bad)).is_err(), "{bad:?}");
+        }
     }
 }

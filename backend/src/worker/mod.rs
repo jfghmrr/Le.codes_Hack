@@ -165,16 +165,18 @@ impl Runner {
 
     fn judge(&self, job: &Claimed, reply: Reply, frame_ids: &[&str]) -> Outcome {
         match reply {
-            Reply::Proposal(body) => match proposal::validate(&body, frame_ids) {
-                Ok(result) => Outcome::Ready(result),
-                Err(error) => {
-                    tracing::error!(job = %job.id, %error, "the CV worker returned an invalid proposal");
-                    Outcome::Failed(Failure::new(
-                        FailureCode::Internal,
-                        format!("invalid proposal: {error}"),
-                    ))
+            Reply::Proposal(body) => {
+                match proposal::validate_answer(&body, frame_ids, self.vision.proposal_version()) {
+                    Ok(result) => Outcome::Ready(result),
+                    Err(error) => {
+                        tracing::error!(job = %job.id, %error, "the CV worker returned an invalid proposal");
+                        Outcome::Failed(Failure::new(
+                            FailureCode::Internal,
+                            format!("invalid proposal: {error}"),
+                        ))
+                    }
                 }
-            },
+            }
             Reply::Refused(failure) => {
                 tracing::warn!(job = %job.id, code = ?failure.code, message = %failure.message, "the CV worker refused a scan");
                 Outcome::Failed(failure)
