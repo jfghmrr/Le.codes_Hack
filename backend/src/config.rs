@@ -37,9 +37,9 @@ pub struct VisionConfig {
     /// categories, stored as they are and down-converted for v2 clients.
     pub proposal_version: Version,
     /// `MOVELOGIC_VISION_FALLBACK_ORIGIN` (unset by default): a second
-    /// worker, typically the CPU one, used for an attempt only when the
-    /// primary does not report `ready` and this one does. Same worker key
-    /// and timeouts.
+    /// worker, typically the CPU one, used for an attempt when it reports
+    /// `ready` and the primary does not, or the attempt is a retry. Same
+    /// worker key and timeouts.
     pub fallback_origin: Option<String>,
 }
 

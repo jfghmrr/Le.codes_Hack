@@ -1,6 +1,6 @@
 # API host with a remote GPU worker: the local `vision` service becomes an SSH tunnel to the worker on the GPU host,
 # so the API keeps MOVELOGIC_VISION_ORIGIN=http://vision:7317. The CPU worker keeps running here as `vision-cpu`, the
-# API's fallback: an attempt goes to it only while the GPU worker does not report ready and it does.
+# API's fallback: an attempt goes to it when it is ready and the GPU worker is not, or the attempt is a retry.
 #   docker compose -f compose.yaml -f deploy/compose.prod.yaml -f deploy/compose.remote-worker.yaml up -d --build vision vision-cpu api
 # Rollback to the local CPU worker only: `up -d --build vision api` without this file, then remove vision-cpu
 # (the CPU image is rebuilt from ai-engine/).

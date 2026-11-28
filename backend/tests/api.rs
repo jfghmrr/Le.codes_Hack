@@ -616,6 +616,56 @@ async fn a_ready_fallback_worker_takes_jobs_only_while_the_primary_is_not_ready(
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_retry_goes_to_a_ready_fallback_after_the_primary_failed_the_attempt() {
+    let Some(h) = Harness::start_with_fallback(Workers::On).await else {
+        return;
+    };
+    let fallback = h.fallback.clone().expect("fallback worker");
+    let owner = h.token("session-a", None);
+    // The primary reports ready but is still busy with an earlier, abandoned request (or ran out of GPU
+    // memory): its /health stays "ready", so only its answer to the attempt shows it. The retry goes to the
+    // fallback instead of waiting for the same worker again.
+    for (seed, status, code) in [
+        (51, 429, "RATE_LIMIT"),
+        (52, 503, "RECOGNITION_UNAVAILABLE"),
+    ] {
+        let before = (h.vision.calls().len(), fallback.calls().len());
+        h.vision.then(
+            status,
+            json!({"error": {"code": code, "retryable": true, "message": "worker busy"}}),
+        );
+        let (body, frames) = pair(seed);
+        let (_, queued) = h.submit(&owner, &body, &frames).await;
+        let scan_id = queued["scan_id"].as_str().unwrap().to_owned();
+        let done = h.wait(&owner, &scan_id).await;
+        assert_eq!(done["state"], "ready", "{done}");
+        assert_eq!(h.attempts(&scan_id).await, 2);
+        assert_eq!(
+            (h.vision.calls().len(), fallback.calls().len()),
+            (before.0 + 1, before.1 + 1),
+            "{status}: one attempt on each worker"
+        );
+    }
+    // Without a ready fallback the retry stays on the primary, as before.
+    fallback.set_health("loading");
+    h.vision.then(
+        429,
+        json!({"error": {"code": "RATE_LIMIT", "retryable": true, "message": "worker busy"}}),
+    );
+    let before = (h.vision.calls().len(), fallback.calls().len());
+    let (body, frames) = pair(53);
+    let (_, queued) = h.submit(&owner, &body, &frames).await;
+    let scan_id = queued["scan_id"].as_str().unwrap().to_owned();
+    let done = h.wait(&owner, &scan_id).await;
+    assert_eq!(done["state"], "ready", "{done}");
+    assert_eq!(
+        (h.vision.calls().len(), fallback.calls().len()),
+        (before.0 + 2, before.1)
+    );
+    h.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn permanent_and_exhausted_failures_end_the_job() {
     let Some(h) = Harness::start(Workers::On).await else {
         return;

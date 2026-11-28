@@ -27,8 +27,8 @@ pub struct Runner {
     jobs: Jobs,
     storage: Storage,
     vision: Vision,
-    /// `MOVELOGIC_VISION_FALLBACK_ORIGIN`: used for an attempt only when the
-    /// primary is not ready and the fallback is.
+    /// `MOVELOGIC_VISION_FALLBACK_ORIGIN`: used for an attempt when it is
+    /// ready and the primary is not, or the attempt is a retry ([`Self::target`]).
     fallback: Option<Vision>,
     config: WorkerConfig,
     progress_interval: Duration,
@@ -60,20 +60,24 @@ impl Runner {
         }
     }
 
-    /// The primary when it is ready; otherwise a ready fallback; otherwise
-    /// wait while the primary loads, or send to the primary anyway so its
-    /// failure is counted as a transient attempt (bounded by MAX_ATTEMPTS).
-    /// The choice is made before anything is sent, so one attempt never
-    /// reaches two workers.
-    async fn target(&self, job: Uuid) -> Target<'_> {
+    /// The primary when it is ready on a first attempt; otherwise a ready
+    /// fallback; otherwise the primary when it is ready, wait while it
+    /// loads, or send to it anyway so its failure is counted as a transient
+    /// attempt (bounded by MAX_ATTEMPTS). A retry (`attempt` > 1) means the
+    /// primary already failed this job transiently, typically while its
+    /// `/health` still said ready: busy with an abandoned request (429), out
+    /// of GPU memory (503), a timeout or a broken link. So a retry prefers a
+    /// ready fallback rather than the same worker again. The choice is made
+    /// before anything is sent, so one attempt never reaches two workers.
+    async fn target(&self, job: Uuid, attempt: i16) -> Target<'_> {
         let primary = self.vision.health().await;
-        if primary == Health::Ready {
+        if primary == Health::Ready && attempt <= 1 {
             return Target::Send(&self.vision);
         }
         if let Some(fallback) = &self.fallback
             && fallback.health().await == Health::Ready
         {
-            tracing::warn!(%job, primary = primary.as_str(), fallback = fallback.origin(), "primary CV worker not ready; using the fallback");
+            tracing::warn!(%job, attempt, primary = primary.as_str(), fallback = fallback.origin(), "using the fallback CV worker");
             return Target::Send(fallback);
         }
         if primary == Health::Loading {
@@ -172,7 +176,7 @@ impl Runner {
                 "the scan was interrupted too many times",
             )));
         }
-        let vision = match self.target(job.id).await {
+        let vision = match self.target(job.id, job.attempts).await {
             Target::Send(vision) => vision,
             Target::Wait => {
                 // Models load once after start; waiting costs no attempt.
