@@ -1,0 +1,31 @@
+# Worker only, on the GPU host (the Rust API and the database stay on their own host and reach this worker through
+# the SSH tunnel of deploy/compose.remote-worker.yaml; see deploy/README.md "Remote GPU worker").
+#   docker compose -f deploy/compose.worker-gpu.yaml --env-file <private env file> up -d --build
+# The port is published on 127.0.0.1 only: nothing outside the host can connect. Every request must carry the
+# worker key (MOVELOGIC_WORKER_KEY, the same value as the API's).
+name: movelogic-worker
+services:
+  vision:
+    build:
+      context: ../ai-engine
+      dockerfile: Dockerfile.gpu
+    image: movelogic-vision-gpu:${MOVELOGIC_VISION_TAG:?set MOVELOGIC_VISION_TAG (git short sha of the image)}
+    restart: unless-stopped
+    environment:
+      MOVELOGIC_WORKER_KEY: ${MOVELOGIC_WORKER_KEY:?set MOVELOGIC_WORKER_KEY}
+      MOVELOGIC_DEVICE: ${MOVELOGIC_DEVICE:-cuda}
+      MOVELOGIC_SEG_MODEL: ${MOVELOGIC_SEG_MODEL:-rf-detr-seg-medium}
+      MOVELOGIC_EXTENDED_CATEGORIES: ${MOVELOGIC_EXTENDED_CATEGORIES:-0}
+      MOVELOGIC_TORCH_THREADS: ${MOVELOGIC_TORCH_THREADS:-8}
+    ports:
+      - "127.0.0.1:${MOVELOGIC_WORKER_PORT:-7317}:7317"
+    volumes:
+      - ${MOVELOGIC_MODEL_HOST_DIR:?set MOVELOGIC_MODEL_HOST_DIR}:/models:ro
+    mem_limit: 8g
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
