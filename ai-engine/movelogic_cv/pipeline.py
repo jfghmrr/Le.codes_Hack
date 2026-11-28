@@ -246,6 +246,10 @@ class Reconstructor:
             for m in obj.members:
                 observation_object[m.observation_id] = oid
             centre = world.apply_xz(obj.centre) * k_s
+            if reference is not None:
+                centre = inside_observed_walls(centre, (obj.yaw_deg + world.yaw_delta_deg) % 360.0,
+                                               float(np.clip(obj.width * k_s, 0.2, 4.0)), float(np.clip(obj.depth * k_s, 0.2, 4.0)),
+                                               (x_size * k_s, z_size * k_s), room.status)
             objects_json.append({
                 "object_id": oid,
                 "category": obj.category,
@@ -426,6 +430,31 @@ class Reconstructor:
     def _world_similarity(room: RoomRect) -> Similarity:
         """Reference floor frame → contract world frame: rotate walls onto the axes, then move the inner corner to 0."""
         return Similarity(1.0, 0.0, -room.offsets[0], -room.offsets[1]).compose(Similarity(1.0, -room.theta, 0.0, 0.0))
+
+
+WALL_PUSH_LIMIT_M = 0.35
+
+
+def inside_observed_walls(centre: np.ndarray, yaw_deg: float, width: float, depth: float, size: tuple[float, float],
+                          status: dict[int, str], limit: float = WALL_PUSH_LIMIT_M) -> np.ndarray:
+    """Move a footprint that crosses an observed wall by at most `limit` back inside: furniture does not stand in a
+    wall, and the wall plane is better supported than one object's extent. Bounded sides already enclose the
+    furniture; larger crossings are left alone (the object or the wall is simply wrong, and a warning follows)."""
+    a = math.radians(yaw_deg)
+    hx = abs(math.cos(a)) * width / 2 + abs(math.sin(a)) * depth / 2
+    hz = abs(math.sin(a)) * width / 2 + abs(math.cos(a)) * depth / 2
+    out = np.array(centre, dtype=float)
+    # side 0: wall x = 0, side 2: x = max, side 1: z = 0, side 3: z = max (see Reconstructor._room)
+    for axis, half, low_side, high_side in ((0, hx, 0, 2), (1, hz, 1, 3)):
+        low_cross = half - out[axis] if status.get(low_side) == "observed" else 0.0
+        high_cross = out[axis] + half - size[axis] if status.get(high_side) == "observed" else 0.0
+        if low_cross > 0 and high_cross > 0:
+            continue  # wider than the room between two observed walls: nothing sensible to do
+        if 0 < low_cross <= limit:
+            out[axis] += low_cross
+        elif 0 < high_cross <= limit:
+            out[axis] -= high_cross
+    return out
 
 
 def hint_scale(values: list[float | None], observed: list[float], plausible: tuple[float, float] = (0.6, 1.6)) -> float | None:

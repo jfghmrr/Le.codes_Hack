@@ -265,3 +265,19 @@ def test_position_uncertainty_includes_the_room_frame():
     for obj in proposal["objects"]:
         assert obj["uncertainty"]["position_m"] >= frame - 1e-3, obj["object_id"]
         assert obj["uncertainty"]["width_m"] < frame  # sizes do not depend on where the corner is
+
+
+def test_footprints_are_moved_out_of_observed_walls_only():
+    from movelogic_cv.pipeline import inside_observed_walls
+
+    observed = {0: "observed", 1: "observed", 2: "observed", 3: "bounded"}
+    room = (5.0, 4.0)
+    # A 2.0 x 0.9 sofa whose back crosses the wall z = 0 by 0.2 m moves 0.2 m into the room.
+    assert np.allclose(inside_observed_walls(np.array([2.5, 0.25]), 0.0, 2.0, 0.9, room, observed), [2.5, 0.45])
+    # Turned 90 degrees, the same sofa is 2.0 m along z: x = 4.8 crosses the wall x = 5 by 0.25 m.
+    assert np.allclose(inside_observed_walls(np.array([4.8, 2.0]), 90.0, 2.0, 0.9, room, observed), [4.55, 2.0])
+    # Larger crossings are not "fixed" (the object or the wall is wrong), and bounded sides are not walls.
+    assert np.allclose(inside_observed_walls(np.array([2.5, -0.1]), 0.0, 2.0, 0.9, room, observed), [2.5, -0.1])
+    assert np.allclose(inside_observed_walls(np.array([2.5, 3.8]), 0.0, 2.0, 0.9, room, observed), [2.5, 3.8])
+    # Inside already: unchanged.
+    assert np.allclose(inside_observed_walls(np.array([2.5, 2.0]), 30.0, 2.0, 0.9, room, observed), [2.5, 2.0])
