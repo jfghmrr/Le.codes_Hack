@@ -192,6 +192,11 @@ python -I bench/real_bench.py eval DATA_ROOT --manifest ~/movelogic-cv/data/real
   refuses a path inside the repository. It warns when fewer than 5 test rooms exist.
 - `real_bench.py run` uses the worker's own model factory and environment (`MOVELOGIC_DEVICE`, `MOVELOGIC_SEG_MODEL`,
   `MOVELOGIC_SEG_THRESHOLD`); `eval` scores saved proposals without loading models. Only the requested split is read.
+- Add `--frames 1 3 6 8` to compare the same rooms across fixed photo counts. One photo means the first view.
+  The other arms sample evenly over capture order, including the first and last view. Keep eight photos in every
+  room of the chosen split for this comparison. Use one private output directory per profile and the same frozen
+  manifest for CPU Nano and GPU Medium. Replay with the same flag. The sweep report includes the manifest hash
+  and lists the selected photo orders for each room and count.
 - Scoring (`room_eval.py`): the reconstruction's frame is aligned to the truth frame by the one of four quarter turns
   that matches the most objects; matching is one-to-one (Hungarian) on centre distance, at most 1 m, with the
   category gate chair/armchair/sofa, table/desk, bed. Reported per room and pooled per split: recall, precision,
@@ -210,7 +215,7 @@ python -I bench/real_bench.py eval DATA_ROOT --manifest ~/movelogic-cv/data/real
 ## Capturing a real room for `real_bench.py`
 
 1. Ask the owner for consent (evaluation only unless training is agreed separately) and write it into `truth.json`.
-2. Take 3–6 photos walking along one or two walls, each overlapping the previous by about a third, phone upright at chest height, floor and wall corners visible, no people.
+2. Take 8 photos for the paired 1/3/6/8 comparison. Walk around the room with about a third of each view overlapping the previous one. Keep the phone upright at chest height and show the floor, walls and obstacles. Record lighting and occlusions while you capture. Keep originals on the private data root.
 3. Choose an inner corner as the origin and describe it in `frame.origin`. Measure the floor outline, the room height and the doors and windows from that corner.
 4. For each piece of furniture measure width, depth and height, the distance of its footprint centre from the two walls through the origin, and its heading (which wall its front faces). Mark anything judged by eye as `estimated`.
 5. Put the photos and `truth.json` in `DATA_ROOT/<room-name>/` and run `real_manifest.py`.

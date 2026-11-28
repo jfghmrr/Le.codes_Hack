@@ -159,6 +159,33 @@ def test_run_and_eval_report_one_synthetic_room(tmp_path, monkeypatch):
     assert json.loads(eval_path.read_text())["rooms"] == 0  # the other split is never touched
 
 
+def test_paired_photo_counts_keep_fixed_inputs_and_separate_summaries(tmp_path, monkeypatch):
+    assert [real_bench.select_photo_indices(8, n) for n in (1, 3, 6, 8)] == [
+        [0], [0, 3, 7], [0, 1, 2, 4, 5, 7], list(range(8)),
+    ]
+    root = tmp_path / "data"
+    _, _, reconstructor = make_room(root, 1103)
+    manifest = tmp_path / "private.jsonl"
+    assert real_manifest.main([str(root), "--out", str(manifest), "--write-split"]) == 0
+    split = json.loads(manifest.read_text())["split"]
+    import movelogic_cv.api
+
+    monkeypatch.setattr(movelogic_cv.api, "default_factory", lambda: reconstructor)
+    common = [str(root), "--manifest", str(manifest), "--split", split]
+    proposals = tmp_path / "proposals"
+    run_path, eval_path = tmp_path / "run.json", tmp_path / "eval.json"
+    assert real_bench.main(["run", *common, "--frames", "1", "3", "--save-proposals", str(proposals), "--out", str(run_path)]) == 0
+    assert real_bench.main(["eval", *common, "--frames", "1", "3", "--proposals", str(proposals), "--out", str(eval_path)]) == 0
+    runs = json.loads(run_path.read_text())["by_frame_count"]
+    replay = json.loads(eval_path.read_text())["by_frame_count"]
+    for count in (1, 3):
+        run = runs[str(count)]
+        assert run["synthetic"] and run["rooms"] == 1
+        assert run["per_room"][0]["photo_orders"] == list(range(count))
+        assert run["per_room"] == replay[str(count)]["per_room"]
+    assert real_bench.main(["run", *common, "--frames", "1", "8"]) == 1
+
+
 def test_synthetic_and_real_rooms_are_never_pooled():
     with pytest.raises(real_manifest.DatasetError):
         real_bench.report([{"synthetic": True, "raw": {}, "after_one_reference_length": None},

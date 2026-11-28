@@ -26,7 +26,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from real_manifest import DatasetError, load_room  # noqa: E402
+from real_manifest import REPO, DatasetError, load_room, sha256_file  # noqa: E402
 from room_eval import evaluate_room, reference_factor, summarize  # noqa: E402
 
 
@@ -70,6 +70,15 @@ def read_manifest(path: Path, split: str) -> list[dict]:
     return [r for r in rows if r["split"] == split]
 
 
+def select_photo_indices(available: int, count: int) -> list[int]:
+    """Spread a fixed selection over capture order, starting with the first photo."""
+    if not 1 <= count <= available:
+        raise DatasetError(f"need {count} photos, have {available}")
+    if count == 1:
+        return [0]
+    return [index * (available - 1) // (count - 1) for index in range(count)]
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("mode", choices=["run", "eval"])
@@ -79,36 +88,69 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--proposals", type=Path, help="eval: directory with <room_id>.proposal.json")
     parser.add_argument("--save-proposals", type=Path, help="run: keep the proposals here (private data)")
     parser.add_argument("--out", type=Path)
+    parser.add_argument("--frames", choices=[1, 3, 6, 8], type=int, nargs="+",
+                        help="evaluate fixed 1/3/6/8-photo subsets on the same rooms (default: all photos)")
     args = parser.parse_args(argv)
     if args.mode == "eval" and not args.proposals:
         parser.error("eval needs --proposals")
+    for private_path in (args.root, args.manifest, args.proposals, args.save_proposals, args.out):
+        if private_path is not None and private_path.resolve().is_relative_to(REPO):
+            parser.error("room inputs and reports must stay outside the repository")
     reconstructor = None
-    rooms = []
+    counts = sorted(set(args.frames)) if args.frames else [None]
+    rooms_by_count = {count: [] for count in counts}
     try:
         for row in read_manifest(args.manifest, args.split):
-            room_dir = args.root / row["room_dir"]
+            room_dir = (args.root / row["room_dir"]).resolve()
+            if room_dir.parent != args.root.resolve():
+                raise DatasetError("manifest room must be a direct child of the private data root")
             truth, photos = load_room(room_dir, check_photos=args.mode == "run")
             if truth["split"] != row["split"] or truth["room_id"] != row["room_id"]:
                 raise DatasetError(f"{row['room_dir']}: truth.json does not match the manifest")
-            if args.mode == "run":
-                if [p["sha256"] for p in sorted(truth["photos"], key=lambda p: p["order"])] != [p["sha256"] for p in row["photos"]]:
-                    raise DatasetError(f"{row['room_dir']}: photos changed since the manifest was built")
-                if reconstructor is None:
-                    from movelogic_cv.api import default_factory
+            if sha256_file(room_dir / "truth.json") != row["truth_sha256"]:
+                raise DatasetError(f"{row['room_dir']}: truth changed since the manifest was built")
+            photo_records = sorted(truth["photos"], key=lambda p: p["order"])
+            if [(p["order"], p["sha256"]) for p in photo_records] != [(p["order"], p["sha256"]) for p in row["photos"]]:
+                raise DatasetError(f"{row['room_dir']}: photos changed since the manifest was built")
+            if args.frames and counts[-1] > len(photos):
+                raise DatasetError(f"{row['room_dir']}: need {counts[-1]} photos for paired comparison, have {len(photos)}")
+            for count in counts:
+                indices = select_photo_indices(len(photos), count) if count else list(range(len(photos)))
+                expected_orders = [photo_records[i]["order"] for i in indices]
+                proposal_name = f"{truth['room_id']}.proposal.json"
+                if count:
+                    proposal_name = f"{count}f/{proposal_name}"
+                if args.mode == "run":
+                    if reconstructor is None:
+                        from movelogic_cv.api import default_factory
 
-                    reconstructor = default_factory()
-                frames = [(f"f{i}", p.read_bytes()) for i, p in enumerate(photos)]
-                proposal = reconstructor.run(capture_for(frames), frames)
-                if args.save_proposals:
-                    args.save_proposals.mkdir(parents=True, exist_ok=True)
-                    (args.save_proposals / f"{truth['room_id']}.proposal.json").write_text(json.dumps(proposal))
-            else:
-                proposal = json.loads((args.proposals / f"{truth['room_id']}.proposal.json").read_text())
-            rooms.append(score_room(proposal, truth))
-    except (DatasetError, FileNotFoundError, json.JSONDecodeError) as error:
+                        reconstructor = default_factory()
+                    frames = [(f"f{i}", photos[index].read_bytes()) for i, index in enumerate(indices)]
+                    proposal = reconstructor.run(capture_for(frames), frames)
+                    if args.save_proposals:
+                        target = args.save_proposals / proposal_name
+                        target.parent.mkdir(parents=True, exist_ok=True)
+                        target.write_text(json.dumps(proposal))
+                else:
+                    proposal = json.loads((args.proposals / proposal_name).read_text())
+                if len(proposal["frames"]) != len(indices):
+                    raise DatasetError(f"{row['room_dir']}: proposal has a different number of frames than the manifest selection")
+                scored = score_room(proposal, truth)
+                if count:
+                    scored["photo_orders"] = expected_orders
+                rooms_by_count[count].append(scored)
+        if args.frames and not rooms_by_count[counts[0]]:
+            raise DatasetError(f"no rooms in the {args.split!r} split")
+        result = report(rooms_by_count[None], args.split, args.mode) if not args.frames else {
+            "benchmark": "real-rooms-frame-sweep-v1",
+            "photo_selection": "first photo for one frame; otherwise evenly spaced along capture order",
+            "manifest_sha256": sha256_file(args.manifest),
+            "by_frame_count": {str(count): report(rooms_by_count[count], args.split, args.mode) for count in counts},
+        }
+    except (DatasetError, FileNotFoundError, json.JSONDecodeError, KeyError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
-    text = json.dumps(report(rooms, args.split, args.mode), indent=1, ensure_ascii=False)
+    text = json.dumps(result, indent=1, ensure_ascii=False)
     if args.out:
         args.out.write_text(text + "\n")
     else:
