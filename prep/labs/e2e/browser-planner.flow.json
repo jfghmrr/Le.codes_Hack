@@ -1,0 +1,14 @@
+{
+  "name": "browser-planner-live",
+  "steps": [
+    {"tap": "welcome-continue", "expect": {"screen": "spaces"}},
+    {"wait": 450},
+    {"tap": "open-assistant", "expect": {"screen": "assistant-home", "node": "assistant-demo"}},
+    {"wait": 450},
+    {"tap": "assistant-demo", "expect": {"screen": "recommendations"}},
+    {"wait": 450},
+    {"type": "assistant-message", "text": "Переставь диван к другой стене, оставь шкаф на месте"},
+    {"wait": 450},
+    {"tap": "assistant-send", "expect": {"node": "recommendation-0", "text": "Оставлю на месте: Шкаф"}}
+  ]
+}

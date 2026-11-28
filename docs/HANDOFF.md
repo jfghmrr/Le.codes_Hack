@@ -1,5 +1,11 @@
 # MoveLogic handoff
 
+## Browser connectivity, 2026-11-29
+
+BUG-11: the public API reported healthy, while preflights from `https://le.codes` to both planner routes and the upload route returned 405 without CORS headers. The web planner now falls back to a fixed LeCodes server relay when the direct request receives no response. It preserves Rust validation, token handling and client route checks. A real Chromium LeCodes player run produced a suggestion through a local Rust API with CORS disabled. All ten app flows and two unit suites passed. To reproduce against the running local stack, configure its public API URL in the test project and run `lecodes test prep/labs/e2e/browser-planner.flow.json --entry main.ts --no-flows --web --width 390 --height 844`.
+
+Browser photo upload still needs the exact preview origin enabled on the public API. SSH and permission to apply that change were requested. Physical iPhone testing and hosted-model availability remain unverified.
+
 ## Team preview, 2026-11-29
 
 LeCodes team project `d31kfe9p` has development checkpoint #7, «Обновить проверку комнат», from client revision `0ce3b5f`. A fresh download matched all 120 versioned app and test files. LeCodes compiled the app and passed all ten standard flows and two unit suites before the upload. The existing cloud design files were retained. The checkpoint is for preview. Production and LeStore were untouched.

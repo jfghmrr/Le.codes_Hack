@@ -2,8 +2,12 @@
 import type { PlanResult, PlannerRect, Pose, ScanCapture, ScanStatus } from "../scene/types"
 import type { ApiTokenGrant } from "../server/types"
 import { apiToken } from "../server/auth.server"
+import { planInPreview } from "../server/planner.server"
 import { EXTENDED_PROPOSALS_ENABLED, problemsOf, validatePlanResult, validateScanStatus, type Validated } from "../scene/validate"
 import { UUID_PATTERN, isObject } from "../scene/check"
+import { normalizeApiBase } from "./address"
+
+export { normalizeApiBase } from "./address"
 
 /** Typed failure of an API call; `code` follows contracts/README.md, status 0 = network. */
 export class ApiError extends Error {
@@ -35,21 +39,6 @@ const STATUS_CODES: Record<number, string> = {
 const RETRYABLE = new Set(["OFFLINE", "RATE_LIMIT", "TIMEOUT", "RECOGNITION_UNAVAILABLE", "INTERNAL"])
 
 // ---- Base URL ---------------------------------------------------------------------------------------------------
-
-const HOST = "[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*"
-const PATH = "(?:/[A-Za-z0-9._~-]+)*"
-const SECURE_BASE = new RegExp(`^https://${HOST}(?::(\\d{1,5}))?${PATH}$`, "i")
-const LOCAL_BASE = new RegExp(`^http://(?:localhost|127\\.0\\.0\\.1)(?::(\\d{1,5}))?${PATH}$`, "i")
-
-/** `https://host[:port][/path]`, or plain http to localhost / 127.0.0.1 for development; trailing slashes dropped. */
-export function normalizeApiBase(input: string): string | null {
-  if (typeof input !== "string") return null
-  const url = input.trim().replace(/\/+$/, "")
-  const match = SECURE_BASE.exec(url) ?? LOCAL_BASE.exec(url)
-  if (!match) return null
-  if (match[1] !== undefined && (Number(match[1]) < 1 || Number(match[1]) > 65535)) return null
-  return url
-}
 
 function overrideBase(): string | null {
   try {
@@ -220,15 +209,18 @@ async function send(method: "GET" | "POST" | "DELETE", path: string, body: (() =
   return { response, base }
 }
 
-function parse<T>(response: FetchResponse, validate: (value: unknown) => Validated<T>): T {
+function parseText<T>(text: string, status: number, validate: (value: unknown) => Validated<T>): T {
   let value: unknown
-  try { value = JSON.parse(bodyText(response)) } catch {
-    throw new ApiError("BAD_RESPONSE", false, response.status, "response is not JSON")
+  try { value = JSON.parse(text) } catch {
+    throw new ApiError("BAD_RESPONSE", false, status, "response is not JSON")
   }
   const checked = validate(value)
-  if (!checked.ok) throw new ApiError("BAD_RESPONSE", false, response.status, problemsOf(checked).slice(0, 3).join("; "))
+  if (!checked.ok) throw new ApiError("BAD_RESPONSE", false, status, problemsOf(checked).slice(0, 3).join("; "))
   return (checked as { ok: true; value: T }).value
 }
+
+const parse = <T>(response: FetchResponse, validate: (value: unknown) => Validated<T>): T =>
+  parseText(bodyText(response), response.status, validate)
 
 // ---- Scans ------------------------------------------------------------------------------------------------------
 
@@ -444,22 +436,30 @@ function allFinite(value: unknown): boolean {
 }
 
 /** Bodies follow backend/src/planner.rs, which reads `schema_version: 1` and refuses unknown fields. */
-async function plan(path: string, body: Record<string, unknown>): Promise<PlanResult> {
+async function plan(operation: "move" | "sequence", body: Record<string, unknown>): Promise<PlanResult> {
   if (!allFinite(body)) throw new ApiError("INVALID_INPUT", false, 0, "planner input has a non-finite number")
   const json = JSON.stringify({ schema_version: 1, ...body })
-  const { response } = await send("POST", path, () => json, PLANNER_TIMEOUT_MS, [200])
-  return parse(response, validatePlanResult)
+  const path = operation === "move" ? "/api/v2/planner/plan" : "/api/v2/planner/sequence"
+  try {
+    const { response } = await send("POST", path, () => json, PLANNER_TIMEOUT_MS, [200])
+    return parse(response, validatePlanResult)
+  } catch (error) {
+    if (device.platform !== "web" || overrideBase() || !(error instanceof ApiError) || error.code !== "OFFLINE") throw error
+  }
+  const result = await withAuthRetry(token => planInPreview(operation, json, token), tokens)
+  if (result.status !== 200) throw errorFromResponse(result.status, result.text)
+  return parseText(result.text, result.status, validatePlanResult)
 }
 
 export async function planMove(input: PlanMoveInput): Promise<PlanResult> {
-  return plan("/api/v2/planner/plan", {
+  return plan("move", {
     room_width_m: input.room_width_m, room_depth_m: input.room_depth_m, object_id: input.object_id,
     object: rect(input.object), goal: pose(input.goal), obstacles: input.obstacles.map(rect),
   })
 }
 
 export async function planSequence(input: PlanSequenceInput): Promise<PlanResult> {
-  return plan("/api/v2/planner/sequence", {
+  return plan("sequence", {
     room_width_m: input.room_width_m, room_depth_m: input.room_depth_m,
     objects: input.objects.map(item => ({ object_id: item.object_id, rect: rect(item.rect), goal: item.goal ? pose(item.goal) : null })),
   })
