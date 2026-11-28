@@ -152,53 +152,6 @@ def to_instances(detections, dedup_iou: float | None = DEFAULT_DEDUP_IOU) -> lis
     return suppress_duplicates(found, dedup_iou)
 
 
-TTA_FLOOR = 0.05  # per-view score floor under flip test-time augmentation
-
-
-def _box_overlap(a, b) -> bool:
-    return min(a[2], b[2]) > max(a[0], b[0]) and min(a[3], b[3]) > max(a[1], b[1])
-
-
-def flip_instances(instances: list[Instance], width: int) -> list[Instance]:
-    """Detections made on a horizontally mirrored image, mapped back to the original frame."""
-    return [Instance(i.category, i.score, (width - i.box[2], i.box[1], width - i.box[0], i.box[3]),
-                     np.ascontiguousarray(i.mask[:, ::-1])) for i in instances]
-
-
-def fuse_flip(direct: list[Instance], mirrored: list[Instance], iou: float = 0.5) -> list[Instance]:
-    """Horizontal-flip test-time augmentation: `mirrored` is already mapped back with flip_instances.
-
-    Same-class pairs with mask IoU >= iou are one object (one-to-one, maximum total IoU): the score is the mean of
-    the two and the mask and box come from the higher-scored view. An object seen in one view only keeps half its
-    score, the mean with 0 for the view that missed it. Returned in score order, not thresholded or deduplicated.
-    """
-    from scipy.optimize import linear_sum_assignment
-
-    fused: list[Instance] = []
-    for category in {i.category for i in direct + mirrored}:
-        a = [i for i in direct if i.category == category]
-        b = [i for i in mirrored if i.category == category]
-        pairs: list[tuple[int, int]] = []
-        if a and b:
-            iou_matrix = np.zeros((len(a), len(b)))
-            for r, x in enumerate(a):
-                for c, y in enumerate(b):
-                    if _box_overlap(x.box, y.box):
-                        iou_matrix[r, c] = _mask_iou(x.mask, y.mask)
-            rows, cols = linear_sum_assignment(np.where(iou_matrix >= iou, iou_matrix, 0.0), maximize=True)
-            pairs = [(r, c) for r, c in zip(rows, cols) if iou_matrix[r, c] >= iou]
-        used_a = {r for r, _ in pairs}
-        used_b = {c for _, c in pairs}
-        for r, c in pairs:
-            best = a[r] if a[r].score >= b[c].score else b[c]
-            fused.append(Instance(category, (a[r].score + b[c].score) / 2, best.box, best.mask))
-        fused.extend(Instance(category, x.score / 2, x.box, x.mask)
-                     for k, x in enumerate(a) if k not in used_a)
-        fused.extend(Instance(category, y.score / 2, y.box, y.mask)
-                     for k, y in enumerate(b) if k not in used_b)
-    return sorted(fused, key=lambda i: -i.score)
-
-
 def _autocast_dtype(precision: str):
     import torch
 
@@ -218,7 +171,7 @@ class Segmenter:
 
     def __init__(self, threshold: float = DEFAULT_SEG_THRESHOLD, device: str = "cpu", model: str = DEFAULT_SEG_MODEL,
                  *, precision: str = "fp32", dedup_iou: float | None = DEFAULT_DEDUP_IOU, antialias: bool = False,
-                 resolution: int | None = None, tta: bool = False):
+                 resolution: int | None = None):
         if model not in SEG_MODELS:
             raise ValueError(f"unknown segmentation model {model!r}")
         _check_precision(precision, device)
@@ -243,7 +196,6 @@ class Segmenter:
         self.dedup_iou = dedup_iou
         self.antialias = antialias
         self.resolution = resolution or spec.resolution
-        self.tta = tta
         self._shape = None if resolution is None else (resolution, resolution)
         self._predictor = self.model
         if precision in ("fp16", "bf16"):
@@ -253,7 +205,7 @@ class Segmenter:
             self._predictor = self.model.inference(compile=False, dtype=getattr(torch, {"fp16": "float16",
                                                                                          "bf16": "bfloat16"}[precision]))
 
-    def _predict(self, images, threshold: float | None = None):
+    def _predict(self, images):
         amp = _autocast_dtype(self.precision)
         if amp is None:
             context = contextlib.nullcontext()
@@ -262,33 +214,16 @@ class Segmenter:
 
             context = torch.autocast(device_type="cuda", dtype=amp)
         with context:
-            return self._predictor.predict(images, threshold=self.threshold if threshold is None else threshold,
-                                           shape=self._shape, antialias=self.antialias)
-
-    def _tta(self, images: list[Image.Image]) -> list[list[Instance]]:
-        """Each image and its mirror in one forward pass, fused by fuse_flip, then threshold and suppression."""
-        floor = min(TTA_FLOOR, self.threshold)
-        views = [v for im in images for v in (im, im.transpose(Image.Transpose.FLIP_LEFT_RIGHT))]
-        out = self._predict(views, floor)
-        results = []
-        for k, image in enumerate(images):
-            direct = to_instances(out[2 * k], None)
-            mirrored = flip_instances(to_instances(out[2 * k + 1], None), image.width)
-            kept = [i for i in fuse_flip(direct, mirrored) if i.score >= self.threshold]
-            results.append(suppress_duplicates(kept, self.dedup_iou))
-        return results
+            return self._predictor.predict(images, threshold=self.threshold, shape=self._shape,
+                                           antialias=self.antialias)
 
     def __call__(self, image: Image.Image) -> list[Instance]:
-        if self.tta:
-            return self._tta([image])[0]
         return to_instances(self._predict(image), self.dedup_iou)
 
     def batch(self, images: list[Image.Image]) -> list[list[Instance]]:
         """Several frames in one forward pass; each result equals what __call__ gives up to float rounding."""
         if not images:
             return []
-        if self.tta:
-            return self._tta(list(images))
         out = self._predict(list(images))
         return [to_instances(d, self.dedup_iou) for d in out]
 
