@@ -97,8 +97,8 @@ class Depth:
 class Extended:
     """Ground-truth extended pass: the ottoman as a new item and the chair refined to an armchair."""
 
-    def __init__(self, world: World, refine_chair: bool = True):
-        self.world, self.refine_chair = world, refine_chair
+    def __init__(self, world: World, refine_chair: bool = True, table_twice: bool = False):
+        self.world, self.refine_chair, self.table_twice = world, refine_chair, table_twice
 
     def __call__(self, image, legacy, extra):
         self.world.calls["extended"] += 1
@@ -106,6 +106,8 @@ class Extended:
         for b, m in self.world.visible(image):
             if b.category == "ottoman":
                 new.append(_instance(b, m, "unknown", 0.8, subtype="ottoman", label="ottoman", detector="owl"))
+            if b.category == "table" and self.table_twice:  # the v2 table again, as if the masks had not overlapped
+                new.append(_instance(b, m, "table", 0.6, subtype="dining_table", label="dining_table", detector="owl"))
         for k, inst in enumerate(legacy):
             if inst.category == "chair" and self.refine_chair:
                 refined.append((k, Instance("armchair", 0.7, inst.box, inst.mask, label="armchair", detector="owl")))
@@ -118,14 +120,15 @@ def _capture(frames):
                        for i, (fid, d) in enumerate(frames)]}
 
 
-def _run(version: int, *, repeat: bool = False, extended: bool = True, refine_chair: bool = True, frames_used=None):
+def _run(version: int, *, repeat: bool = False, extended: bool = True, refine_chair: bool = True, frames_used=None,
+         table_twice: bool = False):
     world = World()
     frames = [(f"f{i}", data) for i, data in enumerate(world.frames)]
     if frames_used is not None:
         frames = [(f"f{i}", world.frames[j]) for i, j in enumerate(frames_used)]
     if repeat:
         frames.append((f"f{len(frames)}", frames[0][1]))
-    reconstructor = Reconstructor(Seg(world), Depth(world), extended=Extended(world, refine_chair) if extended else None)
+    reconstructor = Reconstructor(Seg(world), Depth(world), extended=Extended(world, refine_chair, table_twice) if extended else None)
     return reconstructor.run(_capture(frames), frames, version=version), world.calls
 
 
@@ -245,3 +248,27 @@ def test_object_refinement_needs_half_of_the_observations():
     assert _object_refinement(["a", "b", "c"], {"a": arm, "b": arm, "c": stool}) is arm
     assert _object_refinement(["a", "b"], {"a": arm, "b": stool}) is stool  # tie on count: higher summed score
     assert _object_refinement(["a"], {}) is None
+
+
+def test_extended_object_on_top_of_a_v2_object_it_refines_is_dropped():
+    v3, _ = _run(3, table_twice=True)
+    jsonschema.Draft202012Validator(SCHEMA_V3).validate(v3)
+    contract.check(v3)
+    assert [o.get("subtype") for o in v3["objects"] if o["v2_category"] is None] == ["ottoman"]
+    dropped = [o for o in v3["observations"] if o.get("subtype") == "dining_table"]
+    assert dropped and all(o["object_id"] is None and "unplaced" in o["flags"] for o in dropped)
+    v2, _ = _run(2)
+    assert json.dumps(_without_timings(contract.to_v2(v3))) == json.dumps(_without_timings(v2))
+
+
+def test_duplicates_v2_rule():
+    from movelogic_cv.pipeline import _duplicates_v2
+
+    def obj(category, x, width):
+        return {"category": category, "position": {"x": x, "y": 0.0, "z": 1.0}, "dimensions": {"width_m": width}}
+
+    tables = [obj("table", 1.0, 1.2)]
+    assert _duplicates_v2(obj("table", 1.3, 1.0), ("table",), tables)  # 0.3 < 0.35 x 1.2
+    assert not _duplicates_v2(obj("table", 1.5, 1.0), ("table",), tables)
+    assert not _duplicates_v2(obj("unknown", 1.0, 1.0), (), tables)  # a television never stands in for a table
+    assert not _duplicates_v2(obj("desk", 1.0, 1.0), ("table",), [obj("chair", 1.0, 0.5)])

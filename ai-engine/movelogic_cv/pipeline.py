@@ -427,6 +427,12 @@ class Reconstructor:
                              for oid, box in fs.ext_boxes.items()]
         # Fused by label only: an extended item never merges into a v2 object or into another extended label.
         fused = [merge(c, frame.theta_ref) for c in associate(frame.order, candidates)]
+        # A photo refines a v2 instance only when the masks overlap (IoU >= 0.6); otherwise the same table can come
+        # back as a second, extended "dining table" (4 of 41 extended objects on the 40 COCO sets of the GPU run).
+        # In the room the duplicate shows: drop an extended object standing where a v2 object it could refine stands
+        # (the v2 duplicate rule: centres closer than 0.35 x the wider width).
+        fused = [obj for obj in fused if not _duplicates_v2(_object_json(obj, "e", frame)[0],
+                                                            rule_for(obj.category).refines, v2["objects"])]
         fused.sort(key=lambda o: (o.category, float(frame.world.apply_xz(o.centre)[0])))
         ext_objects, ext_warnings, owner = [], [], {}
         for n, obj in enumerate(fused):
@@ -554,6 +560,16 @@ def _duplicate_warnings(objects: list[dict], kind: Callable[[dict], object]) -> 
                 if d < 0.35 * max(oa["dimensions"]["width_m"], ob["dimensions"]["width_m"]):
                     warnings.append({"code": "possible_duplicate", "object_id": oa["object_id"]})
     return warnings
+
+
+def _duplicates_v2(item: dict, refines: tuple[str, ...], v2_objects: list[dict]) -> bool:
+    """True when a v2 object of a category this extended class refines stands where `item` stands."""
+    for o in v2_objects:
+        if o["category"] in refines:
+            d = math.hypot(item["position"]["x"] - o["position"]["x"], item["position"]["z"] - o["position"]["z"])
+            if d < 0.35 * max(item["dimensions"]["width_m"], o["dimensions"]["width_m"]):
+                return True
+    return False
 
 
 def _observation_json(fs: FrameState, oid: str, inst: Instance, category: str, owner: Callable[[str], str | None],
