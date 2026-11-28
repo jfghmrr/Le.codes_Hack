@@ -4,7 +4,7 @@
  * Collisions use the physical footprint (`footprint_xz`) through src/scene/geometry.ts; meshes never matter here.
  */
 import type { Dimensions, GeometryStatus, SceneDocument, SceneObject, SceneRoom } from "./scene/types"
-import { DEFAULT_MARGIN_M, insideRoom, overlaps, roomBounds } from "./scene/geometry"
+import { DEFAULT_MARGIN_M, geometryUsable, insideRoom, overlaps, roomBounds } from "./scene/geometry"
 import { keepClearZones, normalizeYaw } from "./room"
 import type { CatalogItem } from "./catalog"
 
@@ -30,17 +30,14 @@ const round = (value: number, digits = 6) => Math.round(value * 10 ** digits) / 
 
 // ---- Geometry status -------------------------------------------------------------------------------------------
 
-/** Only sensor data or the person's confirmation may drive the physical planner (contracts/README.md). */
-export const usableStatus = (status: GeometryStatus) => status === "measured" || status === "user_confirmed"
-
 export const statusLabels: Record<GeometryStatus, string> = {
   unknown: "Нет данных", prior: "Типовой размер", estimated: "Оценка по фото", partial: "Оценка: часть не видна",
   measured: "Измерено", user_confirmed: "Подтверждено",
 }
 
 /** Existing objects whose geometry is a draft: shown as estimates and kept out of the planner. */
-export const estimatedObjects = (room: SceneRoom) =>
-  room.objects.filter(object => object.physical_kind === "existing" && !usableStatus(object.geometry_status))
+export const estimatedObjects = (scene: SceneDocument) =>
+  scene.rooms[0].objects.filter(object => object.physical_kind === "existing" && !geometryUsable(scene, object))
 
 export function uncertaintyText(object: SceneObject): string {
   const u = object.uncertainty
@@ -179,13 +176,15 @@ export function setMobility(room: SceneRoom, id: string, mobility: SceneObject["
 /** The person checked this one physical object, including its initial pose. Keep model uncertainty as history. */
 export function confirmObjectGeometry(room: SceneRoom, id: string): SceneRoom {
   const object = findObject(room, id)
-  return object?.physical_kind === "existing" && !usableStatus(object.geometry_status)
-    ? putObject(room, { ...object, geometry_status: "user_confirmed" })
+  return object?.physical_kind === "existing" && object.geometry_status !== "measured" && !object.geometry_reviewed
+    ? putObject(room, { ...object, geometry_status: "user_confirmed", geometry_reviewed: true })
     : room
 }
 
 export const confirmRoomGeometry = (room: SceneRoom): SceneRoom =>
-  usableStatus(room.geometry_status) ? room : { ...room, geometry_status: "user_confirmed" }
+  room.geometry_status === "measured" || room.geometry_reviewed
+    ? room
+    : { ...room, geometry_status: "user_confirmed", geometry_reviewed: true }
 
 export const removeObject = (room: SceneRoom, id: string): SceneRoom =>
   ({ ...room, objects: room.objects.filter(object => object.object_id !== id) })

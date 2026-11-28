@@ -1,5 +1,16 @@
 /** Floor geometry in the contract frame (see types.ts). Pure functions, no SDK globals. */
-import type { Dimensions, PointXZ, SceneObject, SceneRoom } from "./types"
+import type { Dimensions, PointXZ, SceneDocument, SceneObject, SceneRoom } from "./types"
+
+export function isPhotoScene(scene: SceneDocument): boolean {
+  const level = scene.reconstruction.level
+  return level === "L0" || level === "L1" || level === "L2"
+}
+
+/** Old photo scenes could be marked confirmed merely by saving them. Require evidence of an explicit check. */
+export function geometryUsable(scene: SceneDocument, item: Pick<SceneRoom, "geometry_status" | "geometry_reviewed">): boolean {
+  return item.geometry_status === "measured" ||
+    (item.geometry_status === "user_confirmed" && (!isPhotoScene(scene) || item.geometry_reviewed === true))
+}
 
 /** Default clearance, the same as CLEARANCE in backend/src/planner.rs. */
 export const DEFAULT_MARGIN_M = 0.025

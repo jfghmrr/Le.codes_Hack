@@ -47,6 +47,12 @@ A detector score (`category_confidence`) is not a probability of correct geometr
 | `scene-document.schema.json` | app ↔ LeCodes server functions (stored scene and variants), app → Rust planner input source |
 | `scan-status.schema.json` | Rust → app (`GET /api/v2/scans/{id}`) |
 
+### Scene review evidence
+
+Private v2 scene documents may store optional `geometry_reviewed: true` on a room or on a real object with `geometry_status: "user_confirmed"`. It records explicit review of the room contour or the object's initial pose and dimensions. Historical photos may contain `user_confirmed` from saving alone. They still open, but the new client requires the marker before treating their geometry as reviewed for a route. Manual, demo and sensor-measured scenes retain their preceding behaviour. Model uncertainty remains separate, and rescaling invalidates an existing explicit review.
+
+Scan responses and Rust planner requests remain unchanged. Private LeCodes `getSpace` and `getRoomScan` responses return the marker only when the client opts in. The default responses and gallery payloads keep the original field set. An older client can still save without the marker. Keep the updated server during a client rollback so already stored review markers stay readable.
+
 ## API v2 (Rust)
 
 All routes except `/health` and `/ready` require `Authorization: Bearer <token>`.

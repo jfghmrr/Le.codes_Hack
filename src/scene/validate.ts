@@ -98,9 +98,17 @@ function checkOpening(c: Checker, value: unknown, path: string) {
   if (has(value, "keep_clear_m")) c.number(value.keep_clear_m, at(path, "keep_clear_m"), { min: 0, max: 3 })
 }
 
+function checkGeometryReview(c: Checker, value: JsonObject, path: string) {
+  if (!has(value, "geometry_reviewed")) return
+  const field = at(path, "geometry_reviewed")
+  if (value.geometry_reviewed !== true) c.fail(field, "ожидается true")
+  if (value.geometry_status !== "user_confirmed" || value.physical_kind === "virtual")
+    c.fail(field, "ожидается подтверждённая геометрия реального предмета или комнаты")
+}
+
 function checkSceneObject(c: Checker, value: unknown, path: string) {
   if (!c.object(value, path, ["object_id", "category", "name", "position", "yaw_deg", "dimensions", "footprint_xz", "mobility",
-    "physical_kind", "geometry_status", "observation_ids"], ["asset_id", "category_confidence", "uncertainty"])) return
+    "physical_kind", "geometry_status", "observation_ids"], ["asset_id", "category_confidence", "uncertainty", "geometry_reviewed"])) return
   c.id(value.object_id, at(path, "object_id"))
   c.oneOf(value.category, at(path, "category"), CATEGORIES)
   c.string(value.name, at(path, "name"), { minLength: 1, maxLength: 60 })
@@ -119,16 +127,18 @@ function checkSceneObject(c: Checker, value: unknown, path: string) {
   idList(c, value.observation_ids, at(path, "observation_ids"), 0, 8)
   if (has(value, "category_confidence")) c.number(value.category_confidence, at(path, "category_confidence"), UNIT)
   c.oneOf(value.geometry_status, at(path, "geometry_status"), STATUSES)
+  checkGeometryReview(c, value, path)
   if (has(value, "uncertainty")) checkUncertainty(c, value.uncertainty, at(path, "uncertainty"), false)
 }
 
 function checkRoom(c: Checker, value: unknown, path: string) {
-  if (!c.object(value, path, ["room_id", "name", "height_m", "floor_polygon_xz", "geometry_status", "openings", "objects"])) return
+  if (!c.object(value, path, ["room_id", "name", "height_m", "floor_polygon_xz", "geometry_status", "openings", "objects"], ["geometry_reviewed"])) return
   c.id(value.room_id, at(path, "room_id"))
   c.string(value.name, at(path, "name"), { minLength: 1, maxLength: 60 })
   c.number(value.height_m, at(path, "height_m"), { min: 1.8, max: 6 })
   checkPoints(c, value.floor_polygon_xz, at(path, "floor_polygon_xz"))
   c.oneOf(value.geometry_status, at(path, "geometry_status"), STATUSES)
+  checkGeometryReview(c, value, path)
   each(c, value.openings, at(path, "openings"), 0, 32, (opening, p) => checkOpening(c, opening, p))
   each(c, value.objects, at(path, "objects"), 0, 40, (object, p) => checkSceneObject(c, object, p))
 }

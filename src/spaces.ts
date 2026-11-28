@@ -249,7 +249,7 @@ export function spaceDetailScreen(spaceId: string, initialTitle: string, changed
     if (!detail.peek()) status.value = "loading"
     error.value = ""
     try {
-      const value = await getSpace(spaceId)
+      const value = await getSpace(spaceId, true)
       detail.value = value
       title.value = value.space.title
       status.value = "ready"
@@ -265,7 +265,7 @@ export function spaceDetailScreen(spaceId: string, initialTitle: string, changed
     const value = detail.peek()
     if (!value) return
     try {
-      const capture = variant?.capture_id ? await getRoomScan(spaceId, variant.capture_id) : null
+      const capture = variant?.capture_id ? await getRoomScan(spaceId, variant.capture_id, true) : null
       await openSceneEditor({ space_id: spaceId, capture_id: capture?.capture_id,
         title: capture?.title ?? title.peek(), source: capture?.scene ?? value.source, variant, read_only: false })
     } catch (failure) {

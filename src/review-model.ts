@@ -157,7 +157,7 @@ export function scaleByWall(scene: SceneDocument, wall: number, length: number, 
 
 /** No floor was found (L0): the person types the room size, the room becomes a W × D rectangle at the origin. */
 export function setRoomRectangle(scene: SceneDocument, width: number, depth: number): SceneDocument {
-  const sized = withRoom(scene, room => ({ ...room, geometry_status: "user_confirmed",
+  const sized = withRoom(scene, room => ({ ...room, geometry_status: "user_confirmed", geometry_reviewed: true,
     floor_polygon_xz: [{ x: 0, z: 0 }, { x: cm(width), z: 0 }, { x: cm(width), z: cm(depth) }, { x: 0, z: cm(depth) }] }))
   return placeInside({ ...sized, calibration: { scale_method: "manual" } })
 }

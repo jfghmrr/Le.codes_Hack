@@ -1,0 +1,35 @@
+{
+  "schema_version": 2,
+  "units": "m",
+  "coordinate_system": "right_handed_y_up",
+  "rooms": [
+    {
+      "room_id": "room_0",
+      "name": "Гостиная",
+      "height_m": 2.6,
+      "floor_polygon_xz": [{"x": 0, "z": 0}, {"x": 4.6, "z": 0}, {"x": 4.6, "z": 3.8}, {"x": 0, "z": 3.8}],
+      "geometry_status": "user_confirmed",
+      "geometry_reviewed": true,
+      "openings": [
+        {"opening_id": "door_0", "wall_index": 2, "kind": "door", "offset_m": 0.4, "width_m": 0.8, "height_m": 2.0, "sill_m": 0, "keep_clear_m": 0.8}
+      ],
+      "objects": [
+        {"object_id": "o0", "category": "sofa", "name": "Диван", "position": {"x": 2.2, "y": 0, "z": 0.55}, "yaw_deg": 0,
+         "dimensions": {"width_m": 2.05, "depth_m": 0.92, "height_m": 0.84},
+         "footprint_xz": [{"x": -1.025, "z": -0.46}, {"x": 1.025, "z": -0.46}, {"x": 1.025, "z": 0.46}, {"x": -1.025, "z": 0.46}],
+         "mobility": "movable", "physical_kind": "existing", "observation_ids": ["f0-o0", "f1-o0"], "category_confidence": 0.91,
+         "geometry_status": "user_confirmed", "geometry_reviewed": true, "uncertainty": {"position_m": 0.18}},
+        {"object_id": "o2", "category": "chair", "name": "Кресло", "position": {"x": 3.9, "y": 0, "z": 1.2}, "yaw_deg": 270,
+         "dimensions": {"width_m": 0.55, "depth_m": 0.58, "height_m": 0.86},
+         "footprint_xz": [{"x": -0.275, "z": -0.29}, {"x": 0.275, "z": -0.29}, {"x": 0.275, "z": 0.29}, {"x": -0.275, "z": 0.29}],
+         "mobility": "movable", "physical_kind": "existing", "observation_ids": ["f0-o2", "f1-o1"], "geometry_status": "user_confirmed"},
+        {"object_id": "v1", "category": "wardrobe", "name": "Шкаф", "position": {"x": 0.35, "y": 0, "z": 1.0}, "yaw_deg": 90,
+         "dimensions": {"width_m": 1.2, "depth_m": 0.6, "height_m": 2.1},
+         "footprint_xz": [{"x": -0.6, "z": -0.3}, {"x": 0.6, "z": -0.3}, {"x": 0.6, "z": 0.3}, {"x": -0.6, "z": 0.3}],
+         "mobility": "movable", "physical_kind": "virtual", "asset_id": "wardrobe_basic", "observation_ids": [], "geometry_status": "user_confirmed"}
+      ]
+    }
+  ],
+  "calibration": {"scale_method": "user_reference", "scale_factor": 1.04},
+  "reconstruction": {"level": "L2", "scan_id": "6d0c4a7e-2f1b-4e8a-9c3d-5b7e1a2f9c04", "frames_total": 2, "frames_registered": 2}
+}

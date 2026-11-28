@@ -9,7 +9,7 @@ import { CardGrid, CenteredScreenHeader, Content, DetailScreen, Dialog, ErrorSta
 export async function openSpaceAssistant(spaceDetail: SpaceDetail, variant: VariantSummary | null = null, changeRoom?: () => void) {
   const { space: summary } = spaceDetail
   try {
-    const capture = variant?.capture_id ? await getRoomScan(summary.space_id, variant.capture_id) : null
+    const capture = variant?.capture_id ? await getRoomScan(summary.space_id, variant.capture_id, true) : null
     const source = capture?.scene ?? spaceDetail.source
     void Router.push(recommendationsScreen(source, variant?.scene ?? source, (doc, plan) => () => {
       void openSceneEditor({ space_id: summary.space_id, capture_id: capture?.capture_id,
@@ -25,7 +25,7 @@ export function assistantHome() {
     if (opening.peek()) return
     opening.value = true
     error.value = ""
-    try { await openSpaceAssistant(await getSpace(summary.space_id), null, () => Router.pop()) }
+    try { await openSpaceAssistant(await getSpace(summary.space_id, true), null, () => Router.pop()) }
     catch (failure) { error.value = describeError(failure, "Не удалось открыть комнату.") }
     finally { opening.value = false }
   }

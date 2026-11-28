@@ -189,6 +189,7 @@ export function setRoomRectangle(scene: SceneDocument, width_m: number, depth_m:
         ...room,
         floor_polygon_xz: floor,
         geometry_status: "user_confirmed",
+        geometry_reviewed: true,
         openings: keepOpenings ? room.openings.filter(o => o.wall_index < 4 && o.offset_m + o.width_m <= wall(o.wall_index)).map(o => ({ ...o })) : [],
         objects: room.objects.map(object => {
           const b = bounds(worldFootprint(object))
@@ -223,8 +224,10 @@ export function rescale(scene: SceneDocument, factor: number, method: "user_refe
   const point = (p: PointXZ) => ({ x: s(p.x), z: s(p.z) })
   return {
     ...scene,
-    rooms: scene.rooms.map(room => ({
+    rooms: scene.rooms.map(({ geometry_reviewed, ...room }) => ({
       ...room,
+      ...(geometry_reviewed === true && factor === 1 ? { geometry_reviewed } : {}),
+      geometry_status: geometry_reviewed && factor !== 1 ? "estimated" : room.geometry_status,
       height_m: s(room.height_m),
       floor_polygon_xz: room.floor_polygon_xz.map(point),
       openings: room.openings.map(opening => ({
@@ -234,6 +237,10 @@ export function rescale(scene: SceneDocument, factor: number, method: "user_refe
       })),
       objects: room.objects.map(object => {
         const copy = copyObject(object)
+        if (copy.geometry_reviewed && factor !== 1) {
+          delete copy.geometry_reviewed
+          copy.geometry_status = "estimated"
+        }
         copy.position = { x: s(object.position.x), y: s(object.position.y), z: s(object.position.z) }
         if (object.physical_kind === "existing") {
           copy.dimensions = { width_m: s(object.dimensions.width_m), depth_m: s(object.dimensions.depth_m), height_m: s(object.dimensions.height_m) }

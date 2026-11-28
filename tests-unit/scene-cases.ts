@@ -10,12 +10,14 @@ import { confirmObjectGeometry, confirmRoomGeometry, resize as editorResize, wit
 import { moveBy as moveReviewObject, resize as resizeReviewObject, setCategory, setRoomName } from "../src/review-model"
 import { layoutCandidates } from "../src/recommendations"
 import { asksForAlternative, protectedCategories, readGoal } from "../src/assistant-intent"
+import { sceneView } from "../src/server/scene"
 import type { PointXZ, SceneDocument, SceneObject, SceneProposal, SceneRoom } from "../src/scene/types"
 import type { Suite } from "./suite"
 
 // Byte-identical copies of contracts/fixtures (contracts/ is outside the LeCodes project, see .lecodesignore).
 const DOCUMENT: SceneDocument = asset("./fixtures/scene-document.valid.json")
 const PROPOSAL: SceneProposal = asset("./fixtures/scene-proposal.valid.json")
+const REVIEWED_DOCUMENT: SceneDocument = asset("./fixtures/scene-document.reviewed.valid.json")
 const SCAN_ID = "6d0c4a7e-2f1b-4e8a-9c3d-5b7e1a2f9c04"
 
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value))
@@ -51,7 +53,14 @@ function invalid(s: Suite, name: string, result: Validated<unknown>, fragment: s
 }
 
 function documentCases(s: Suite) {
-  valid(s, "golden scene document", validateSceneDocument(doc()))
+  valid(s, "golden legacy scene document still accepted", validateSceneDocument(doc()))
+  valid(s, "golden reviewed scene document", validateSceneDocument(REVIEWED_DOCUMENT))
+  const { geometry_reviewed: reviewedRoom, ...legacyRoom } = REVIEWED_DOCUMENT.rooms[0]
+  s.equal("legacy response keeps the scene and strips explicit review fields", sceneView(REVIEWED_DOCUMENT), {
+    ...REVIEWED_DOCUMENT,
+    rooms: [{ ...legacyRoom, objects: legacyRoom.objects.map(({ geometry_reviewed, ...object }) => object) }],
+  })
+  s.equal("opt-in returns explicit review evidence", sceneView(REVIEWED_DOCUMENT, true), REVIEWED_DOCUMENT)
   const upper = doc()
   upper.reconstruction.scan_id = SCAN_ID.toUpperCase()
   valid(s, "uuid format accepts upper case", validateSceneDocument(upper))
@@ -62,6 +71,12 @@ function documentCases(s: Suite) {
     change(d)
     invalid(s, name, validateSceneDocument(d), fragment)
   }
+  mutate("false room review marker rejected", d => { d.rooms[0].geometry_reviewed = false }, "geometry_reviewed")
+  mutate("pending room cannot carry review marker", d => {
+    d.rooms[0].geometry_status = "estimated"
+    d.rooms[0].geometry_reviewed = true
+  }, "geometry_reviewed")
+  mutate("virtual object cannot carry review marker", d => { d.rooms[0].objects[2].geometry_reviewed = true }, "geometry_reviewed")
   mutate("schema_version 1", d => { d.schema_version = 1 }, "schema_version")
   mutate("unknown top-level key", d => { d.extra = true }, "extra: лишнее поле")
   mutate("no rooms", d => { d.rooms = [] }, "rooms: число элементов")
@@ -460,7 +475,9 @@ export function runSceneCases(s: Suite) {
     source.reconstruction = { level: "L1", scan_id: SCAN_ID }
     source.calibration = { scale_method: "monocular_metric_prior" }
     source.rooms[0].geometry_status = "partial"
-    const [sofa, table] = source.rooms[0].objects
+    const [sofa, table, chair, cabinet] = source.rooms[0].objects
+    chair.geometry_reviewed = true
+    cabinet.geometry_reviewed = true
     sofa.geometry_status = "estimated"
     sofa.uncertainty = { position_m: 0.45, width_m: 0.3, depth_m: 0.2, height_m: 0.1, yaw_deg: 15 }
     table.geometry_status = "prior"
@@ -487,6 +504,19 @@ export function runSceneCases(s: Suite) {
     s.equal("source pose remains the route start", planned.request.starts.sofa, { x: sofa.position.x, z: sofa.position.z, yaw_deg: sofa.yaw_deg })
     s.equal("edited pose remains the route goal", planned.request.goals.sofa, { x: sofa.position.x + 0.25, z: sofa.position.z, yaw_deg: sofa.yaw_deg })
     s.check("photo-derived route warns about missed obstacles", planned.request.notes.some(note => note.includes("за кадром")))
+    const legacy = clone(confirmed)
+    delete legacy.rooms[0].geometry_reviewed
+    delete legacy.rooms[0].objects[0].geometry_reviewed
+    delete legacy.rooms[0].objects[1].geometry_reviewed
+    valid(s, "historical mass-confirmed source still loads", validateSceneDocument(legacy))
+    s.equal("legacy false confirmations cannot start a route", tryRoute(legacy), ["room_unconfirmed"])
+    const legacyRoomReviewed = withRoom(legacy, confirmRoomGeometry(legacy.rooms[0]))
+    s.equal("legacy items still need explicit individual reviews", tryRoute(legacyRoomReviewed), ["unconfirmed", "sofa", "table"])
+    s.equal("AI cannot bypass legacy room proof", layoutCandidates(source, legacy, "center"), [])
+    const scaled = rescale(REVIEWED_DOCUMENT, 1.2, "user_reference")
+    s.equal("changing scale invalidates room verification", scaled.rooms[0].geometry_reviewed, undefined)
+    s.equal("changing scale invalidates object verification", scaled.rooms[0].objects[0].geometry_reviewed, undefined)
+
     s.equal("legacy-confirmed manual data still opens", demoScene().rooms[0].geometry_status, "user_confirmed")
   })
   s.group("route diagnostics", () => {

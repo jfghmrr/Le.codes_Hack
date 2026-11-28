@@ -4,7 +4,7 @@
  * exact playback, saving variants with optimistic revisions and publishing. The source is never written.
  */
 import type { SceneDocument, SceneObject, Pose } from "./scene/types"
-import { roomBounds } from "./scene/geometry"
+import { geometryUsable, roomBounds } from "./scene/geometry"
 import { getSpace, saveVariant } from "./server/spaces.server"
 import { me } from "./server/auth.server"
 import { publishScreen } from "./publish"
@@ -12,7 +12,7 @@ import { Stage, type ObjectState, type ViewMode } from "./editor-stage"
 import { catalogSheet, dialogs, mainPanel, studioSidebar, topBar, type EditorController, type Notice, type PlanView, type SaveInfo, type SizeAxis } from "./editor-ui"
 import { addFromCatalog, cloneScene, confirmObjectGeometry, confirmRoomGeometry, findObject, formatNumber, History, MAX_SIZE_M, MIN_SIZE_M, moveTo,
   nudge, NUDGE_M, placementIssue, removeObject, replaceWithCatalog, resize, rotateBy, sameScene, scanIssues, setMobility, sizeNames,
-  usableStatus, withRoom, type EditOutcome, type Issue } from "./editor-model"
+  withRoom, type EditOutcome, type Issue } from "./editor-model"
 import { poseAt, prepareRoute, requestRoute, segmentDuration, type RoutePlan } from "./planner"
 import type { CatalogGroup, CatalogItem } from "./catalog"
 import { recommendationsScreen } from "./recommendations"
@@ -201,7 +201,7 @@ class Editor implements EditorController {
       display: () => this.catalog.value === "closed" ? "none" : "flex" })
     const spaceId = this.input.space_id
     const projectAction = (action: (detail: Awaited<ReturnType<typeof getSpace>>) => void) => () => {
-      if (spaceId) void getSpace(spaceId).then(action, () => toast("Не удалось открыть проект"))
+      if (spaceId) void getSpace(spaceId, true).then(action, () => toast("Не удалось открыть проект"))
     }
     const sidebar = UIWidget(studioSidebar(this,
       spaceId ? projectAction(detail => { void Router.push(spaceHistoryScreen(detail)) }) : null,
@@ -237,7 +237,7 @@ class Editor implements EditorController {
       const active = this.planActive.value
       return this.route.base.map(object => ({ object, selected: object.object_id === active, blocked: false, estimate: false, visible: true }))
     }
-    const estimate = (object: SceneObject) => object.physical_kind === "existing" && !usableStatus(object.geometry_status)
+    const estimate = (object: SceneObject) => object.physical_kind === "existing" && !geometryUsable(this.source, object)
     if (mode === "compare" && this.compareSide.value === "before") {
       return this.source.rooms[0].objects.map(object => ({ object, selected: false, blocked: false, estimate: estimate(object), visible: true }))
     }
@@ -298,7 +298,7 @@ class Editor implements EditorController {
     this.block.value = null
     if (this.readOnly) { this.notice.value = { text: object.name, tone: "info" }; return }
     const hint = object.mobility === "fixed" ? "Предмет закреплён." :
-      object.physical_kind === "existing" && !usableStatus(object.geometry_status) ? "Размер и место — оценка." :
+      object.physical_kind === "existing" && !geometryUsable(this.source, object) ? "Размер и место — оценка." :
       "Двигайте пальцем или кнопками."
     this.notice.value = { text: `${object.name}. ${hint}`, tone: "info" }
   }
@@ -725,7 +725,7 @@ class Editor implements EditorController {
     if (space_id === null || !saved) return
     this.notice.value = { text: "Загружаем последнюю версию…", tone: "info" }
     try {
-      const detail = await getSpace(space_id)
+      const detail = await getSpace(space_id, true)
       const latest = detail.variants.find(variant => variant.variant_id === saved.variant_id)
       if (!latest) {
         this.saved.value = null

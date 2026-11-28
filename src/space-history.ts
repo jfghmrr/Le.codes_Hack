@@ -15,7 +15,7 @@ export function spaceHistoryScreen(initial: SpaceDetail) {
     error.value = ""
     loading.value = true
     try {
-      const [captures, current] = await Promise.all([listRoomScans(spaceId), getSpace(spaceId)])
+      const [captures, current] = await Promise.all([listRoomScans(spaceId), getSpace(spaceId, true)])
       if (version !== generation) return
       scans.value = captures
       detail.value = current
@@ -28,7 +28,7 @@ export function spaceHistoryScreen(initial: SpaceDetail) {
     if (opening.peek()) return
     opening.value = true
     try {
-      const source = capture ? (await getRoomScan(spaceId, capture.capture_id)).scene : detail.peek().source
+      const source = capture ? (await getRoomScan(spaceId, capture.capture_id, true)).scene : detail.peek().source
       await openSceneEditor({ space_id: spaceId, capture_id: capture?.capture_id, source,
         title: capture?.title ?? source.rooms[0].name, variant: null, read_only: false })
     } catch (failure) { toast(describeError(failure, "Не удалось открыть сканирование.")) }

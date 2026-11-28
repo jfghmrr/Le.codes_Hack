@@ -1,9 +1,9 @@
-import { formatNumber, moveTo, usableStatus, withRoom } from "./editor-model"
+import { formatNumber, moveTo, withRoom } from "./editor-model"
 import { asksForAlternative, protectedCategories, readGoal, type Goal } from "./assistant-intent"
 import { prepareRoute, requestRoute, type RoutePlan, type RouteRequest } from "./planner"
 import { openingSpan, pointOnWall } from "./room"
 import { roomAccessibility } from "./scene/accessibility"
-import { placeFootprint, polygonArea, roomBounds, signedDistance } from "./scene/geometry"
+import { geometryUsable, placeFootprint, polygonArea, roomBounds, signedDistance } from "./scene/geometry"
 import type { PointXZ, SceneDocument, SceneObject } from "./scene/types"
 import { assistantAvailable, classifyLayoutRequest } from "./server/assistant.server"
 import { Badge, CenteredScreenHeader, Content, DetailScreen, Dialog, ErrorState, FilterChip, HeaderIconButton, IconButton, InteriorPreview, PrimaryButton, ScreenHeader, SecondaryButton,
@@ -20,7 +20,7 @@ const quickQuestions = [
 export function layoutCandidates(source: SceneDocument, current: SceneDocument, goal: Goal, protectedIds: string[] = [],
   excluded: ReadonlySet<string> = new Set()): Candidate[] {
   const room = current.rooms[0]
-  if (!usableStatus(room.geometry_status)) return []
+  if (!geometryUsable(source, room)) return []
   const bounds = roomBounds(room)
   const center = { x: bounds.min_x + bounds.width / 2, z: bounds.min_z + bounds.depth / 2 }
   const windows = room.openings.flatMap(opening => {
@@ -38,7 +38,7 @@ export function layoutCandidates(source: SceneDocument, current: SceneDocument, 
   if (clearOpening && !passagePoints.length) return []
   const candidates: Candidate[] = []
   for (const object of room.objects) {
-    if (object.physical_kind !== "existing" || object.mobility === "fixed" || !usableStatus(object.geometry_status) ||
+    if (object.physical_kind !== "existing" || object.mobility === "fixed" || !geometryUsable(source, object) ||
       protectedIds.includes(object.object_id)) continue
     if (goal === "window" && object.category !== "table" && object.category !== "desk") continue
     if (goal === "sofa_wall" && object.category !== "sofa") continue
@@ -141,13 +141,14 @@ export function recommendationsScreen(source: SceneDocument, current: SceneDocum
     }
     if (!alternative || previousGoal !== goal) shown = new Set()
     previousGoal = goal
-    if (!usableStatus(room.geometry_status) || room.objects.some(unknownGeometry)) {
+    const unchecked = room.objects.filter(object => object.physical_kind === "existing" && !geometryUsable(source, object))
+    if (!geometryUsable(source, room) || unchecked.length) {
       speak("assistant", "Подтвердите размеры комнаты и мебели в редакторе, чтобы проверить маршрут.")
       void Router.push(DetailScreen("assistant-dimensions", ScreenHeader("Нужно уточнить размеры", "assistant-dimensions-back", () => Router.pop()), Content(600,
         preview(current),
         card(label("Что проверить", 20),
-          usableStatus(room.geometry_status) ? null : caption("Контур и размеры комнаты"),
-          ...room.objects.filter(unknownGeometry).map(object => caption(object.name))),
+          geometryUsable(source, room) ? null : caption("Контур и размеры комнаты"),
+          ...unchecked.map(object => caption(object.name))),
         caption("Проверьте отмеченные размеры в редакторе, затем повторите запрос. Для неподтверждённых размеров маршрут не рассчитывается."),
         PrimaryButton("Понятно", "assistant-dimensions-close", () => Router.pop(), "check"),
       ), true))
@@ -312,8 +313,4 @@ function chatBubble(role: "user" | "assistant", text: string) {
     : UIRow(icon("assistantSpark", color.accent, 14), label("MoveLogic AI", 12, color.textSecondary))
       .style({ gap: space.xxs, alignItems: "center" }), bubble)
     .style({ alignSelf: mine ? "flex-end" : "flex-start", maxWidth: "88%", flexShrink: 1, gap: space.xxs })
-}
-
-function unknownGeometry(object: SceneObject) {
-  return object.physical_kind === "existing" && !usableStatus(object.geometry_status)
 }

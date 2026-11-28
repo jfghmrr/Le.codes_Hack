@@ -3,7 +3,7 @@ import type { AppendRoomScanInput, CreateSpaceInput, RoomScan, RoomScanDetail, S
 import type { SceneDocument } from "../scene/types"
 import { db } from "./db.server"
 import { caller, fail, ownerTag, ownsSpace, refusedWrite, rowId, spaceOwner, textOf, throttle, type Caller } from "./access.server"
-import { canonicalJson, checkScene, ID_PATTERN, lengthOf, planPreview, sceneMetrics, searchKey } from "./scene"
+import { canonicalJson, checkScene, ID_PATTERN, lengthOf, planPreview, sceneMetrics, sceneView, searchKey } from "./scene"
 import { sha256Hex } from "./crypto"
 
 const PAGE = 20
@@ -142,7 +142,7 @@ export async function listSpaces(query: SpaceQuery): Promise<SpacePage> {
   return { items: page.flatMap((row) => { const found = byId.get(row.id); return found ? [toSummary(found)] : [] }), next }
 }
 
-export async function getSpace(space_id: string): Promise<SpaceDetail> {
+export async function getSpace(space_id: string, geometryReview = false): Promise<SpaceDetail> {
   const who = await caller()
   const id = rowId(space_id, NO_SPACE)
   const row = await db.space.where({ id, ...spaceOwner(who) }).select({
@@ -152,7 +152,8 @@ export async function getSpace(space_id: string): Promise<SpaceDetail> {
   if (!row) fail(404, NO_SPACE)
   return {
     space: toSummary({ ...row, variants: { count: row.variants.length } }),
-    source: row.source, scan_id: row.scanId ?? null, variants: row.variants.map(toVariant),
+    source: sceneView(row.source, geometryReview), scan_id: row.scanId ?? null,
+    variants: row.variants.map(variant => toVariant({ ...variant, scene: sceneView(variant.scene, geometryReview) })),
   }
 }
 
@@ -166,11 +167,11 @@ export async function listRoomScans(space_id: string): Promise<RoomScan[]> {
   return rows.map(captureSummary)
 }
 
-export async function getRoomScan(space_id: string, capture_id: string): Promise<RoomScanDetail> {
+export async function getRoomScan(space_id: string, capture_id: string, geometryReview = false): Promise<RoomScanDetail> {
   const id = await ownedSpaceId(await caller(), space_id)
   const row = await db.roomCapture.where({ id: rowId(capture_id, "Скан не найден"), space: { id } })
     .select({ ...captureShape, scene: true }).first()
-  return row ? { ...captureSummary(row), scene: row.scene } : fail(404, "Скан не найден")
+  return row ? { ...captureSummary(row), scene: sceneView(row.scene, geometryReview) } : fail(404, "Скан не найден")
 }
 
 /** Every capture is an immutable snapshot. A new room gets a key; rescans of it keep that key. */

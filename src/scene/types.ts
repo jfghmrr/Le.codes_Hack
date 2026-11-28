@@ -27,6 +27,7 @@ export type SceneObject = {
   observation_ids: string[]
   category_confidence?: number
   geometry_status: GeometryStatus
+  geometry_reviewed?: true
   uncertainty?: Uncertainty
 }
 
@@ -47,6 +48,7 @@ export type SceneRoom = {
   height_m: number
   floor_polygon_xz: PointXZ[]
   geometry_status: GeometryStatus
+  geometry_reviewed?: true
   openings: Opening[]
   objects: SceneObject[]
 }

@@ -6,8 +6,8 @@
  */
 import type { PlanResult, PlanStatus, PlannerRect, PointXZ, Pose, SceneDocument, SceneObject, SceneRoom } from "./scene/types"
 import { errorMessage, planMove, planSequence, type PlanMoveInput, type PlanSequenceInput } from "./api/rust"
-import { DEFAULT_MARGIN_M, footprintFor, isAxisAlignedRectangle, placeFootprint, polygonsOverlap, roomBounds } from "./scene/geometry"
-import { angularDifference, findObject, formatCm, samePose, usableStatus } from "./editor-model"
+import { DEFAULT_MARGIN_M, footprintFor, geometryUsable, isAxisAlignedRectangle, isPhotoScene, placeFootprint, polygonsOverlap, roomBounds } from "./scene/geometry"
+import { angularDifference, findObject, formatCm, samePose } from "./editor-model"
 import { normalizeYaw } from "./room"
 
 const MAX_MOVES = 4
@@ -76,7 +76,7 @@ export function prepareRoute(source: SceneDocument, edited: SceneDocument): { ok
   } catch {
     return block("check", "Не удалось прочитать план комнаты.")
   }
-  if (!usableStatus(after.geometry_status))
+  if (!geometryUsable(source, after))
     return block("room_unconfirmed", "Размеры комнаты — оценка. Подтвердите их, чтобы рассчитать маршрут.")
 
   const virtual = after.objects.filter(object => object.physical_kind === "virtual")
@@ -86,7 +86,7 @@ export function prepareRoute(source: SceneDocument, edited: SceneDocument): { ok
     return current && current.physical_kind === "existing" ? [{ start, current }] : []
   })
   const removed = existing.filter(start => !kept.some(entry => entry.start.object_id === start.object_id))
-  const drafts = kept.filter(({ current }) => !usableStatus(current.geometry_status)).map(({ current }) => current)
+  const drafts = kept.filter(({ current }) => !geometryUsable(source, current)).map(({ current }) => current)
   if (drafts.length) return block("unconfirmed",
     `Размеры и место ${drafts.length === 1 ? "предмета" : "предметов"} ${list(drafts)} — оценка. Подтвердите их, чтобы рассчитать маршрут.`,
     drafts.map(object => object.object_id))
@@ -118,7 +118,7 @@ export function prepareRoute(source: SceneDocument, edited: SceneDocument): { ok
   for (const { current } of moves) goals[current.object_id] = local(current)
 
   const notes: string[] = []
-  if (source.reconstruction.scan_id) notes.push(
+  if (isPhotoScene(source)) notes.push(
     "Маршрут рассчитан по модели. Перед перестановкой проверьте проход и препятствия, которые могли остаться за кадром.")
   if (virtual.length) notes.push(`Новые предметы в маршрут не входят: ${list(virtual)}.`)
   if (removed.length) notes.push(`Считаем, что сначала вы вынесете: ${list(removed)}.`)

@@ -8,10 +8,10 @@ import type { ViewMode } from "./editor-stage"
 import { groupNames, searchCatalog, type CatalogGroup, type CatalogItem } from "./catalog"
 import { furniturePreview } from "./furniture-preview"
 import { estimatedObjects, findObject, formatNumber, formatPose, formatSize, kindLabel, sizeNames, statusLabels, summarizeChanges,
-  uncertaintyText, usableStatus, type Issue } from "./editor-model"
+  uncertaintyText, type Issue } from "./editor-model"
 import { ActionRow, Content, DetailScreen, Divider, InteriorPreview, Notice as UiNotice, PrimaryButton, ScreenHeader, caption, color, formatArea, radius, space } from "./ui"
 import { planPreview } from "./server/scene"
-import { polygonArea, roomBounds } from "./scene/geometry"
+import { geometryUsable, polygonArea, roomBounds } from "./scene/geometry"
 
 export type Tone = "info" | "error" | "success"
 export type Notice = { text: string; tone: Tone }
@@ -241,11 +241,11 @@ function selectedCard(ctl: EditorController) {
   const editable = () => !ctl.readOnly && ctl.mode.value === "edit"
   const estimate = () => {
     const o = object()
-    return !!o && o.physical_kind === "existing" && !usableStatus(o.geometry_status)
+    return !!o && o.physical_kind === "existing" && !geometryUsable(ctl.source, o)
   }
   const statusTint = () => estimate() ? color.warning : color.textSecondary
   const status = (o: SceneObject | null) => !o ? "" :
-    [statusLabels[o.geometry_status], o.mobility === "fixed" ? "закреплён" : ""].filter(Boolean).join(" · ")
+    [estimate() && o.geometry_status === "user_confirmed" ? "Требуется проверка" : statusLabels[o.geometry_status], o.mobility === "fixed" ? "закреплён" : ""].filter(Boolean).join(" · ")
   return UIColumn(
     UIRow(
       text(() => object()?.name ?? "", 17, color.textPrimary, "600").named("selected-name").style({ flex: 1, flexShrink: 1, lineClamp: 1 }),
@@ -317,12 +317,12 @@ function blockBox(ctl: EditorController) {
 function editPanel(ctl: EditorController) {
   const room = () => ctl.doc.value.rooms[0]
   const issues = () => ctl.issues.value
-  const roomEstimate = () => !usableStatus(room().geometry_status)
+  const roomEstimate = () => !geometryUsable(ctl.source, room())
   const marker = (object: SceneObject) => issues().has(object.object_id) ? color.error
-    : object.physical_kind === "existing" && !usableStatus(object.geometry_status) ? color.warning
+    : object.physical_kind === "existing" && !geometryUsable(ctl.source, object) ? color.warning
     : object.physical_kind === "virtual" ? color.accent : null
   const editable = () => !ctl.readOnly
-  const estimates = () => estimatedObjects(room()).length
+  const estimates = () => estimatedObjects(ctl.doc.value).length
   return UIColumn(
     text(() => `Оценённых предметов: ${estimates()}. Они отмечены жёлтой точкой.`, 13, color.warning)
       .style({ display: shown(() => estimates() > 0) }),
@@ -469,20 +469,21 @@ export function catalogSheet(ctl: EditorController) {
 
 // ---- Dialogs ---------------------------------------------------------------------------------------------------
 
-function dialog(...children: UINodeChild[]) {
-  return UIModal(UIColumn(children).style({ gap: space.sm })).style({ left: space.lg, right: space.lg, maxWidth: 460,
+function dialog(wide: Signal<boolean>, ...children: UINodeChild[]) {
+  return UIModal(UIColumn(children).style({ gap: space.sm })).style({
+    left: () => wide.value ? undefined : space.lg, right: () => wide.value ? undefined : space.lg, width: () => wide.value ? 460 : undefined,
     padding: space.lg, backgroundColor: color.surface, borderRadius: radius.sheet })
 }
 
 export function dialogs(ctl: EditorController, defaultTitle: () => string) {
-  const measure = dialog(
+  const measure = dialog(ctl.wide,
     text("Это исправление замера?", 18, color.textPrimary, "600"),
     text("Предмет уже стоит в комнате. Новый размер заменит оценку во всех расчётах и станет подтверждённым.", 14, color.textSecondary),
     action("measure-confirm", "check", "Да, исправить", () => ctl.answerMeasure(true), "primary"),
     action("measure-cancel", null, "Отмена", () => ctl.answerMeasure(false)),
   ).bindShow(ctl.measureAsk).onDismiss(() => ctl.answerMeasure(false))
 
-  const objectReview = dialog(
+  const objectReview = dialog(ctl.wide,
     text(() => {
       const id = ctl.objectReview.value
       const object = id ? findObject(ctl.doc.value.rooms[0], id) : null
@@ -499,7 +500,7 @@ export function dialogs(ctl: EditorController, defaultTitle: () => string) {
     action("confirm-geometry-no", null, "Отмена", () => ctl.answerObjectReview(false)),
   ).bindShow(() => ctl.objectReview.value !== null).onDismiss(() => ctl.answerObjectReview(false))
 
-  const roomReview = dialog(
+  const roomReview = dialog(ctl.wide,
     text("Проверьте комнату", 18, color.textPrimary, "600"),
     text(() => {
       const { width, depth } = roomBounds(ctl.doc.value.rooms[0])
@@ -513,7 +514,7 @@ export function dialogs(ctl: EditorController, defaultTitle: () => string) {
   const titleInput = UIInput().named("save-title").style({ minHeight: 44, width: "100%", px: space.sm, borderWidth: 1,
     borderColor: color.border, borderRadius: radius.control, fontSize: 16, color: color.textPrimary, maxLength: 60,
     placeholder: "Название варианта", placeholderColor: color.textSecondary, $focused: { borderColor: color.accentPressed, borderWidth: 2 } })
-  const save = dialog(
+  const save = dialog(ctl.wide,
     text("Сохранить вариант", 18, color.textPrimary, "600"),
     UIColumn(() => ctl.saveAsk.value ? [InteriorPreview(planPreview(ctl.doc.value), 122)] : []),
     text("Исходная сцена не меняется: вариант сохраняется отдельно.", 14, color.textSecondary),
@@ -524,7 +525,7 @@ export function dialogs(ctl: EditorController, defaultTitle: () => string) {
     action("save-cancel", null, "Отмена", () => { ctl.saveAsk.value = false }),
   ).bindShow(ctl.saveAsk).onOpen(() => { titleInput.value = defaultTitle() })
 
-  const conflict = dialog(
+  const conflict = dialog(ctl.wide,
     text("Вариант изменили в другом месте", 18, color.textPrimary, "600"),
     text("Загрузите последнюю версию (ваши правки останутся в истории отмены) или сохраните свои изменения как новый вариант.", 14, color.textSecondary),
     action("conflict-reload", null, "Загрузить последнюю", () => ctl.resolveConflict("reload"), "primary"),
@@ -532,7 +533,7 @@ export function dialogs(ctl: EditorController, defaultTitle: () => string) {
     action("conflict-cancel", null, "Отмена", () => ctl.resolveConflict("cancel")),
   ).bindShow(ctl.conflictAsk).onDismiss(() => ctl.resolveConflict("cancel"))
 
-  const leave = dialog(
+  const leave = dialog(ctl.wide,
     text("Выйти без сохранения?", 18, color.textPrimary, "600"),
     text("Несохранённые изменения пропадут.", 14, color.textSecondary),
     action("leave-confirm", null, "Выйти", () => ctl.leave(true), "danger"),

@@ -17,6 +17,15 @@ const finite = (v: unknown): v is number => typeof v === "number" && Number.isFi
 const positive = (v: unknown): v is number => finite(v) && v > 0
 const round = (v: number, digits: number): number => { const f = 10 ** digits; return Math.round(v * f) / f }
 
+/** Old clients use the original strict SceneDocument v2 field set. */
+export const sceneView = (scene: SceneDocument, geometryReview = false): SceneDocument => geometryReview === true ? scene : ({
+  ...scene,
+  rooms: scene.rooms.map(({ geometry_reviewed, objects, ...room }) => ({
+    ...room,
+    objects: objects.map(({ geometry_reviewed, ...object }) => object),
+  })),
+})
+
 /**
  * The server's own structural guard: size, version and the fields the metrics read. It runs before the
  * domain validator, so a hostile document never reaches the arithmetic below. Answers what is wrong, or null.
