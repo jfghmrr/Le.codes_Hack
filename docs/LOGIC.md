@@ -10,6 +10,8 @@ The Home tab also opens the assistant and the new-space chooser. A new space can
 
 ## Scan lifecycle
 
+The capture screen preserves selected photos and entered dimensions when information rows are collapsed or when a photo preview is opened. Non-empty dimensions are validated and included in the upload even when the size row is collapsed.
+
 1. The app uploads `capture` JSON and frames to `POST /api/v2/scans` with a bearer token. Limits: 1–8 frames, 12 MiB each, 64 MiB in total, JPEG/PNG/WebP by magic bytes.
 2. The Rust API stores originals privately, makes previews, creates a `queued` job. A repeated `request_id` returns the same job; a different payload under it is a conflict.
 3. A worker task claims the job, calls the CV worker, polls its stage (`decode → segmentation → depth → geometry → registration → fusion`), validates the SceneProposal and stores it (`ready`) or fails with a code. Only transient errors are retried, at most three attempts.

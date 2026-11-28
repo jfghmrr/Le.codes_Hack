@@ -12,7 +12,7 @@ export const color = {
   textPrimary: "#252526", textSecondary: "#686664", textMuted: "#686664",
   primary: "#28282B", primaryPressed: "#151517",
   accent: "#70583F", accentPressed: "#70583F", accentSoft: "#EDE8E0",
-  border: "#DEDCD7", disabled: "#8A8885",
+  border: "#DEDCD7", borderSubtle: "#E8E6E1", disabled: "#8A8885",
   error: "#9F3934", errorText: "#9F3934", errorSoft: "#F4E4DF",
   warning: "#70583F", warningText: "#70583F", warningSoft: "#EDE8E0",
   sceneBackground: "#EDE8E0", sand: "#DFD5C6", floor: "#D3C2AD", cameraBackground: "#28282B",
@@ -38,8 +38,11 @@ export const isWide = () => viewportWidth.value >= 768
 
 const icons = {
   brand: assetIcon("lucide:box"), scan: assetIcon("lucide:scan-line"), home: assetIcon("lucide:house"),
-  gallery: assetIcon("lucide:layout-grid"), user: assetIcon("lucide:user-round"), camera: assetIcon("lucide:camera"),
-  photos: assetIcon("lucide:images"), left: assetIcon("lucide:arrow-left"), right: assetIcon("lucide:arrow-right"),
+  gallery: assetIcon("lucide:layout-grid"), user: assetIcon("lucide:user-round"), camera: asset("../assets/v64/camera.svg"),
+  photos: asset("../assets/v64/photos.svg"), left: asset("../assets/v64/back.svg"), right: asset("../assets/v64/next.svg"),
+  more: asset("../assets/v64/more.svg"), lightbulb: asset("../assets/v64/lightbulb.svg"),
+  tabHome: asset("../assets/v64/tab-home.svg"), tabGallery: asset("../assets/v64/tab-gallery.svg"), tabProfile: asset("../assets/v64/tab-profile.svg"),
+  chevronDown: asset("../assets/v64/chevron-down.svg"), chevronUp: asset("../assets/v64/chevron-up.svg"),
   up: assetIcon("lucide:arrow-up"), down: assetIcon("lucide:arrow-down"), plus: assetIcon("lucide:plus"),
   x: assetIcon("lucide:x"), minus: assetIcon("lucide:minus"), check: assetIcon("lucide:check"), rotate: assetIcon("lucide:rotate-cw"),
   undo: assetIcon("lucide:undo-2"), redo: assetIcon("lucide:redo-2"), route: assetIcon("lucide:route"),
@@ -47,13 +50,13 @@ const icons = {
   settings: assetIcon("lucide:settings-2"), sofa: assetIcon("lucide:sofa"), bed: assetIcon("lucide:bed-double"),
   table: assetIcon("lucide:table-2"), chair: assetIcon("lucide:armchair"), wardrobe: assetIcon("lucide:panels-top-left"),
   alert: assetIcon("lucide:circle-alert"), loader: assetIcon("lucide:loader-circle"),
-  ruler: assetIcon("lucide:ruler"), lock: assetIcon("lucide:lock"), trash: assetIcon("lucide:trash-2"),
+  ruler: asset("../assets/v64/ruler.svg"), lock: asset("../assets/v64/lock.svg"), trash: assetIcon("lucide:trash-2"),
   replace: assetIcon("lucide:repeat-2"), save: assetIcon("lucide:bookmark"),
   orbit: assetIcon("lucide:orbit"), zoom: assetIcon("lucide:zoom-in"),
   mail: assetIcon("lucide:mail"), key: assetIcon("lucide:key-round"), logout: assetIcon("lucide:log-out"),
   heart: assetIcon("lucide:heart"), comment: assetIcon("lucide:message-circle"), flag: assetIcon("lucide:flag"),
   edit: assetIcon("lucide:pencil"), chevronRight: assetIcon("lucide:chevron-right"), cube: assetIcon("lucide:rotate-3d"),
-  shield: assetIcon("lucide:shield-check"), info: assetIcon("lucide:info"), code: assetIcon("lucide:code-xml"),
+  shield: asset("../assets/v64/shield-halved.svg"), info: assetIcon("lucide:info"), code: assetIcon("lucide:code-xml"),
   layers: assetIcon("lucide:layers"), globe: assetIcon("lucide:globe"), refresh: assetIcon("lucide:refresh-cw"),
   send: assetIcon("lucide:send"), warning: assetIcon("lucide:triangle-alert"), userOff: assetIcon("lucide:user-round-x"),
   ideas: assetIcon("lucide:wand-sparkles"), clock: assetIcon("lucide:clock"),
@@ -61,7 +64,7 @@ const icons = {
 } as const
 export type IconName = keyof typeof icons
 export const icon = (name: IconName, tint: string | (() => string) = ink, size = 18) =>
-  UIImage(icons[name]).style({ width: size, height: size, tintColor: tint, flexShrink: 0 })
+  UIImage(icons[name]).style({ width: size, height: size, objectFit: "contain", tintColor: tint, flexShrink: 0 })
 
 // ---- Text ---------------------------------------------------------------------------------------------------
 
@@ -489,10 +492,15 @@ export function goBack() {
   else Router.pop()
 }
 
+export const HeaderIconButton = (title: string, glyph: IconName, id: string, action: () => void) =>
+  UIButton(icon(glyph, ink, 18)).named(id).onClick(action)
+    .style({ width: 44, height: 44, flexShrink: 0, alignItems: "center", justifyContent: "center", $pressed: { opacity: 0.6 } })
+    .onLongPress(() => toast(title))
+
 export const ScreenHeader = (title: string | (() => string), backId: string, back: () => void = goBack, ...trailing: UINodeChild[]) =>
-  UIRow(IconButton("Назад", "left", backId, back).style({ backgroundColor: "transparent", borderWidth: 0 }),
-    label(title, 18).style({ flex: 1, flexShrink: 1, lineClamp: 1, fontWeight: "700" }), ...trailing)
-    .style({ gap: space.sm, alignItems: "center", px: () => isWide() ? space.xl : space.md, py: space.xs,
+  UIRow(HeaderIconButton("Назад", "left", backId, back),
+    label(title, 19).style({ flex: 1, flexShrink: 1, lineClamp: 1, fontWeight: "600" }), ...trailing)
+    .style({ gap: space.xxs, alignItems: "center", px: space.xl, minHeight: 54,
       backgroundColor: color.background, borderBottomWidth: 1, borderColor: line })
 
 /** The centred, width-limited content column every screen scrolls. */
@@ -509,15 +517,15 @@ export function DetailScreen(name: string, header: UINodeChild, body: UINodeChil
 export function BottomNavigation(items: { title: string; key: string; glyph: IconName }[],
   active: () => string, select: (key: string) => void) {
   return UIRow(items.map(item => UIButton(UIColumn(
-    UIColumn(icon(item.glyph, () => active() === item.key ? ink : muted, 20))
-      .style({ width: 64, height: 32, borderRadius: 24, alignItems: "center", justifyContent: "center",
+    UIColumn(icon(item.glyph, () => active() === item.key ? ink : muted, 22))
+      .style({ width: 68, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center",
         backgroundColor: () => active() === item.key ? color.accentSoft : "transparent" }),
-    label(item.title, 12, () => active() === item.key ? ink : muted).style({ fontWeight: "600" }),
-  ).style({ alignItems: "center", gap: 2, pointerEvents: "none" }))
+    label(item.title, 11, () => active() === item.key ? ink : muted).style({ fontWeight: () => active() === item.key ? "600" : "400" }),
+  ).style({ alignItems: "center", gap: 4, pointerEvents: "none" }))
     .named(`tab-${item.key}`).onClick(() => select(item.key))
-    .style({ flex: 1, minHeight: 60, justifyContent: "center", alignItems: "center",
+    .style({ flex: 1, minHeight: 66, justifyContent: "center", alignItems: "center",
       $pressed: { opacity: 0.7 }, $focused: { borderColor: color.accentPressed, borderWidth: 2 } })))
-    .named("tabbar").style({ borderTopWidth: 1, borderColor: line, backgroundColor: color.surface, pb: "safe-bottom", px: space.xs })
+    .named("tabbar").style({ borderTopWidth: 1, borderColor: line, backgroundColor: color.surface, pb: "safe-bottom" })
 }
 
 // ---- Russian formatting -------------------------------------------------------------------------------------

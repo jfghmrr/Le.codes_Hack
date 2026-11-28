@@ -1,5 +1,7 @@
 # MoveLogic screen inventory
 
+See [V64.md](V64.md) for the exact approved board nodes and their current verification status.
+
 The current visual reference is [MoveLogic_V6_4_All 1](https://www.figma.com/design/KDjd3I3q4nz9V2wTxf41kk?node-id=24-26382). Its visible design-system sheet and mobile and tablet layouts were reviewed in Figma. The Figma connector was rate-limited, so exact source vectors and node-level measurements could not be exported.
 
 The Studio update applies the mineral palette, Inter, SVG controls and spacing across screens. It reworks sign-in and code verification, the three-tab home with assistant entry, photo and manual room creation, project and gallery card hierarchy, assistant messages and proposals, profile destinations, and the tablet editor. The app draws its room illustration and isometric thumbnails locally. Yandex sign-in remains unavailable. The in-scene move, rotation, collision and size overlays share the interactive editor instead of using a separate full screen for every tool.

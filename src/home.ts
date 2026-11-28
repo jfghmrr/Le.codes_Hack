@@ -12,9 +12,9 @@ const onboardedKey = "movelogic.onboarded.v2"
 
 type Tab = "spaces" | "gallery" | "profile"
 const tabs: { key: Tab; title: string; glyph: IconName }[] = [
-  { key: "spaces", title: "Дом", glyph: "home" },
-  { key: "gallery", title: "Галерея", glyph: "gallery" },
-  { key: "profile", title: "Профиль", glyph: "user" },
+  { key: "spaces", title: "Дом", glyph: "tabHome" },
+  { key: "gallery", title: "Галерея", glyph: "tabGallery" },
+  { key: "profile", title: "Профиль", glyph: "tabProfile" },
 ]
 
 /** The welcome screen until the person chose how to enter (guest or account), then the tabs. */

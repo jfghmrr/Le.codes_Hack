@@ -19,7 +19,7 @@ import { handleSessionLoss } from "./auth"
 import { fits, type Furniture, type Room } from "./room"
 import { parseMetres } from "./review-copy"
 import { ActionRow, Badge, CardGrid, Content, DetailScreen, Dialog, EmptyState, ErrorState, Field, FilterChip, ChipRow, IconButton, InlineLoading, InteriorCard,
-  InteriorPreview, LoadFailed, MoreButton, Notice, PlanPreview, PrimaryButton, ProjectCard, ScreenHeader, SecondaryButton, SectionHeader, StatusBadge,
+  HeaderIconButton, InteriorPreview, LoadFailed, MoreButton, Notice, PlanPreview, PrimaryButton, ProjectCard, ScreenHeader, SecondaryButton, SectionHeader, StatusBadge,
   StudioRoom, TextField, caption, card, color, confirmSheet, count, describeError, formatArea, formatDate, goBack, heading, isWide, label,
   muted, pagedList, space } from "./ui"
 
@@ -394,10 +394,17 @@ export function spaceDetailScreen(spaceId: string, initialTitle: string, changed
     ]
   }).style({ gap: space.md })
 
+  const openActions = () => {
+    const menu = Dialog("space-actions", "Действия с проектом", UIColumn(
+      SecondaryButton("Переименовать", "space-rename", () => { menu.hide(); rename() }, "edit"),
+      SecondaryButton("Удалить пространство", "space-delete", () => { menu.hide(); void remove() }, "trash"),
+      SecondaryButton("Закрыть", "space-actions-close", () => menu.hide()),
+    ).style({ gap: space.xs }))
+    menu.show()
+  }
   const screen = DetailScreen("space-detail",
     ScreenHeader(() => title.value, "space-back", goBack,
-      IconButton("Переименовать", "edit", "space-rename", rename),
-      IconButton("Удалить пространство", "trash", "space-delete", () => { void remove() }, color.error)),
+      HeaderIconButton("Действия с проектом", "more", "space-more-actions", openActions)),
     Content(960, body))
   screen.onOpen(() => { void load() })
   return screen
