@@ -171,3 +171,87 @@ def test_room_hint_rescales():
     scaled, _ = _run(capture)
     assert scaled["calibration"]["scale_method"] == "user_reference"
     assert abs(scaled["calibration"]["scale_factor"] - 1.1) < 0.02
+
+
+def _observed_long_axis(proposal):
+    polygon = proposal["room"]["floor_polygon_xz"]
+    sides = [s["status"] for s in proposal["room"]["sides"]]
+    assert sides[1] == sides[3] == "observed" and "bounded" in (sides[0], sides[2])  # only the 5 m axis is seen
+    return polygon[2]["x"]
+
+
+def test_room_hint_uses_only_the_value_that_fits_an_observed_axis():
+    # The person types both lengths without knowing which axis the reconstruction calls x. Only the 5 m walls
+    # were observed; the 4 m value has no observed axis and must not pull the scale towards 4 / 5.
+    base, _ = _run()
+    observed = _observed_long_axis(base)
+    capture = {"schema_version": 2, "request_id": "3f2b8c1e-5d4a-4c7b-9e21-0a6f4d2c8b17",
+               "frames": [{"frame_id": f"f{i}", "order": i, "source": "camera", "byte_size": 1} for i in range(len(CAMERAS))],
+               "room_hint": {"width_m": 4.0, "depth_m": 5.0}}
+    scaled, _ = _run(capture)
+    assert scaled["calibration"]["scale_method"] == "user_reference"
+    assert abs(scaled["calibration"]["scale_factor"] - 5.0 / observed) < 0.005
+    assert abs(_observed_long_axis(scaled) - 5.0) < 0.02
+
+
+def test_room_hint_without_an_observed_axis_keeps_the_monocular_scale():
+    capture = {"schema_version": 2, "request_id": "3f2b8c1e-5d4a-4c7b-9e21-0a6f4d2c8b17",
+               "frames": [{"frame_id": f"f{i}", "order": i, "source": "camera", "byte_size": 1} for i in range(len(CAMERAS))],
+               "room_hint": {"width_m": 9.0}}  # fits no observed axis within the plausible ratio range
+    proposal, _ = _run(capture)
+    assert proposal["calibration"]["scale_method"] == "monocular_metric_prior"
+    assert proposal["calibration"]["scale_factor"] == 1.0
+    assert any(w["code"] == "scale_unverified" for w in proposal["warnings"])
+
+
+def test_world_from_camera_matches_the_true_camera_pose():
+    proposal, _ = _run()
+    error, rotation = _best_rotation(proposal)
+    assert rotation == 0, "the synthetic room is reconstructed in its own frame"
+    for frame, camera in zip(proposal["frames"], CAMERAS):
+        m = np.array(frame["pose"]["world_from_camera"]).reshape(4, 4)
+        assert np.linalg.norm(m[:3, 3] - camera[:3, 3]) < 0.05, frame["frame_id"]
+        forward_error = math.degrees(math.acos(np.clip(m[:3, 2] @ camera[:3, 2], -1, 1)))
+        down_error = math.degrees(math.acos(np.clip(m[:3, 1] @ camera[:3, 1], -1, 1)))
+        assert forward_error < 1.0 and down_error < 1.0, frame["frame_id"]
+        assert abs(frame["pose"]["scale_to_reference"] - 1.0) < 0.01  # exact depth: no scale between photos
+
+
+def test_single_photo_is_l1_and_unplaced_photo_keeps_observations():
+    models = FakeModels()
+
+    class Seg:
+        name, version = "fake-seg", "fake"
+
+        def __call__(self, image):
+            return models.segment(image)
+
+    class Depth:
+        name, revision, max_depth = "fake-depth", "fake", 20.0
+
+        def __init__(self, broken=False):
+            self.broken = broken
+
+        def __call__(self, image, size):
+            return np.full((size[1], size[0]), np.nan) if self.broken else models.depth(image, size)
+
+    frames = [("f0", models.frames[1])]
+    capture = {"schema_version": 2, "request_id": "3f2b8c1e-5d4a-4c7b-9e21-0a6f4d2c8b17",
+               "frames": [{"frame_id": "f0", "order": 0, "source": "camera", "byte_size": 1}]}
+    one = Reconstructor(Seg(), Depth()).run(capture, frames)
+    assert one["level"] == "L1" and one["frames"][0]["pose"]["status"] == "reference" and one["objects"]
+    assert one["calibration"]["scale_method"] == "monocular_metric_prior"
+    assert all(o["geometry_status"] in ("estimated", "partial", "prior") for o in one["objects"])  # never "measured"
+    none = Reconstructor(Seg(), Depth(broken=True)).run(capture, frames)
+    assert none["level"] == "L0" and none["room"]["floor_polygon_xz"] is None and none["objects"] == []
+    assert none["observations"] and all(o["object_id"] is None and "unplaced" in o["flags"] for o in none["observations"])
+    assert none["calibration"]["scale_method"] == "none"
+
+
+def test_hint_scale_assignment():
+    from movelogic_cv.pipeline import hint_scale
+
+    assert hint_scale([4.0, 5.0], [5.0]) == 1.0  # the 4 m value has no observed axis
+    assert math.isclose(hint_scale([4.4, 3.3], [4.0, 3.0]), 1.1)  # both axes, consistent assignment
+    assert math.isclose(hint_scale([3.3, 4.4], [4.0, 3.0]), 1.1)  # order of the typed values does not matter
+    assert hint_scale([9.0], [4.0]) is None and hint_scale([4.0], []) is None and hint_scale([None, None], [4.0]) is None

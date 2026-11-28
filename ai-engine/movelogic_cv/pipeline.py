@@ -225,20 +225,14 @@ class Reconstructor:
         scale_method, scale_factor = "monocular_metric_prior", 1.0
         hint = capture.get("room_hint") or {}
         if reference is not None and hint:
-            ratios = []
-            for value in (hint.get("width_m"), hint.get("depth_m")):
-                if value:
-                    pairs = []
-                    if room.status[0] == room.status[2] == "observed":
-                        pairs.append(value / x_size)
-                    if room.status[1] == room.status[3] == "observed":
-                        pairs.append(value / z_size)
-                    if pairs:
-                        ratios.append(min(pairs, key=lambda r: abs(math.log(r))))
-            ratios = [r for r in ratios if 0.6 < r < 1.6]
-            if ratios:
-                scale_factor = float(np.median(ratios))
-                scale_method = "user_reference"
+            observed = []
+            if room.status[0] == room.status[2] == "observed":
+                observed.append(x_size)
+            if room.status[1] == room.status[3] == "observed":
+                observed.append(z_size)
+            factor = hint_scale([hint.get("width_m"), hint.get("depth_m")], observed)
+            if factor is not None:
+                scale_factor, scale_method = factor, "user_reference"
         k_s = scale_factor
 
         objects_json = []
@@ -428,6 +422,34 @@ class Reconstructor:
     def _world_similarity(room: RoomRect) -> Similarity:
         """Reference floor frame → contract world frame: rotate walls onto the axes, then move the inner corner to 0."""
         return Similarity(1.0, 0.0, -room.offsets[0], -room.offsets[1]).compose(Similarity(1.0, -room.theta, 0.0, 0.0))
+
+
+def hint_scale(values: list[float | None], observed: list[float], plausible: tuple[float, float] = (0.6, 1.6)) -> float | None:
+    """Scale from the person's room lengths, using only axes whose two opposite walls were observed.
+
+    The person does not know which axis the reconstruction calls x, so lengths are assigned to observed axes
+    one-to-one: every value to at most one axis and every axis to at most one value. Among assignments whose
+    ratios are all plausible, the one with the most pairs wins, then the most consistent ratios (two lengths of
+    one room must give the same scale), then the ratio closest to 1. A value with no observed axis is unused.
+    """
+    import itertools
+
+    values = [float(v) for v in values if v]
+    observed = [float(v) for v in observed if v > 0]
+    best = None
+    for n in range(min(len(values), len(observed)), 0, -1):
+        for chosen in itertools.permutations(values, n):
+            for axes in itertools.combinations(observed, n):
+                ratios = [v / a for v, a in zip(chosen, axes)]
+                if not all(plausible[0] < r < plausible[1] for r in ratios):
+                    continue
+                logs = [math.log(r) for r in ratios]
+                key = (-n, max(logs) - min(logs), abs(float(np.mean(logs))))
+                if best is None or key < best[0]:
+                    best = (key, float(math.exp(np.mean(logs))))
+        if best is not None:
+            return best[1]
+    return None
 
 
 def enforce_references(proposal: dict, max_objects: int = 40, max_observations: int = 160) -> dict:
