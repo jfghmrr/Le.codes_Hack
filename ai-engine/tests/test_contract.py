@@ -204,3 +204,89 @@ def test_negotiation():
     assert for_version(copy.deepcopy(V2), 3) == V2
     with pytest.raises(ContractError):
         for_version(v3(), 4)
+
+
+CASES = json.loads((CONTRACTS / "fixtures" / "scene-proposal-v3.downgrade-cases.json").read_text())
+
+
+def _apply(document, pointer, value):
+    *parents, last = pointer.lstrip("/").split("/")
+    node = document
+    for key in parents:
+        node = node[int(key)] if isinstance(node, list) else node[key]
+    if isinstance(node, list):
+        node[int(last)] = value
+    else:
+        node[last] = value
+
+
+def _summary(p):
+    return {
+        "objects": [[o["object_id"], o["category"], o["observation_ids"], o["frames_seen"]] for o in p["objects"]],
+        "observations": [[o["observation_id"], o["category"], o["object_id"]] for o in p["observations"]],
+        "warnings": [[w["code"], w.get("object_id")] for w in p["warnings"]],
+    }
+
+
+@pytest.mark.parametrize("case", CASES["cases"], ids=[c["name"] for c in CASES["cases"]])
+def test_shared_down_conversion_cases(case):
+    """The same cases and expected results as backend/src/schema/proposal.rs."""
+    p = copy.deepcopy(json.loads((CONTRACTS / "fixtures" / CASES["base"]).read_text()))
+    for pointer, value in case["set"]:
+        _apply(p, pointer, value)
+    V3_SCHEMA.validate(p)
+    check(p)
+    out = to_v2(p)
+    valid_v2(out)
+    assert _summary(out) == {key: case[key] for key in ("objects", "observations", "warnings")}
+
+
+def _random_variant(rng):
+    """A valid v3 document: random labels dropped, random refinements of labelled items."""
+    p = v3()
+    refinements = ("armchair", "desk", "wardrobe", "dresser", "nightstand", "shelf", "unknown")
+    for item in p["observations"] + p["objects"]:
+        if rng.random() < 0.3:
+            item["v2_category"] = None
+        elif item["v2_category"] is None and rng.random() < 0.3:
+            item["v2_category"] = rng.choice(contract.V2_CATEGORIES)
+            if item["category"] in contract.V2_CATEGORIES:
+                item["category"] = item["v2_category"]
+        if rng.random() < 0.3:
+            item["category"] = rng.choice(refinements)
+    return p
+
+
+def test_down_conversion_invariants_on_random_variants():
+    import random
+
+    rng = random.Random(20261128)
+    for _ in range(400):
+        p = _random_variant(rng)
+        V3_SCHEMA.validate(p)
+        check(p)
+        out = to_v2(p)
+        valid_v2(out)
+        source_obs = {o["observation_id"]: o for o in p["observations"]}
+        source_objects = {o["object_id"]: o for o in p["objects"]}
+        kept_objects = {o["object_id"] for o in out["objects"]}
+        # Every kept item has exactly the v2 label it carried; nothing is relabelled.
+        for o in out["observations"]:
+            assert o["category"] == source_obs[o["observation_id"]]["v2_category"]
+        for o in out["objects"]:
+            assert o["category"] == source_objects[o["object_id"]]["v2_category"]
+        # An observation is kept iff it has a label and its object (if any) is kept.
+        expected = [oid for oid, o in source_obs.items()
+                    if o["v2_category"] is not None and (o["object_id"] is None or o["object_id"] in kept_objects)]
+        assert [o["observation_id"] for o in out["observations"]] == expected
+        # An object is kept iff it has a label and at least one kept observation.
+        kept_ids = set(expected)
+        assert sorted(kept_objects) == sorted(
+            oid for oid, o in source_objects.items()
+            if o["v2_category"] is not None and any(i in kept_ids for i in o["observation_ids"]))
+        for o in out["objects"]:
+            frames = {source_obs[i]["frame_id"] for i in o["observation_ids"]}
+            assert o["frames_seen"] == (source_objects[o["object_id"]]["frames_seen"]
+                                        if o["observation_ids"] == source_objects[o["object_id"]]["observation_ids"]
+                                        else len(frames))
+        assert ("no_objects" in [w["code"] for w in out["warnings"]]) == (not out["objects"])

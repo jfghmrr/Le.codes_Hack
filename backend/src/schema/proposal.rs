@@ -1836,4 +1836,143 @@ mod tests {
             assert!(Version::requested(Some(bad)).is_err(), "{bad:?}");
         }
     }
+    fn summary(v2: &Value) -> Value {
+        let list = |name: &str, keys: &[&str]| -> Value {
+            v2[name]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|item| {
+                    Value::Array(
+                        keys.iter()
+                            .map(|k| item.get(*k).cloned().unwrap_or(Value::Null))
+                            .collect(),
+                    )
+                })
+                .collect()
+        };
+        json!({
+            "objects": list("objects", &["object_id", "category", "observation_ids", "frames_seen"]),
+            "observations": list("observations", &["observation_id", "category", "object_id"]),
+            "warnings": list("warnings", &["code", "object_id"]),
+        })
+    }
+
+    #[test]
+    fn shared_down_conversion_cases() {
+        // The same cases and expected results as ai-engine/tests/test_contract.py.
+        let cases = fixture("scene-proposal-v3.downgrade-cases.json");
+        let base = fixture(cases["base"].as_str().unwrap());
+        let list = cases["cases"].as_array().unwrap();
+        assert!(list.len() >= 8);
+        for case in list {
+            let name = case["name"].as_str().unwrap();
+            let mut document = base.clone();
+            for op in case["set"].as_array().unwrap() {
+                set_pointer(&mut document, op[0].as_str().unwrap(), op[1].clone());
+            }
+            let v2 = as_v2(&document);
+            assert!(check(&v2).is_ok(), "{name}: the result passes v2");
+            let expected = json!({
+                "objects": case["objects"], "observations": case["observations"], "warnings": case["warnings"],
+            });
+            assert_eq!(summary(&v2), expected, "{name}");
+        }
+    }
+
+    /// Sets `/a/0/b`: an existing array element, or an object member (added when missing).
+    fn set_pointer(document: &mut Value, pointer: &str, value: Value) {
+        let (parent, key) = pointer.rsplit_once('/').unwrap();
+        match document.pointer_mut(parent).unwrap() {
+            Value::Array(items) => items[key.parse::<usize>().unwrap()] = value,
+            Value::Object(members) => {
+                members.insert(key.to_owned(), value);
+            }
+            other => panic!("{parent} is {other}"),
+        }
+    }
+
+    #[test]
+    fn down_conversion_invariants_on_generated_variants() {
+        const LABELS: [&str; 4] = ["chair", "sofa", "bed", "table"];
+        const REFINED: [&str; 7] = [
+            "armchair",
+            "desk",
+            "wardrobe",
+            "dresser",
+            "nightstand",
+            "shelf",
+            "unknown",
+        ];
+        // A small deterministic generator (64-bit LCG), so the run is the same everywhere.
+        let mut state: u64 = 20_261_128;
+        let mut next = move |n: u64| {
+            state = state
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            (state >> 33) % n
+        };
+        for _ in 0..400 {
+            let mut document = golden_v3();
+            for list in ["observations", "objects"] {
+                for item in document[list].as_array_mut().unwrap() {
+                    if next(10) < 3 {
+                        item["v2_category"] = Value::Null;
+                    } else if item["v2_category"].is_null() && next(10) < 3 {
+                        let label = LABELS[next(4) as usize];
+                        item["v2_category"] = json!(label);
+                        if LABELS.contains(&item["category"].as_str().unwrap()) {
+                            item["category"] = json!(label);
+                        }
+                    }
+                    if next(10) < 3 {
+                        item["category"] = json!(REFINED[next(7) as usize]);
+                    }
+                }
+            }
+            let v2 = as_v2(&document);
+            assert!(check(&v2).is_ok(), "{document}");
+            let label = |list: &str, key: &str, id: &str| -> Value {
+                document[list]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|item| item[key] == id)
+                    .map(|item| item["v2_category"].clone())
+                    .unwrap()
+            };
+            let kept_objects: HashSet<String> =
+                ids(&v2, "objects", "object_id").into_iter().collect();
+            for item in v2["observations"].as_array().unwrap() {
+                let id = item["observation_id"].as_str().unwrap();
+                assert_eq!(
+                    item["category"],
+                    label("observations", "observation_id", id)
+                );
+            }
+            for item in v2["objects"].as_array().unwrap() {
+                let id = item["object_id"].as_str().unwrap();
+                assert_eq!(item["category"], label("objects", "object_id", id));
+            }
+            let expected: Vec<String> = document["observations"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|o| {
+                    !o["v2_category"].is_null()
+                        && o["object_id"]
+                            .as_str()
+                            .is_none_or(|id| kept_objects.contains(id))
+                })
+                .map(|o| o["observation_id"].as_str().unwrap().to_owned())
+                .collect();
+            assert_eq!(ids(&v2, "observations", "observation_id"), expected);
+            let no_objects = v2["warnings"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|w| w["code"] == "no_objects");
+            assert_eq!(no_objects, v2["objects"].as_array().unwrap().is_empty());
+        }
+    }
 }
