@@ -94,13 +94,13 @@ Rule beyond the schema shape (also stated in the schema with `if`/`then`): a can
 
 ### Negotiation
 
-- App → Rust: `?proposal_version=N` on `GET /api/v2/scans/{id}`, `POST /api/v2/scans` and `POST /api/v2/scans/{id}/cancel`. Absent or `2`: v2. `3` or higher: v3 (the highest version the server has, up to the request). Anything other than an integer of up to four digits ≥ 2 is `400 INVALID_INPUT`. A query parameter needs no CORS preflight, and an API that predates v3 ignores it and answers v2. The answer's `result.schema_version` says which version came back; a client that asked for v3 accepts v2 too.
+- App → Rust: `?proposal_version=N` on `GET /api/v2/scans/{id}`, `POST /api/v2/scans` and `POST /api/v2/scans/{id}/cancel`. Absent or `2`: v2. `3` or higher: v3 (the highest version the server has, up to the request). Anything other than an integer of up to four digits ≥ 2 is `400 INVALID_INPUT`. A query parameter was chosen over a request header because a new header would also have to be allowed by the API's CORS configuration (a browser preflight to an older API would fail), while an API that predates v3 has no extractor for the parameter, ignores it and answers v2. The answer's `result.schema_version` says which version came back; a client that asked for v3 accepts v2 too.
 - Rust → worker: header `X-MoveLogic-Proposal-Version: 3`, sent only when `MOVELOGIC_CV_PROPOSAL_VERSION=3` (default `2`: the worker is asked exactly as before). The worker may answer v3 only when asked; Rust fails a job whose worker answered v3 unasked (`INTERNAL`, "schema_version 3 was not asked for"), so with the default every stored result is v2.
 - Rust stores what the worker answered (v2 or v3), after checking both the proposal and its v2 down-conversion. The down-conversion therefore cannot fail when a result is read.
 
 ### Down-conversion v3 → v2
 
-One implementation in production: `backend/src/schema/proposal.rs` (`downgrade`, `serve`), run when a stored v3 result is read by a client that did not ask for v3. `ai-engine/movelogic_cv/contract.py` (`to_v2`, `for_version`) is the same algorithm for the worker and tests. The golden v3 fixture down-converts to exactly `fixtures/scene-proposal.valid.json` in both.
+One implementation in production: `backend/src/schema/proposal.rs` (`downgrade`, `serve`), run when a stored v3 result is read by a client that did not ask for v3. `ai-engine/movelogic_cv/contract.py` (`to_v2`, `for_version`) is the same algorithm for the worker and tests. The golden v3 fixture down-converts to exactly `fixtures/scene-proposal.valid.json` in both, and both run the shared cases of `fixtures/scene-proposal-v3.downgrade-cases.json` (patches of the v3 fixture with the expected v2 objects, observations and warnings).
 
 1. Objects with `v2_category: null` are dropped.
 2. Observations are kept when they have a v2 label and do not belong to a dropped object.
