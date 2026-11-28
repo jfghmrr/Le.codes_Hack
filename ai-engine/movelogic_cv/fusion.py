@@ -9,7 +9,7 @@ import numpy as np
 from scipy.optimize import linear_sum_assignment
 
 from .geometry import Manhattan, ObjectBox, yaw_of
-from .priors import PRIORS
+from .priors import size_prior
 from .registration import Similarity
 
 
@@ -121,7 +121,7 @@ def merge(cluster: list[Candidate], theta: float | None) -> FusedObject:
     for m in cluster:
         totals[m.category] = totals.get(m.category, 0.0) + m.score
     category = max(totals, key=totals.get)
-    prior = PRIORS[category]
+    prior = size_prior(category)
     weights = np.array([m.weight for m in cluster])
     centre = np.average([m.box.centre for m in cluster], axis=0, weights=weights)
     lead = cluster[int(np.argmax(weights))]

@@ -41,3 +41,9 @@ EXTENDED_PRIORS: dict[str, SizePrior] = {
     "stool": SizePrior((0.28, 0.38, 0.5), (0.28, 0.38, 0.5), (0.4, 0.65, 0.85), False, True),
     "ottoman": SizePrior((0.35, 0.5, 1.2), (0.35, 0.5, 0.8), (0.3, 0.42, 0.5), False, True),
 }
+assert not set(PRIORS) & set(EXTENDED_PRIORS), "v2 and extended prior keys must not collide"
+
+
+def size_prior(key: str) -> SizePrior:
+    """The prior of a v2 category or of an extended label (the two key sets are disjoint)."""
+    return PRIORS[key] if key in PRIORS else EXTENDED_PRIORS[key]

@@ -13,7 +13,7 @@ from dataclasses import dataclass
 import numpy as np
 from scipy import ndimage
 
-from .priors import PRIORS
+from .priors import size_prior
 
 
 @dataclass(frozen=True)
@@ -333,7 +333,7 @@ def object_box(points_f: np.ndarray, category: str, camera_xz: np.ndarray, theta
     Extents along the viewing direction count as hidden (and may be completed from the category
     prior) only when the camera cannot see over the object's top.
     """
-    prior = PRIORS[category]
+    prior = size_prior(category)
     if len(points_f) < 40:
         return None
     xz = points_f[:, [0, 2]]
@@ -443,7 +443,7 @@ def object_box(points_f: np.ndarray, category: str, camera_xz: np.ndarray, theta
 
 def prior_box(contact_xz: np.ndarray, category: str, camera_xz: np.ndarray, theta: float | None) -> ObjectBox:
     """Object placed from the floor contact under its mask, with category-typical size."""
-    prior = PRIORS[category]
+    prior = size_prior(category)
     view = contact_xz - camera_xz
     distance = float(np.linalg.norm(view))
     view = view / max(distance, 1e-6)
