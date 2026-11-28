@@ -15,6 +15,8 @@ RUN uv export --locked --no-dev --no-emit-project --no-emit-package torch --no-e
       --quiet -o /tmp/locked.txt \
  && uv venv --quiet --python /usr/local/bin/python3.12 .venv \
  && uv pip install --quiet --python .venv/bin/python --require-hashes --no-deps -r gpu/requirements-cuda134.txt \
+      --index-url https://pypi.org/simple --extra-index-url https://download.pytorch.org/whl/cu134 \
+      --index-strategy unsafe-best-match \
  && uv pip install --quiet --python .venv/bin/python --require-hashes --no-deps -r /tmp/locked.txt \
  && rm /tmp/locked.txt \
  && .venv/bin/python -I -c "import torch, torchvision; assert torch.__version__ == '2.15.0+cu134', torch.__version__; assert torch.version.cuda == '13.4'"
