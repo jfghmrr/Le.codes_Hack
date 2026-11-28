@@ -25,9 +25,11 @@ import numpy as np  # noqa: E402
 
 import coco_bench as cb  # noqa: E402
 
-# (label, precision, tf32 mode); the first one is the reference
-MODES = (("fp32-tf32-off", "fp32", "off"), ("fp32-tf32-default", "fp32", "default"), ("fp16", "fp16", "default"),
-         ("bf16", "bf16", "default"), ("amp-fp16", "amp-fp16", "default"), ("amp-bf16", "amp-bf16", "default"))
+# (label, precision, tf32 mode); the first one is the reference. Every mode sets TF32 explicitly because the
+# setting is process-wide and the modes share one process; "on" is the state the worker runs in on CUDA (importing
+# rfdetr sets float32 matmul precision "high", and cuDNN TF32 is on by default in PyTorch).
+MODES = (("fp32-tf32-off", "fp32", "off"), ("fp32-tf32-on", "fp32", "on"), ("fp16", "fp16", "on"),
+         ("bf16", "bf16", "on"), ("amp-fp16", "amp-fp16", "on"), ("amp-bf16", "amp-bf16", "on"))
 
 
 def relative_difference(depth: np.ndarray, ref: np.ndarray) -> dict:
@@ -43,7 +45,7 @@ def main() -> None:
     parser.add_argument("--coco", required=True)
     parser.add_argument("--manifest", default=str(cb.DEFAULT_MANIFEST))
     parser.add_argument("--limit", type=int, default=60)
-    parser.add_argument("--warmup", type=int, default=5)
+    parser.add_argument("--warmup", type=int, default=10)
     parser.add_argument("--threads", type=int, default=8)
     parser.add_argument("--out", required=True)
     args = parser.parse_args()
