@@ -5,13 +5,14 @@
 import { account, handleSessionLoss, openSignIn, signInPrompt } from "./auth"
 import { openSceneEditor } from "./editor"
 import { galleryFiltersScreen } from "./gallery-filters"
-import { addComment, deleteComment, getProfile, getPublication, listPublications, report, toggleFavorite, toggleLike,
+import { addComment, deleteComment, getProfile, getPublication, listPublications, report, similarTo, toggleFavorite, toggleLike,
   unpublish } from "./server/gallery.server"
+import { listSpaces } from "./server/spaces.server"
 import type { CommentItem, GalleryBounds, Profile, PublicationDetail, PublicationQuery, PublicationSummary, RoomType } from "./server/types"
-import { Avatar, Badge, CardGrid, ChipRow, Content, DangerButton, DetailScreen, Dialog, EmptyState, ErrorState, FilterChip,
+import { Avatar, Badge, CardGrid, Content, DangerButton, DetailScreen, Dialog, EmptyState, ErrorState, FilterChip,
   IconButton, InlineLoading, InteriorCard, InteriorPreview, LoadFailed, MoreButton, Notice, PrimaryButton, ScreenHeader,
-  SecondaryButton, SectionHeader, Segment, SegmentedControl, TextArea, TextField, caption, card, color, confirmSheet, count,
-  describeError, formatArea, formatDate, goBack, heading, icon, isWide, label, muted, pagedList, radius, roomTypeTitle, roomTypes,
+  SecondaryButton, SectionHeader, TabHeader, TextArea, TextField, caption, card, color, confirmSheet, count,
+  describeError, formatArea, formatDate, goBack, icon, isWide, label, muted, pagedList, radius, roomTypeTitle,
   space } from "./ui"
 
 /** Opens a publication inside the current tab, or over the current screen when no tab is shown. */
@@ -40,12 +41,25 @@ const listQuery = (base: Partial<PublicationQuery>, after: string | null): Publi
 export function galleryPage() {
   const query = signal("")
   const roomType = signal<RoomType | null>(null)
-  const sort = signal<PublicationQuery["sort"]>("new")
+  const sort = signal<"popular" | "similar" | "new">("popular")
   const favoritesOnly = signal(false)
   const bounds = signal<GalleryBounds>({})
   const list = pagedList<PublicationSummary>(async after => {
     try {
-      return await listPublications(listQuery({ search: query.peek() || null, room_type: roomType.peek(), sort: sort.peek(),
+      const mode = sort.peek()
+      if (mode === "similar" && !favoritesOnly.peek()) {
+        const spaces = await listSpaces({ search: null, sort: "updated", after: null })
+        const first = spaces.items[0]
+        const items = first ? await similarTo(first.space_id) : []
+        const term = query.peek().trim().toLowerCase()
+        const filter = bounds.peek(), room = roomType.peek()
+        return { items: items.filter(post => (!room || post.room_type === room) &&
+          (!term || [post.title, post.author.nickname, roomTypeTitle[post.room_type]].some(value => value.toLowerCase().includes(term))) &&
+          (filter.rooms === undefined || post.rooms === filter.rooms) &&
+          (filter.min_area === undefined || (post.area_m2 !== null && post.area_m2 >= filter.min_area)) &&
+          (filter.max_area === undefined || (post.area_m2 !== null && post.area_m2 <= filter.max_area))), next: null }
+      }
+      return await listPublications(listQuery({ search: query.peek() || null, room_type: roomType.peek(), sort: mode === "new" ? "new" : "popular",
         favorites_only: favoritesOnly.peek(), bounds: bounds.peek() }, after))
     } catch (error) {
       handleSessionLoss(error)
@@ -56,7 +70,8 @@ export function galleryPage() {
   const filtered = () => !!query.value || roomType.value !== null || favoritesOnly.value || hasBounds()
   const change = (apply: () => void) => { apply(); void list.reload() }
   let typing = 0
-  const search = TextField("gallery-search", "Поиск по названию", { type: "search", maxLength: 80 })
+  const search = TextField("gallery-search", "Интерьер, стиль или площадь", { type: "search", maxLength: 80 })
+    .style({ height: 44, minHeight: 44, pl: 42, fontSize: 13 })
   search.onChange(value => {
     clearTimeout(typing)
     typing = setTimeout(() => { if (query.peek() !== value.trim()) change(() => { query.value = value.trim() }) }, 300)
@@ -70,6 +85,8 @@ export function galleryPage() {
     const status = list.status.value
     if (status === "idle" || (status === "loading" && !list.items.value.length)) return [InlineLoading("Загружаем галерею…")]
     if (status === "failed") return [LoadFailed(list.error.value, "gallery-retry", () => { void list.reload() })]
+    if (sort.value === "similar" && !favoritesOnly.value && !list.items.value.length && !filtered()) return [EmptyState("Пока нет похожих интерьеров",
+      "Подборка появится, когда в вашем проекте будут размеры и найдутся публикации с похожей планировкой.", "gallery")]
     if (!list.items.value.length && !filtered()) return [EmptyState("Пока нет публикаций",
       "Когда кто-то опубликует план из своих пространств, он появится здесь. Начните с раздела «Пространства».", "gallery")
       .named("gallery-empty")]
@@ -78,42 +95,74 @@ export function galleryPage() {
       .named("gallery-no-results")]
     return [
       ErrorState(() => list.error.value),
-      ...list.items.value.slice(0, 1).map(item => InteriorCard(item, () => openPublication(item.publication_id), true)),
-      CardGrid(list.items.value.slice(1).map(item => InteriorCard(item, () => openPublication(item.publication_id))), true),
+      ...list.items.value.slice(0, 1).map(item => GalleryCard(item, true)),
+      CardGrid(list.items.value.slice(1).map(item => GalleryCard(item, false)), true),
       MoreButton(list, "gallery-more"),
     ]
-  }).style({ gap: space.md })
+  }).style({ gap: 24 })
 
-  const screen = UIScreen(UIScrollable(Content(960,
-    UIRow(heading("Галерея").style({ flex: 1, flexShrink: 1 }), IconButton("Фильтры галереи", "settings", "open-gallery-filters", () => {
-      void Router.push(galleryFiltersScreen(bounds.peek(), roomType.peek(), (value, type) => change(() => {
-        bounds.value = value
-        roomType.value = type
-      })))
-    }, () => hasBounds() ? color.accentPressed : color.textPrimary).style({ borderWidth: 0, backgroundColor: "transparent" }))
-      .style({ gap: space.xs, alignItems: "center" }),
-    search,
-    ChipRow([
-      FilterChip("Все", "room-all", () => roomType.value === null, () => change(() => { roomType.value = null })),
-      ...roomTypes.map(type => FilterChip(roomTypeTitle[type], `room-${type}`, () => roomType.value === type,
-        () => change(() => { roomType.value = roomType.peek() === type ? null : type }))),
-    ]),
-    UIRow(
-      UIColumn(SegmentedControl([
-        Segment("Новые", "gallery-sort-new", () => sort.value === "new", () => change(() => { sort.value = "new" })),
-        Segment("Популярные", "gallery-sort-popular", () => sort.value === "popular", () => change(() => { sort.value = "popular" })),
-      ])).style({ flex: 1 }),
-      FilterChip("Избранное", "gallery-favorites", () => favoritesOnly.value, () => {
-        favoritesOnly.value = !favoritesOnly.peek()
-        // A guest sees the sign-in offer instead of a list, so nothing is asked of the server.
-        if (!guestFavorites()) void list.reload()
-      }),
-    ).style({ gap: space.xs, alignItems: "center" }),
+  const choose = (value: "popular" | "similar" | "new", title: string, width: number) =>
+    UIButton(label(title, 12, () => sort.value === value ? color.surface : muted).style({ fontWeight: "600" }))
+      .named(`gallery-sort-${value}`).onClick(() => change(() => { sort.value = value; favoritesOnly.value = false }))
+      .style({ width, minHeight: 34, borderRadius: 17, alignItems: "center", justifyContent: "center",
+        borderWidth: 1, borderColor: () => sort.value === value ? color.primary : color.border,
+        backgroundColor: () => sort.value === value ? color.primary : color.surface })
+  const screen = UIScreen(TabHeader("Галерея", "galleryFilters", "open-gallery-filters", () => {
+    void Router.push(galleryFiltersScreen(bounds.peek(), roomType.peek(), (value, type) => change(() => {
+      bounds.value = value
+      roomType.value = type
+    }), favoritesOnly.peek(), () => {
+      favoritesOnly.value = !favoritesOnly.peek()
+      if (!guestFavorites()) void list.reload()
+    }))
+  }), UIScrollable(Content(960,
+    UIColumn(search, UIColumn(icon("gallerySearch", muted, 24)).style({ position: "absolute", left: 12, top: 10, pointerEvents: "none" }))
+      .style({ position: "relative", width: "100%" }),
+    UIRow(choose("popular", "Для вас", 75), choose("similar", "Похожие", 81), choose("new", "Новые", 67)).style({ gap: 8 }),
     body,
-  )).named("gallery-scroll").style({ flexGrow: 1 }).onRefresh(() => list.reload(true)))
+  ).style({ pt: 12, gap: 14 })).named("gallery-scroll").style({ flexGrow: 1 }).onRefresh(() => list.reload(true)))
     .named("gallery").style({ backgroundColor: color.background, pt: "safe-top" })
   screen.onOpen(() => { void list.reload(true) })
   return screen
+}
+
+function GalleryCard(post: PublicationSummary, featured: boolean) {
+  const height = featured ? 230 : 147
+  const failed = signal(false), liked = signal(post.liked), saved = signal(post.favorited)
+  const area = formatArea(post.area_m2)
+  const open = () => openPublication(post.publication_id)
+  const cover = UIColumn(
+    post.cover_url ? UIImage(post.cover_url).onError(() => { failed.value = true }).style({ width: "100%", height, objectFit: "cover",
+      display: () => failed.value ? "none" : "flex" }) : null,
+    UIColumn(InteriorPreview(post.preview, height)).style({ display: () => !post.cover_url || failed.value ? "flex" : "none" }),
+    featured && post.area_m2 !== null ? UIColumn(label(area, 11).style({ fontWeight: "600", textAlign: "center" }))
+      .style({ position: "absolute", left: 14, top: 14, minWidth: 76, height: 26, borderRadius: 13,
+        alignItems: "center", justifyContent: "center", backgroundColor: color.surface }) : null,
+  ).style({ position: "relative", width: "100%", height, borderRadius: 14, overflow: "hidden" })
+  const set = async (kind: "like" | "favorite") => {
+    const reason = kind === "like" ? "Войдите, чтобы поставить отметку «нравится»." : "Войдите, чтобы сохранить публикацию."
+    if (account.peek() === null) { signInPrompt(reason); return }
+    try {
+      if (kind === "like") liked.value = (await toggleLike(post.publication_id)).liked
+      else saved.value = (await toggleFavorite(post.publication_id)).favorited
+    } catch (error) { if (!needsAccount(error, reason)) toast(describeError(error)) }
+  }
+  return UIColumn(
+    UIButton(cover).named(`publication-${post.publication_id}`).onClick(open).style({ width: "100%" }),
+    UIRow(
+      UIButton(UIColumn(
+        label(post.title, featured ? 21 : 14).style({ fontWeight: featured ? "700" : "600", lineClamp: 1 }),
+        label(featured ? `${post.author.nickname} · ${roomTypeTitle[post.room_type]}` : `${area} · ${post.author.nickname}`, featured ? 12 : 11, muted)
+          .style({ lineClamp: 1 }),
+      ).style({ gap: 2, width: "100%", pointerEvents: "none" })).onClick(open).style({ flex: 1, alignItems: "stretch" }),
+      featured ? UIRow(
+        UIButton(icon("heart", () => liked.value ? color.accent : color.textPrimary, 21)).named("gallery-featured-like").onClick(() => { void set("like") })
+          .style({ width: 40, height: 44, alignItems: "center", justifyContent: "center" }),
+        UIButton(icon("save", () => saved.value ? color.accent : color.textPrimary, 20)).named("gallery-featured-save").onClick(() => { void set("favorite") })
+          .style({ width: 38, height: 44, alignItems: "center", justifyContent: "center" }),
+      ) : null,
+    ).style({ alignItems: "center" }),
+  ).style({ gap: 8, width: "100%" })
 }
 
 // ---- Publication --------------------------------------------------------------------------------------------

@@ -6,7 +6,7 @@ import { describeError, metres, parseMetres, plural } from "./review-copy"
 import { activeScan, forgetScan, processingScreen } from "./scanning"
 import type { ScanDestination } from "./server/types"
 import { glyph } from "./review-ui"
-import { Content, DetailScreen, Notice, PrimaryButton, ScreenHeader, SecondaryButton, StudioRoom, TextField, card, color, icon, label, radius, space, type IconName } from "./ui"
+import { Content, DetailScreen, Notice, PrimaryButton, ScreenHeader, SecondaryButton, StudioRoom, TextButton, TextField, card, color, icon, label, radius, space, type IconName } from "./ui"
 
 export const MAX_PHOTOS = 8
 /** Limits of POST /api/v2/scans (contracts/README.md). */
@@ -54,9 +54,11 @@ export function scanScreen(target?: ScanDestination, fromGallery = false) {
   const cameraHint = signal("")
   const wide = signal(device.width >= 768)
 
-  const widthField = TextField("hint-width", "Например, 4,6").style({ type: "decimal" })
-  const depthField = TextField("hint-depth", "Например, 3,8").style({ type: "decimal" })
-  const heightField = TextField("hint-height", "Например, 2,7").style({ type: "decimal" })
+  const measurement = (id: string, placeholder: string) => TextField(id, placeholder)
+    .style({ type: "decimal", minHeight: 51, borderRadius: 10, fontSize: 15, px: 14 })
+  const widthField = measurement("hint-width", "4,6")
+  const depthField = measurement("hint-depth", "3,8")
+  const heightField = measurement("hint-height", "2,7")
   const sizeSummary = signal("Необязательно")
   const refreshSize = () => {
     const parts = [widthField, depthField, heightField].map(field => parseMetres(field.value))
@@ -335,13 +337,16 @@ export function scanScreen(target?: ScanDestination, fromGallery = false) {
   const capture = UIColumn(
     UIColumn(StudioRoom(186)).style({ display: () => photos.value.length ? "none" : "flex" }),
     UIColumn(
-      label(() => photos.value.length ? "Проверьте кадры" : "Снимите комнату", 24),
-      label("Лучше всего 3–6 снимков с разных точек. Подойдут и камера, и галерея.", 15, color.textSecondary),
-    ).style({ gap: space.xs }),
+      label(() => photos.value.length
+        ? `${photos.value.length} ${plural(photos.value.length, ["ракурс", "ракурса", "ракурсов"])}`
+        : "Снимите комнату", 27).style({ fontWeight: "700", lineHeight: 34 }),
+      label(() => photos.value.length ? "Убедитесь, что мебель и стены хорошо видны."
+        : "Можно добавить от 1 до 8 снимков. Для нескольких ракурсов лучше 3–6.", 14, color.textSecondary),
+    ).style({ gap: 4 }),
     UIColumn(
       camera ? PrimaryButton("Открыть камеру", "scan-camera", () => { void openCamera() }, "camera") : null,
       (camera ? SecondaryButton : PrimaryButton)("Выбрать из галереи", "scan-pick", () => { void pickFromGallery() }, "photos"),
-    ).style({ gap: space.xs }),
+    ).style({ gap: space.xs, display: () => photos.value.length ? "none" : "flex" }),
     UIRow(
       label(() => `${photos.value.length} из ${MAX_PHOTOS}`, 20).named("scan-count"),
       label(() => countHint(photos.value.length), 14, () => photos.value.length > 0 && photos.value.length < 3 ? color.warning : color.textSecondary)
@@ -354,6 +359,9 @@ export function scanScreen(target?: ScanDestination, fromGallery = false) {
       photos.value.forEach((photo, i) => { tiles.push(tile(photo, i)) })
       return tiles
     }).style({ gap: space.xs, flexWrap: "wrap" }),
+    UIColumn(TextButton("Добавить кадры", "scan-add-gallery", () => { void pickFromGallery() }),
+      camera ? TextButton("Снять ещё", "scan-add-camera", () => { void openCamera() }) : null)
+      .style({ display: () => photos.value.length ? "flex" : "none" }),
     label(() => errorText.value, 14, color.error).named("scan-error").style({ display: () => errorText.value ? "flex" : "none" }),
     label(() => notice.value, 14, color.textSecondary).named("scan-notice").style({ display: () => notice.value && !errorText.value ? "flex" : "none" }),
     UIColumn(SecondaryButton("Как разрешить доступ", "open-camera-permission", openPermission, "settings"))
@@ -369,7 +377,14 @@ export function scanScreen(target?: ScanDestination, fromGallery = false) {
       UIColumn(icon("chevronDown", color.textSecondary, 12)).style({ display: () => open.value ? "none" : "flex" }),
       UIColumn(icon("chevronUp", color.textSecondary, 12)).style({ display: () => open.value ? "flex" : "none" }),
     ).style({ width: "100%", gap: space.sm, alignItems: "center" })).named(id)
-      .onClick(() => { open.value = !open.peek() })
+      .onClick(() => {
+        if (open === hintOn && open.peek()) {
+          widthField.blur()
+          depthField.blur()
+          heightField.blur()
+        }
+        open.value = !open.peek()
+      })
       .style({ minHeight: 48, alignItems: "center", justifyContent: "center", $pressed: { opacity: 0.66 } }),
     UIColumn(body).style({ display: () => open.value ? "flex" : "none", pb: space.sm }),
   ).style({ borderBottomWidth: 1, borderColor: color.borderSubtle })
@@ -384,8 +399,8 @@ export function scanScreen(target?: ScanDestination, fromGallery = false) {
         UIRow(
           UIColumn(label("Ширина, м", 13, color.textSecondary), widthField).style({ flex: 1, gap: space.xxs }),
           UIColumn(label("Длина, м", 13, color.textSecondary), depthField).style({ flex: 1, gap: space.xxs }),
-          UIColumn(label("Высота, м", 13, color.textSecondary), heightField).style({ flex: 1, gap: space.xxs }),
         ).style({ gap: space.xs }),
+        UIColumn(label("Высота, м", 13, color.textSecondary), heightField).style({ gap: space.xxs }),
       ).style({ gap: space.xs }), () => sizeSummary.value),
     accordion("Что будет со снимками", "scan-privacy-toggle", "shield", privacyOn,
       label("Снимки уйдут на сервер MoveLogic только для обработки. Оригиналы удаляются после неё, уменьшенные превью хранятся до 7 дней. "
@@ -393,7 +408,7 @@ export function scanScreen(target?: ScanDestination, fromGallery = false) {
       14, color.textSecondary).named("scan-privacy")),
   ).style({ width: () => wide.value ? "42%" : "100%", borderTopWidth: 1, borderColor: color.border })
   const footer = UIColumn(UIColumn(
-    PrimaryButton("Отправить на обработку", "scan-send", send, "scan"),
+    PrimaryButton("Обработать фотографии", "scan-send", send),
     label(() => `${photosText(photos.value.length)} · ${mebibytes(totalBytes(photos.value))} МиБ из 64`, 12, color.textSecondary)
       .style({ textAlign: "center" }),
   ).style({ width: "100%", maxWidth: 1040, alignSelf: "center", gap: space.xxs }))
@@ -403,7 +418,7 @@ export function scanScreen(target?: ScanDestination, fromGallery = false) {
   const onResize = (width: number) => { wide.value = width >= 768 }
   let openPicker = fromGallery
   return UIScreen(
-    UIColumn(ScreenHeader("Съёмка комнаты", "scan-back", () => Router.pop())).style({ pt: "safe-top" }),
+    UIColumn(ScreenHeader(() => photos.value.length ? "Проверка кадров" : "Съёмка комнаты", "scan-back", () => Router.pop())).style({ pt: "safe-top" }),
     UIScrollable(UIColumn(
       resumeCard,
       UIColumn(capture, details).style({ gap: space.md, alignItems: "flex-start", justifyContent: "space-between",

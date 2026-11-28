@@ -1,5 +1,9 @@
 # MoveLogic handoff
 
+## Latest SVG interface pass, 2026-11-29
+
+Used the owner's `MoveLogic_V6_4_All 1.svg` to rebuild the main tabs, space cards, gallery, editor panel, photo review and assistant controls. The live scene, publication data and account state still determine the content shown. App compilation, TypeScript, ten app flows and two unit suites passed. Visual scenarios ran at 390×844 and 1024×768. The latest visual coverage and remaining deviations are recorded in [V64.md](V64.md); full pixel parity, native iPhone rendering and real email delivery were not verified.
+
 ## Browser connectivity, 2026-11-29
 
 BUG-11: the public API reported healthy, while preflights from `https://le.codes` to both planner routes and the upload route returned 405 without CORS headers. The web planner now falls back to a fixed LeCodes server relay when the direct request receives no response. It preserves Rust validation, token handling and client route checks. A real Chromium LeCodes player run produced a suggestion through a local Rust API with CORS disabled. All ten app flows and two unit suites passed. To reproduce against the running local stack, configure its public API URL in the test project and run `lecodes test prep/labs/e2e/browser-planner.flow.json --entry main.ts --no-flows --web --width 390 --height 844`.

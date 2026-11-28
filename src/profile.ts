@@ -7,9 +7,10 @@ import { account, accountError, handleSessionLoss, openSignIn, privacyText, refr
 import { authorScreen, publicationScreen } from "./gallery"
 import { deleteAccount, setPassword, signOut } from "./server/auth.server"
 import { getProfile, listPublications, updateProfile } from "./server/gallery.server"
+import { listSpaces } from "./server/spaces.server"
 import type { Me, Profile, PublicationSummary } from "./server/types"
 import { ActionRow, Avatar, CardGrid, Content, DangerButton, DetailScreen, Dialog, ErrorState, Field, InlineLoading, InteriorCard, LoadFailed, MoreButton, Notice,
-  PrimaryButton, ScreenHeader, SecondaryButton, SectionHeader, TextArea, TextButton, TextField, caption, card, color,
+  PrimaryButton, ScreenHeader, SecondaryButton, SectionHeader, TabHeader, TextArea, TextButton, TextField, caption, card, color,
   confirmSheet, describeError, heading, label, muted, pagedList, space } from "./ui"
 
 function editProfileDialog(user: Me, saved: (profile: Profile) => void) {
@@ -95,16 +96,17 @@ function developerSection() {
   ).named("developer")
 }
 
-function settingsScreen(accountCard?: UINodeChild) {
-  const openPrivacy = () => {
-    void Router.push(DetailScreen("profile-privacy", ScreenHeader("Приватность", "profile-privacy-back", () => Router.pop()), Content(680,
+function openPrivacy() {
+  void Router.push(DetailScreen("profile-privacy", ScreenHeader("Приватность", "profile-privacy-back", () => Router.pop()), Content(680,
       Notice(privacyText, "shield"),
       card(SectionHeader("Что видно в галерее"),
         caption("Никнейм, описание профиля и опубликованные копии планов. Почта и личные проекты видны только вам.")),
       card(SectionHeader("Как снять публикацию"),
         caption("Откройте свою публикацию и выберите «Снять с публикации». Исходное пространство сохранится в профиле.")),
-    ), true))
-  }
+  ), true))
+}
+
+function settingsScreen(accountCard?: UINodeChild) {
   return DetailScreen("profile-settings", ScreenHeader("Настройки", "profile-settings-back", () => Router.pop()), Content(680,
     accountCard ?? null, SecondaryButton("Приватность", "open-profile-privacy", openPrivacy, "shield"), developerSection()), true)
 }
@@ -125,8 +127,9 @@ function guestView() {
 }
 
 /** `leave` returns to the welcome screen; `register` hands the page the refresh it runs whenever the tab is shown. */
-function memberView(user: Me, leave: () => void, register: (refresh: () => void) => void) {
+function memberView(user: Me, leave: () => void, register: (refresh: () => void, openMenu: () => void) => void) {
   const stats = signal<Profile | null>(null)
+  const projectCount = signal("–")
   const loadStats = () => getProfile(null).then(profile => { stats.value = profile }, error => { handleSessionLoss(error) })
   const own = pagedList<PublicationSummary>(after => listPublications({ search: null, room_type: null, sort: "new",
     favorites_only: false, author_id: user.user_id, after }))
@@ -134,8 +137,10 @@ function memberView(user: Me, leave: () => void, register: (refresh: () => void)
     favorites_only: true, author_id: null, after }))
   const refresh = () => {
     void loadStats()
+    void listSpaces({ search: null, sort: "updated", after: null }).then(page => {
+      projectCount.value = `${page.items.length}${page.next ? "+" : ""}`
+    }, error => { handleSessionLoss(error) })
   }
-  register(refresh)
 
   const signOutFlow = async () => {
     const sure = await confirmSheet({ id: "signout", title: "Выйти из аккаунта?",
@@ -191,32 +196,43 @@ function memberView(user: Me, leave: () => void, register: (refresh: () => void)
     )))
   }
 
+  const edit = () => editProfileDialog(account.peek() ?? user, profile => {
+    const current = account.peek()
+    if (current) account.value = { ...current, nickname: profile.nickname, bio: profile.bio }
+    stats.value = profile
+  })
+  register(refresh, () => {
+    const menu = Dialog("profile-menu", "Профиль",
+      ActionRow("Изменить профиль", "Никнейм и описание", "edit", "profile-edit", () => { menu.hide(); edit() }),
+      ActionRow("Публичная страница", "Как вас видят в галерее", "globe", "profile-public", () => {
+        menu.hide(); void Router.push(authorScreen(user.user_id))
+      }))
+    menu.show()
+  })
+  const stat = (value: () => string, title: string, id: string) => UIColumn(
+    label(value, 21).style({ lineHeight: 25, fontWeight: "700" }).named(id), label(title, 11, muted),
+  ).style({ flex: 1, alignItems: "center", gap: 2 })
+
   return [
-    card(
-      UIRow(UIColumn(() => [Avatar(account.value?.nickname || user.email || "?", 56)]), UIColumn(
-        label(() => account.value?.nickname || "Без никнейма", 22).style({ lineClamp: 2 }),
-        caption("Аккаунт MoveLogic"),
-      ).style({ gap: 2, flex: 1, flexShrink: 1 })).style({ gap: space.md, alignItems: "center" }),
-      label(() => account.value?.bio || "Расскажите о себе: это увидят читатели ваших публикаций.", 15,
-        () => account.value?.bio ? color.textPrimary : muted),
-    ).named("profile-card"),
+    UIRow(UIColumn(() => [Avatar(account.value?.nickname || user.email || "?", 76)]), UIColumn(
+      label(() => account.value?.nickname || "Без никнейма", 27).style({ lineClamp: 1, fontWeight: "700" }),
+      caption(() => {
+        const nickname = account.value?.nickname?.trim()
+        return nickname && /^[\p{L}\p{N}_.-]+$/u.test(nickname) ? `@${nickname}` : "Аккаунт MoveLogic"
+      }),
+    ).style({ gap: 2, flex: 1, flexShrink: 1 })).style({ gap: space.sm, alignItems: "center", minHeight: 92 }).named("profile-card"),
+    label(() => account.value?.bio ?? "", 13, muted).style({ display: () => account.value?.bio ? "flex" : "none" }),
     UIRow(
-      UIColumn(label(() => String(stats.value?.publications ?? "–"), 22).named("profile-publication-count"), caption("Публикации"))
-        .style({ flex: 1, alignItems: "center" }),
-      UIColumn(label(() => String(stats.value?.likes_received ?? "–"), 22).named("profile-like-count"), caption("Отметки «нравится»"))
-        .style({ flex: 1, alignItems: "center" }),
-    ).style({ padding: space.md, backgroundColor: color.surface, borderRadius: 12 }),
+      stat(() => projectCount.value, "проекта", "profile-project-count"),
+      stat(() => String(stats.value?.publications ?? "–"), "публикации", "profile-publication-count"),
+      stat(() => String(stats.value?.likes_received ?? "–"), "лайков", "profile-like-count"),
+    ).style({ minHeight: 70, alignItems: "center", backgroundColor: color.surface, borderRadius: 14 }),
     UIColumn(
-      ActionRow("Мои публикации", "Ваши интерьеры в галерее", "gallery", "profile-section-own", () => showSection("own")),
-      ActionRow("Избранное", "Сохранённые интерьеры", "save", "profile-section-favorites", () => showSection("favorites")),
-      ActionRow("Изменить профиль", "Никнейм и описание", "edit", "profile-edit", () => editProfileDialog(account.peek() ?? user, profile => {
-        const current = account.peek()
-        if (current) account.value = { ...current, nickname: profile.nickname, bio: profile.bio }
-        stats.value = profile
-      })),
-      ActionRow("Публичная страница", "Как вас видят в галерее", "globe", "profile-public", () => { void Router.push(authorScreen(user.user_id)) }),
-      ActionRow("Настройки", "Аккаунт и приватность", "settings", "open-profile-settings", settings),
-    ),
+      ActionRow("Мои публикации", "Управление интерьерами", "gallery", "profile-section-own", () => showSection("own")),
+      ActionRow("Избранное", "Сохранённые идеи", "save", "profile-section-favorites", () => showSection("favorites")),
+      ActionRow("Настройки", "Аккаунт и уведомления", "settings", "open-profile-settings", settings),
+      ActionRow("Приватность", "Управление данными", "lock", "profile-privacy-link", openPrivacy),
+    ).style({ mt: space.xs }),
   ]
 }
 
@@ -229,20 +245,25 @@ export function profilePage(options: { signedOut: () => void }) {
   // The member's stats and lists load while the tab is shown: when it opens, and when a sign-in happens on it.
   let shown = false
   let refreshMember: (() => void) | null = null
+  let memberMenu: (() => void) | null = null
   const body = UIColumn(() => {
     const who = identity.value
     refreshMember = null
+    memberMenu = null
     if (who === "unknown") return accountError.value
       ? [LoadFailed(accountError.value, "profile-retry", () => { void refreshAccount() })]
       : [InlineLoading("Проверяем вход…")]
     const user = account.peek()
-    return user ? memberView(user, options.signedOut, refresh => {
+    return user ? memberView(user, options.signedOut, (refresh, menu) => {
       refreshMember = refresh
+      memberMenu = menu
       if (shown) refresh()
     }) : guestView()
   }).style({ gap: space.md })
-  return UIScreen(UIScrollable(Content(720,
-    heading("Профиль"),
+  return UIScreen(TabHeader("Профиль", "profileMenu", "open-profile-menu", () => {
+    if (memberMenu) memberMenu()
+    else void Router.push(settingsScreen())
+  }), UIScrollable(Content(960,
     body,
   )).named("profile-scroll").style({ flexGrow: 1 })).named("profile").style({ backgroundColor: color.background, pt: "safe-top" })
     .onOpen(() => { shown = true; refreshMember?.() })

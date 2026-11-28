@@ -10,7 +10,7 @@ import { studioPlanSvg } from "./studio-plan"
 export const color = {
   background: "#F5F4F1", surface: "#FFFFFF", surfaceSecondary: "#F0EFEC",
   textPrimary: "#252526", textSecondary: "#686664", textMuted: "#686664",
-  primary: "#28282B", primaryPressed: "#151517",
+  primary: "#252526", primaryPressed: "#151517",
   accent: "#70583F", accentPressed: "#70583F", accentSoft: "#EDE8E0",
   border: "#DEDCD7", borderSubtle: "#E8E6E1", disabled: "#8A8885",
   error: "#9F3934", errorText: "#9F3934", errorSoft: "#F4E4DF",
@@ -41,6 +41,8 @@ const icons = {
   gallery: assetIcon("lucide:layout-grid"), user: assetIcon("lucide:user-round"), camera: asset("../assets/v64/camera.svg"),
   photos: asset("../assets/v64/photos.svg"), left: asset("../assets/v64/back.svg"), right: asset("../assets/v64/next.svg"),
   more: asset("../assets/v64/more.svg"), lightbulb: asset("../assets/v64/lightbulb.svg"),
+  spaceAdd: asset("../assets/v64/space-add.svg"), galleryFilters: asset("../assets/v64/gallery-filters.svg"),
+  gallerySearch: asset("../assets/v64/gallery-search.svg"), profileMenu: asset("../assets/v64/profile-menu.svg"),
   assistantSpark: asset("../assets/v64/assistant-spark.svg"), assistantSend: asset("../assets/v64/assistant-send.svg"),
   tabHome: asset("../assets/v64/tab-home.svg"), tabGallery: asset("../assets/v64/tab-gallery.svg"), tabProfile: asset("../assets/v64/tab-profile.svg"),
   chevronDown: asset("../assets/v64/chevron-down.svg"), chevronUp: asset("../assets/v64/chevron-up.svg"),
@@ -91,11 +93,11 @@ function makeButton(title: Title, id: string, action: () => void, tone: Tone, gl
   return UIButton(UIRow(
     primary && glyph ? UIColumn().style({ width: 20, flexShrink: 0 }) : null,
     !primary && glyph ? icon(glyph, fg, 20) : null,
-    label(title, 14, fg).style({ fontWeight: "700", flex: primary ? 1 : undefined, flexShrink: 1, textAlign: "center" }),
+    label(title, 14, fg).style({ fontWeight: "600", lineHeight: 20, flex: primary ? 1 : undefined, flexShrink: 1, textAlign: "center" }),
     primary && glyph ? icon(glyph, fg, 20) : null,
   ).style({ width: primary ? "100%" : undefined, justifyContent: "center", alignItems: "center", gap: space.xs, pointerEvents: "none" }))
     .named(id).onClick(() => { if (!off()) action() })
-    .style({ minHeight: 48, px: space.md, py: space.xs, borderRadius: radius.control, alignItems: "center", justifyContent: "center",
+    .style({ minHeight: tone === "ghost" ? 44 : 52, px: space.md, py: space.xs, borderRadius: radius.control, alignItems: "center", justifyContent: "center",
       borderWidth: tone === "ghost" ? 0 : 1,
       borderColor: () => primary ? (off() ? color.disabled : color.primary) : tone === "danger" ? color.error : line,
       backgroundColor: () => primary ? (off() ? color.disabled : color.primary) : tone === "ghost" ? "transparent" : color.surface,
@@ -347,12 +349,12 @@ export function StudioRoom(height: number) {
 
 export function ActionRow(title: string, detail: string, glyph: IconName, id: string, action: () => void, compact = false) {
   return UIButton(UIRow(
-    UIColumn(icon(glyph, color.accent, 18)).style({ width: compact ? 24 : 38, height: compact ? 24 : 38, borderRadius: radius.control,
+    UIColumn(icon(glyph, color.accent, 18)).style({ width: compact ? 24 : 40, height: compact ? 24 : 40, borderRadius: 10,
       backgroundColor: compact ? "transparent" : color.accentSoft, alignItems: "center", justifyContent: "center", flexShrink: 0 }),
-    UIColumn(label(title, 14).style({ fontWeight: "700" }), detail ? caption(detail) : null).style({ flex: 1, flexShrink: 1 }),
+    UIColumn(label(title, 14).style({ fontWeight: "600" }), detail ? label(detail, 12, muted) : null).style({ flex: 1, flexShrink: 1 }),
     compact ? null : icon("right", muted, 18),
   ).style({ width: "100%", alignItems: "center", gap: space.sm, pointerEvents: "none" }))
-    .named(id).onClick(action).style({ width: "100%", minHeight: compact ? 44 : 56, py: space.xs, borderBottomWidth: compact ? 0 : 1, borderColor: line,
+    .named(id).onClick(action).style({ width: "100%", minHeight: compact ? 44 : 66, py: space.xs, borderBottomWidth: compact ? 0 : 1, borderColor: line,
       alignItems: "stretch", $pressed: { backgroundColor: color.surfaceSecondary }, $focused: { borderColor: color.accent } })
 }
 
@@ -408,12 +410,15 @@ const cardButtonStyle = {
 
 /** A private space in the library: plan, title, area, objects, variants, last change. */
 export function ProjectCard(summary: SpaceSummary, open: () => void) {
-  const size = [formatArea(summary.area_m2), count(summary.objects, ["предмет", "предмета", "предметов"])].join(" · ")
-  const history = [summary.variants ? count(summary.variants, ["вариант", "варианта", "вариантов"]) : "Без вариантов",
+  const history = [count(summary.rooms, ["комната", "комнаты", "комнат"]),
     `изменено ${formatDate(summary.updated_at)}`].join(" · ")
   return UIButton(UIColumn(
-    InteriorPreview(summary.preview, 190),
-    UIRow(UIColumn(label(summary.title, 22).style({ lineClamp: 2, fontWeight: "700" }), caption(size), caption(history))
+    UIColumn(InteriorPreview(summary.preview, 233),
+      summary.area_m2 !== null ? UIColumn(label(formatArea(summary.area_m2), 12).style({ fontWeight: "600" }))
+        .style({ position: "absolute", left: 14, top: 14, minWidth: 80, height: 27, borderRadius: 13,
+          backgroundColor: color.surface, alignItems: "center", justifyContent: "center" }) : null,
+    ).style({ width: "100%", position: "relative", borderRadius: 14, overflow: "hidden" }),
+    UIRow(UIColumn(label(summary.title, 24).style({ lineClamp: 2, fontWeight: "700" }), label(history, 12, muted))
       .style({ flex: 1, flexShrink: 1, gap: 2 }), UIColumn(icon("right", color.surface, 20))
       .style({ width: 44, height: 44, borderRadius: radius.control, backgroundColor: color.primary, alignItems: "center",
         justifyContent: "center", flexShrink: 0 })).style({ width: "100%", gap: space.sm, alignItems: "center" }),
@@ -498,23 +503,30 @@ export const HeaderIconButton = (title: string, glyph: IconName, id: string, act
     .style({ width: 44, height: 44, flexShrink: 0, alignItems: "center", justifyContent: "center", $pressed: { opacity: 0.6 } })
     .onLongPress(() => toast(title))
 
+export const TabHeader = (title: string, glyph: IconName, id: string, action: () => void) =>
+  UIColumn(UIRow(heading(title).style({ flex: 1, flexShrink: 1 }),
+    UIButton(icon(glyph, ink, 36)).named(id).onClick(action)
+      .style({ width: 44, height: 48, alignItems: "center", justifyContent: "center", $pressed: { opacity: 0.6 } }),
+  ).style({ width: "100%", maxWidth: 960, px: 24, alignSelf: "center", alignItems: "center", justifyContent: "space-between", minHeight: 68 }))
+    .style({ width: "100%", borderBottomWidth: 1, borderColor: line, backgroundColor: paper, flexShrink: 0 })
+
 export const ScreenHeader = (title: string | (() => string), backId: string, back: () => void = goBack, ...trailing: UINodeChild[]) =>
   UIRow(HeaderIconButton("Назад", "left", backId, back),
-    label(title, 19).style({ flex: 1, flexShrink: 1, lineClamp: 1, fontWeight: "600" }), ...trailing)
-    .style({ gap: space.xxs, alignItems: "center", px: space.xl, minHeight: 54,
+    label(title, 21).style({ flex: 1, flexShrink: 1, lineClamp: 1, fontWeight: "700" }), ...trailing)
+    .style({ gap: space.xxs, alignItems: "center", px: space.xl, minHeight: 68, flexShrink: 0,
       backgroundColor: color.background, borderBottomWidth: 1, borderColor: line })
 
 export const CenteredScreenHeader = (title: string, backId: string, back: () => void, trailing?: UINode) =>
   UIRow(HeaderIconButton("Назад", "left", backId, back),
     label(title, 19).style({ flex: 1, minWidth: 0, textAlign: "center", lineClamp: 1, fontWeight: "600" }),
     trailing ?? UIColumn().style({ width: 44, flexShrink: 0 }),
-  ).style({ minHeight: 54, px: space.lg, gap: space.xxs, alignItems: "center",
+  ).style({ minHeight: 68, px: space.xl, gap: space.xxs, alignItems: "center", flexShrink: 0,
     backgroundColor: color.background, borderBottomWidth: 1, borderColor: line })
 
 /** The centred, width-limited content column every screen scrolls. */
 export const Content = (maxWidth: number, ...children: UINodeChild[]) =>
   UIColumn(children).style({ width: "100%", maxWidth, alignSelf: "center", gap: space.lg,
-    px: () => isWide() ? space.xl : space.md, pt: space.md, pb: space.section })
+    px: space.xl, pt: space.md, pb: space.section })
 
 /** A pushed screen: fixed header, one scrolling body. `safeBottom` for screens over the tab bar. */
 export function DetailScreen(name: string, header: UINodeChild, body: UINodeChild, safeBottom = false) {

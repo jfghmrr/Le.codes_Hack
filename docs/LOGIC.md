@@ -12,6 +12,8 @@ The Home tab also opens the assistant and the new-space chooser. A new space can
 
 The capture screen preserves selected photos and entered dimensions when information rows are collapsed or when a photo preview is opened. Non-empty dimensions are validated and included in the upload even when the size row is collapsed.
 
+The gallery offers popular and new publications and compares against the most recently updated space for its Similar tab. Room filters and favorites are available from the header menu. Only the existing signed-in account can like or save featured publications.
+
 The processing screen groups live status into upload, furniture recognition (decode, segmentation and depth) and scene construction (geometry, registration and fusion). It shows the current worker stage when known.
 
 Saving a scan preserves estimates. In a scan-derived room, review the room and each unresolved existing object before route planning. An old photo scene without explicit review evidence requires a fresh geometry check. Manual and sensor-measured geometry retain their usual behaviour. Category edits leave dimensions and anchor pose unchanged. A route describes the reviewed model; missing furniture and unobserved regions still require checking in the room.

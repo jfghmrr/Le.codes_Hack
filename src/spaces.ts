@@ -20,7 +20,7 @@ import { fits, type Furniture, type Room } from "./room"
 import { parseMetres } from "./review-copy"
 import { ActionRow, Badge, CardGrid, Content, DetailScreen, Dialog, EmptyState, ErrorState, Field, FilterChip, ChipRow, IconButton, InlineLoading, InteriorCard,
   HeaderIconButton, InteriorPreview, LoadFailed, MoreButton, Notice, PlanPreview, PrimaryButton, ProjectCard, ScreenHeader, SecondaryButton, SectionHeader, StatusBadge,
-  StudioRoom, TextField, caption, card, color, confirmSheet, count, describeError, formatArea, formatDate, goBack, heading, isWide, label,
+  TabHeader, TextButton, TextField, caption, card, color, confirmSheet, count, describeError, formatArea, formatDate, goBack, heading, isWide, label,
   muted, pagedList, space } from "./ui"
 
 const openScan = () => { void Router.push(scanScreen()) }
@@ -30,11 +30,12 @@ function newSpaceScreen() {
     heading("Создайте пространство"),
     ActionRow("Сканирование", "Камера и подсказки по съёмке", "camera", "new-space-camera", openScan),
     ActionRow("Загрузить фото", "Выбрать кадры из галереи", "photos", "new-space-gallery", () => { void Router.push(scanScreen(undefined, true)) }),
-    ActionRow("Создать вручную", "Ввести известные размеры комнаты", "ruler", "new-space-manual", () => { void Router.push(manualSpaceScreen()) }),
+    ActionRow("Создать вручную", "Ввести известные размеры комнаты", "ruler", "new-space-manual", () => { void Router.push(manualSpaceScreen(true)) }),
+    TextButton("Посмотреть демо-комнату", "new-space-demo", () => { void openDemo() }),
   ), true)
 }
 
-function manualSpaceScreen() {
+function manualSpaceScreen(fromChooser = false) {
   const name = TextField("manual-name", "Моя комната", { value: "Моя комната", maxLength: 60 })
   const dimension = (id: string, example: string) => TextField(id, example, { maxLength: 6 }).style({ type: "decimal" })
   const width = dimension("manual-width", "4,60"), depth = dimension("manual-depth", "3,80"), height = dimension("manual-height", "2,65")
@@ -59,7 +60,7 @@ function manualSpaceScreen() {
     try {
       const created = await createSpace({ request_id: submitted.id, title, scene: source, scan_id: null })
       if (Router.current !== screen) return
-      Router.pop(undefined, { transition: "none" })
+      if (fromChooser) Router.pop(undefined, { transition: "none" })
       Router.pop(undefined, { transition: "none" })
       void openSceneEditor({ space_id: created.space_id, title, source, variant: null, read_only: false })
     } catch (failure) { error.value = describeError(failure) }
@@ -90,6 +91,7 @@ const sortTitles: [SpaceQuery["sort"], string][] = [["updated", "Недавни�
 
 export function spacesPage() {
   const query = signal("")
+  const showSearch = signal(false)
   const sort = signal<SpaceQuery["sort"]>("updated")
   const offline = signal(false)
   const list = pagedList<SpaceSummary>(async after => {
@@ -143,16 +145,24 @@ export function spacesPage() {
     // The demo needs no server, so it stays reachable when the library cannot load.
     if (status === "failed") return [LoadFailed(list.error.value, "spaces-retry", () => { void list.reload() }),
       offline.value ? SecondaryButton("Что доступно без связи", "open-offline", openOffline, "right") : null, demoCard()]
-    if (!hasItems() && !query.value) return [UIColumn(StudioRoom(230), heading("Начните с комнаты"),
-      caption("Создайте цифровую копию своего пространства."),
-      PrimaryButton("Сканировать пространство", "open-scan", openScan, "scan"),
-      SecondaryButton("Демо-комната", "open-editor", () => { void openDemo() }, "cube"),
-      ActionRow("AI-ассистент", "Попробуйте на демо-комнате", "ideas", "open-assistant", openAssistant))
-      .style({ gap: space.md, width: "100%", maxWidth: 660, alignSelf: "center" }).named("spaces-empty")]
+    if (!hasItems() && !query.value) return [UIColumn(
+      UIImage(asset("../assets/v64/empty-room.svg")).style({ width: "100%", height: 240, borderRadius: 14,
+        backgroundColor: color.sceneBackground, objectFit: "contain", flexShrink: 0 }),
+      UIColumn(label("Начните с комнаты", 27).style({ fontWeight: "700", lineHeight: 34 }),
+        label("Создайте цифровую модель своего пространства.", 14, muted).style({ maxWidth: 270, lineHeight: 20 }),
+      ).style({ gap: 4 }),
+      UIColumn(
+        PrimaryButton("Сканировать комнату", "open-scan", openScan, "camera"),
+        SecondaryButton("Создать вручную", "empty-space-manual", () => { void Router.push(manualSpaceScreen()) }),
+        TextButton("Посмотреть демо-комнату", "open-editor", () => { void openDemo() }),
+      ).style({ gap: space.sm, mt: space.md }),
+      ActionRow("AI-ассистент", "Попробуйте на демо-комнате", "ideas", "open-assistant", openAssistant, true))
+      .style({ pt: space.xl, gap: space.lg, width: "100%", maxWidth: 660, alignSelf: "center" }).named("spaces-empty")]
     if (!hasItems()) return [EmptyState("Ничего не нашлось", "Измените запрос или сбросьте поиск.", "search").named("spaces-no-results")]
     return [
       ErrorState(() => list.error.value),
-      caption("ВАШИ ПРОЕКТЫ"),
+      UIButton(label("ВАШИ ПРОЕКТЫ", 11, color.accent).style({ fontWeight: "600" })).named("spaces-search-toggle")
+        .onClick(() => { showSearch.value = !showSearch.peek() }).style({ alignSelf: "flex-start", minHeight: 20, justifyContent: "center" }),
       CardGrid(list.items.value.map(summary => ProjectCard(summary, () => open(summary)))),
       MoreButton(list, "spaces-more"),
       UIColumn(
@@ -163,16 +173,11 @@ export function spacesPage() {
           if (latest) open(latest)
         }),
       ),
-      demoCard(),
     ]
   }).style({ gap: space.md })
 
-  const screen = UIScreen(UIScrollable(Content(960,
-    UIRow(
-      heading("Пространства").style({ flex: 1, flexShrink: 1 }),
-      IconButton("Новое пространство", "plus", "add-space", () => { void Router.push(newSpaceScreen()) }, color.textPrimary)
-        .style({ borderWidth: 0, backgroundColor: "transparent" }),
-    ).style({ alignItems: "center", gap: space.sm }),
+  const screen = UIScreen(TabHeader("Пространства", "spaceAdd", "add-space", () => { void Router.push(newSpaceScreen()) }),
+    UIScrollable(Content(960,
     UIColumn(
       search,
       ChipRow(sortTitles.map(([key, title]) => FilterChip(title, `spaces-sort-${key}`, () => sort.value === key, () => {
@@ -180,7 +185,7 @@ export function spacesPage() {
         sort.value = key
         void list.reload()
       }))),
-    ).style({ gap: space.sm, display: () => hasItems() || query.value ? "flex" : "none" }),
+    ).style({ gap: space.sm, display: () => showSearch.value || query.value ? "flex" : "none" }),
     body,
   )).named("spaces-scroll").style({ flexGrow: 1 }).onRefresh(refresh))
     .named("spaces").style({ backgroundColor: color.background, pt: "safe-top" })

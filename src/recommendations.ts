@@ -248,17 +248,24 @@ export function recommendationsScreen(source: SceneDocument, current: SceneDocum
       label(`${formatArea(polygonArea(room.floor_polygon_xz))}${context.variantTitle ? ` · ${context.variantTitle}` : ""}`, 11, color.textSecondary))
       .style({ gap: 2, flex: 1, minWidth: 0 }),
       context.changeRoom ? SecondaryButton("Сменить", "assistant-change-room", context.changeRoom).style({ minHeight: 44 }) : null,
-    ).style({ alignItems: "center", gap: space.sm })),
-    chatBubble("assistant", "Расскажите, что хотите улучшить. Учту размеры комнаты и мебели."),
+    ).style({ alignItems: "center", gap: space.sm })).style({ padding: space.xs, borderRadius: 12 }),
+    chatBubble("assistant", "Помогу изменить вашу комнату. Расскажите, что хотите улучшить. Учту размеры комнаты и мебели."),
     UIColumn(
       label("Попробуйте спросить", 16).style({ fontWeight: "600" }),
       caption("Нажмите, чтобы вставить запрос."),
-      ...quickQuestions.map(([goal, title]) => SecondaryButton(title, `recommend-${goal}`, () => {
-        field.value = title
-        input.value = title
-        field.focus()
-      }, "plus", () => busy.value).style({ minHeight: 44 })),
-    ).style({ gap: space.xxs }),
+      ...quickQuestions.map(([goal, title]) => UIButton(UIRow(
+        label(title, 13).style({ flex: 1, flexShrink: 1 }),
+        icon("plus", color.accent, 16),
+      ).style({ width: "100%", alignItems: "center", pointerEvents: "none" }))
+        .named(`recommend-${goal}`).onClick(() => {
+          if (busy.peek()) return
+          field.value = title
+          input.value = title
+          field.focus()
+        }).style({ minHeight: 44, px: 14, borderRadius: 12, backgroundColor: color.surface, borderWidth: 1, borderColor: color.border,
+          justifyContent: "center", $pressed: { opacity: 0.75 } })),
+      label("Предложения можно проверить в редакторе.", 11, color.textSecondary).style({ mt: 6 }),
+    ).style({ gap: 7 }),
     UIColumn(
       SecondaryButton(() => showProtected.value ? "Готово" : "Что оставить на месте", "assistant-protect", () => { showProtected.value = !showProtected.peek() }, "lock"),
       UIRow(movable.map(object => FilterChip(object.name, `assistant-keep-${object.object_id}`,
@@ -267,7 +274,7 @@ export function recommendationsScreen(source: SceneDocument, current: SceneDocum
           protectedIds.value = before.includes(object.object_id) ? before.filter(id => id !== object.object_id) : [...before, object.object_id]
           results.value = []
         }))).style({ display: () => showProtected.value ? "flex" : "none", flexWrap: "wrap", gap: space.xs }),
-    ).style({ gap: space.xs, display: () => movable.length ? "flex" : "none" }),
+    ).style({ gap: space.xs, display: () => movable.length && showProtected.value ? "flex" : "none" }),
     UIColumn(FilterChip("Языковая модель для свободных формулировок", "assistant-model", () => useModel.value,
       () => { useModel.value = !useModel.peek() }), caption("При включении модели LeCodes получит только текст запроса, который не распознали правила."))
       .style({ display: () => hasModel.value ? "flex" : "none", gap: space.xs }),
@@ -284,13 +291,13 @@ export function recommendationsScreen(source: SceneDocument, current: SceneDocum
       .style({ display: () => results.value.length > 1 ? "flex" : "none" }),
   )).style({ flex: 1, keyboardDismissMode: "interactive" })
   const composer = UIColumn(
-    caption(() => useModel.value ? "Модель помогает уточнить цель." : "Режим рекомендаций. Планировщик получает размеры и положения мебели."),
-    UIRow(field.style({ flex: 1, width: undefined, minWidth: 0, enterKey: "send" }),
+    UIRow(field.style({ flex: 1, width: undefined, minWidth: 0, enterKey: "send", minHeight: 44, fontSize: 13, borderWidth: 0 }),
       IconButton("Отправить", "assistantSend", "assistant-send", send, color.surface).style({ width: 48, height: 48, flexShrink: 0,
         borderWidth: 0, backgroundColor: () => input.value.trim() && !busy.value ? color.primary : color.disabled,
         $pressed: { backgroundColor: color.primaryPressed } }))
-      .style({ gap: space.xs, alignItems: "center" }),
-  ).style({ width: "100%", maxWidth: 620, alignSelf: "center", px: space.md, py: space.xs, gap: 4,
+      .style({ gap: 4, alignItems: "center", backgroundColor: color.surface, borderRadius: 12,
+        borderWidth: 1, borderColor: color.border, padding: 3 }),
+  ).style({ width: "100%", maxWidth: 620, alignSelf: "center", px: space.xl, py: space.sm, gap: 4,
     backgroundColor: color.background, borderTopWidth: 1, borderColor: color.border })
   const actions = () => {
     const menu = Dialog("assistant-actions", "Действия ассистента",

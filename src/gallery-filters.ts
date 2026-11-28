@@ -3,7 +3,7 @@ import { Content, DetailScreen, ErrorState, Field, FilterChip, PrimaryButton, Sc
   caption, card, label, roomTypeTitle, roomTypes, space } from "./ui"
 
 export function galleryFiltersScreen(initial: GalleryBounds, initialType: RoomType | null,
-  apply: (bounds: GalleryBounds, roomType: RoomType | null) => void) {
+  apply: (bounds: GalleryBounds, roomType: RoomType | null) => void, favorites = false, toggleFavorites?: () => void) {
   const type = signal(initialType), error = signal("")
   const input = (id: string, placeholder: string, value: number | undefined) =>
     TextField(id, placeholder, { value: value?.toString(), maxLength: 8 }).style({ type: "decimal" })
@@ -29,5 +29,8 @@ export function galleryFiltersScreen(initial: GalleryBounds, initialType: RoomTy
     ErrorState(() => error.value),
     PrimaryButton("Применить фильтры", "gallery-filters-apply", confirm, "check"),
     SecondaryButton("Сбросить", "gallery-filters-reset", () => { apply({}, null); close() }, "refresh"),
+    toggleFavorites ? SecondaryButton(favorites ? "Все публикации" : "Избранное", "gallery-favorites", () => {
+      toggleFavorites(); close()
+    }, "save") : null,
   ), true)
 }

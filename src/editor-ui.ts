@@ -112,7 +112,7 @@ const icons = {
   zoomIn: assetIcon("lucide:zoom-in"), zoomOut: assetIcon("lucide:zoom-out"),
   check: assetIcon("lucide:check"), alert: assetIcon("lucide:circle-alert"), info: assetIcon("lucide:info"),
   share: assetIcon("lucide:share-2"), save: assetIcon("lucide:bookmark"),
-  ideas: assetIcon("lucide:wand-sparkles"), lock: assetIcon("lucide:lock"),
+  ideas: assetIcon("lucide:wand-sparkles"), lock: assetIcon("lucide:lock"), clock: assetIcon("lucide:clock"),
 } as const
 type Glyph = keyof typeof icons
 
@@ -196,7 +196,7 @@ export function topBar(ctl: EditorController) {
     UIRow(
       tool("editor-back", "back", "Назад", () => ctl.back()),
       UIColumn(
-        text(ctl.title, 18, color.textPrimary, "600").named("editor-title").style({ lineClamp: 1 }),
+        text(ctl.title, 21).named("editor-title").style({ lineClamp: 1, fontWeight: "700" }),
         text(() => subtitle(ctl), 13, color.textSecondary).named("editor-subtitle").style({ lineClamp: 1 }),
       ).style({ flex: 1, flexShrink: 1, gap: 2 }),
       UIColumn(action("editor-save", "save", () => ctl.saving.value ? "Сохраняем…" : "Сохранить", () => ctl.askSave(), "primary"))
@@ -212,7 +212,7 @@ export function topBar(ctl: EditorController) {
       UIColumn(action("view-compare", null, "До / После", () => ctl.toggleCompare()))
         .style({ display: shown(() => ctl.mode.value !== "plan") }),
     ).style({ width: () => ctl.wide.value ? 365 : "100%" }),
-  ).style({ ...surfaceStyle, padding: space.xs, gap: space.xs,
+  ).style({ ...surfaceStyle, borderRadius: () => ctl.wide.value ? radius.card : 0, padding: space.xs, px: space.xl, gap: space.xs,
     flexDirection: () => ctl.wide.value ? "row" : "column", alignItems: () => ctl.wide.value ? "center" : "stretch" }))
 }
 
@@ -314,7 +314,7 @@ function blockBox(ctl: EditorController) {
     display: shown(() => !!ctl.block.value) })
 }
 
-function editPanel(ctl: EditorController) {
+function editPanel(ctl: EditorController, openVersions: () => void) {
   const room = () => ctl.doc.value.rooms[0]
   const issues = () => ctl.issues.value
   const roomEstimate = () => !geometryUsable(ctl.source, room())
@@ -323,21 +323,32 @@ function editPanel(ctl: EditorController) {
     : object.physical_kind === "virtual" ? color.accent : null
   const editable = () => !ctl.readOnly
   const estimates = () => estimatedObjects(ctl.doc.value).length
+  const tile = (id: string, title: string, icon: Glyph, run: () => void) =>
+    UIButton(UIColumn(glyph(icon, color.textPrimary), text(title, 11, color.textSecondary, "600"))
+      .style({ gap: space.xs, justifyContent: "center", alignItems: "center", pointerEvents: "none" }))
+      .named(id).onClick(run).style({ flex: 1, height: 70, borderRadius: 12, alignItems: "center", justifyContent: "center",
+        backgroundColor: color.surfaceSecondary, $pressed: { opacity: 0.7 } })
   return UIColumn(
+    UIColumn(UIColumn().style({ width: 44, height: 4, borderRadius: 2, backgroundColor: color.border, alignSelf: "center" }),
+      text(() => ctl.saved.value?.title ?? "Вариант 01", 23).style({ fontWeight: "700" }),
+      text("Выберите предмет на сцене.", 12, color.textSecondary),
+    ).style({ gap: space.xs, pb: space.sm, borderBottomWidth: 1, borderColor: color.border }),
+    editable() ? UIRow(
+      tile("open-catalog", "Добавить", "plus", () => ctl.openCatalog("add")),
+      tile("open-recommendations", "AI", "ideas", () => ctl.openRecommendations()),
+      tile("open-editor-versions", "Версии", "clock", openVersions),
+      tile("open-room-dimensions", "Размеры", "ruler", () => ctl.askRoomReview()),
+    ).style({ gap: space.xs }) : null,
     text(() => `Оценённых предметов: ${estimates()}. Они отмечены жёлтой точкой.`, 13, color.warning)
       .style({ display: shown(() => estimates() > 0) }),
     UIRow(() => room().objects.map(object => chip(`object-${object.object_id}`, () => object.name,
       () => ctl.selected.value === object.object_id, () => ctl.select(object.object_id), () => marker(object))))
       .style({ gap: space.xs, flexWrap: "wrap" }),
-    editable() ? UIRow(action("open-catalog", "plus", "Мебель", () => ctl.openCatalog("add")),
-      action("open-recommendations", "ideas", "Ассистент", () => ctl.openRecommendations()),
-      action("open-openings", null, "Двери и окна", () => ctl.openOpenings())).style({ gap: 6, flexWrap: "wrap" }) : null,
+    editable() ? action("open-openings", null, "Двери и окна", () => ctl.openOpenings()).style({ alignSelf: "flex-start" }) : null,
     UIColumn(
       text("Размеры комнаты — оценка. Проверьте их и подтвердите.", 13, color.warning),
       action("confirm-room", "check", "Сверить контур и размеры", () => ctl.askRoomReview()),
     ).style({ gap: space.xs, display: shown(() => roomEstimate() && editable()) }),
-    text("Выберите предмет в списке или на плане.", 14, color.textSecondary)
-      .style({ display: shown(() => !ctl.selected.value) }),
     selectedCard(ctl),
   ).style({ gap: space.sm })
 }
@@ -351,7 +362,7 @@ function editFooter(ctl: EditorController) {
         tool("undo", "undo", "Отменить", () => ctl.undo()).style({ opacity: () => ctl.history.value.undo ? 1 : 0.4 }),
         tool("redo", "redo", "Вернуть", () => ctl.redo()).style({ opacity: () => ctl.history.value.redo ? 1 : 0.4 }),
       ).style({ gap: space.xs, flexShrink: 0 }),
-      UIColumn(action("plan", "route", "Как переставить", () => ctl.requestPlan(), "primary"))
+      UIColumn(action("plan", "right", "Рассчитать перестановку", () => ctl.requestPlan(), "primary").style({ minHeight: 52 }))
         .style({ flex: () => ctl.wide.value ? undefined : 1, width: () => ctl.wide.value ? "100%" : undefined }),
     ).style({ gap: space.xs, alignItems: () => ctl.wide.value ? "stretch" : "center",
       flexDirection: () => ctl.wide.value ? "column" : "row", px: space.md, pb: space.md, display: shown(() => !ctl.readOnly) }),
@@ -407,12 +418,12 @@ function planPanel(ctl: EditorController) {
   ).style({ gap: space.sm })
 }
 
-export function mainPanel(ctl: EditorController) {
+export function mainPanel(ctl: EditorController, openVersions: () => void) {
   // one scroll area per mode, so switching modes never lands in the middle of another list
   const area = (content: UINode, mode: "edit" | "compare" | "plan") =>
-    UIScrollable(UIColumn(content).style({ padding: space.md })).style({ flex: 1, display: shown(() => ctl.mode.value === mode) })
+    UIScrollable(UIColumn(content).style({ px: space.xl, py: space.sm })).style({ flex: 1, display: shown(() => ctl.mode.value === mode) })
   return UIColumn(
-    area(editPanel(ctl), "edit"),
+    area(editPanel(ctl, openVersions), "edit"),
     area(comparePanel(ctl), "compare"),
     area(planPanel(ctl), "plan"),
     editFooter(ctl),

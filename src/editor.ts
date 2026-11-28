@@ -186,17 +186,21 @@ class Editor implements EditorController {
   private buildWidgets() {
     const panelHeight = () => {
       const compact = this.mode.value === "edit" && !this.selected.value && !this.block.value
-      return Math.round(compact ? Math.min(290, Math.max(250, device.height * 0.3))
+      return Math.round(compact ? Math.min(300, Math.max(250, device.height * 0.36))
         : Math.min(430, Math.max(280, device.height * 0.42)))
     }
     const barBottom = signal(0)
     const side = (height: () => number) => ({
-      left: () => this.wide.value ? undefined : 12, right: () => this.wide.value ? 16 : 12, bottom: "safe-bottom" as const, pb: 8,
+      left: () => this.wide.value ? undefined : 0, right: () => this.wide.value ? 16 : 0, bottom: "safe-bottom" as const, pb: 0,
       top: () => this.wide.value ? Math.max(96, barBottom.value + 12) : undefined, width: () => this.wide.value ? 274 : undefined,
       height: () => this.wide.value ? undefined : height(),
     })
-    const bar = UIWidget(topBar(this)).style({ top: "safe-top", left: 12, right: 12, pt: 8 })
-    const panel = UIWidget(mainPanel(this)).style({ ...side(panelHeight), display: () => this.catalog.value === "closed" ? "flex" : "none" })
+    const bar = UIWidget(topBar(this)).style({ top: "safe-top", left: () => this.wide.value ? 12 : 0, right: () => this.wide.value ? 12 : 0 })
+    const panel = UIWidget(mainPanel(this, () => {
+      if (!this.input.space_id) { this.toggleCompare(); return }
+      void getSpace(this.input.space_id, true).then(detail => { void Router.push(spaceHistoryScreen(detail)) },
+        () => toast("Не удалось открыть историю"))
+    })).style({ ...side(panelHeight), display: () => this.catalog.value === "closed" ? "flex" : "none" })
     const sheet = UIWidget(catalogSheet(this)).style({ ...side(() => Math.round(device.height * 0.62)),
       display: () => this.catalog.value === "closed" ? "none" : "flex" })
     const spaceId = this.input.space_id
