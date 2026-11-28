@@ -10,6 +10,7 @@ End to end = upload start to the first poll (50 ms apart) that sees the scan fin
 | --- | --- | --- | --- | --- | --- | --- |
 | GPU, Seg Medium 0.35, worker-only via tunnel | 252 / 379 ms | 706 / 788 | 1297 / 1365 | 1679 / 1898 | 170 / 1431 ms | 0 of 20 |
 | same, 60 sequential scans, API with the transport fix | 311 / 758 ms | 754 / 1022 | 1443 / 1867 | 1855 / 2200 | 197 / 1381 ms | 0 of 60 |
+| same, next 148 sequential scans | 293 / 405 ms | 692 / 1281 | 1344 / 1715 | 1814 / 2552 | 179 / 1430 ms | 0 of 148 |
 | GPU, Seg Nano 0.35 | 261 / 348 ms | 765 / 827 | 1251 / 1299 | 1744 / 1966 | 182 / 1359 ms | 0 of 20 |
 | GPU, Seg Medium + extended pass, gate v3 | 351 / 525 ms | 1005 / 1132 | 1763 / 1809 | 2439 / 2590 | 227 / 1990 ms | 0 of 20 |
 | CPU fallback, Seg Nano, 4 threads, GPU side down | 545 / 566 ms | 1652 / 1678 | 3358 / 3560 | 4562 / 4794 | 454 / 4089 ms | 0 of 8 |
@@ -21,12 +22,12 @@ Memory (nvidia-smi process memory includes the CUDA context and the caching allo
 
 | Profile | GPU process peak | Worker container peak RSS |
 | --- | --- | --- |
-| Seg Medium | 1208 MiB (20 scans), 1382 MiB (after 90 scans) | 1948 / 1968 MiB |
+| Seg Medium | 1208 MiB (20 scans), 1382 MiB (after 90 and after 238 scans) | 1948 / 1968 / 2042 MiB |
 | Seg Nano | 1266 MiB | 1869 MiB |
 | Seg Medium + extended | 2144 MiB | 1990 MiB |
 | CPU worker (Nano) | - | 1223 MiB |
 
-Growth over the 60-scan run (the worker process had already served 30 scans): GPU process 1368 to 1382 MiB, container RSS 1904 to 1968 MiB (+64 MiB, 3%), counters 90 succeeded, 0 failed, 0 out of memory. The first 20-30 scans after a start raise both by 200-400 MiB while the allocator reaches the largest (8-photo) shapes; after that the GPU figure is flat. The small RSS growth was not investigated further; a longer run would tell whether it levels off.
+Growth over long runs: the first 20-30 scans after a start raise the GPU process figure and the container RSS by 200-400 MiB while the allocator reaches the largest (8-photo) shapes. After that, over 60 scans the GPU process went 1368 to 1382 MiB and RSS 1904 to 1968 MiB; over the next 148 scans the total GPU memory stayed at 1400 MiB and the RSS maximum per fifth of the run was 1968, 2017, 2036, 2040, 2042 MiB, so the growth shrinks towards zero. Worker counters after all 238 scans of this process: 238 succeeded, 0 failed, 0 out of memory. The 148-scan run's p95 values for 3 and 8 photos (1.28 s, 2.55 s) are higher than in the shorter runs; the server is shared with CI jobs, and the cause of these outliers was not investigated.
 
 Cold start (container recreated, weights on disk): worker ready after 7.5 s (Nano), 7.7 s (Medium), 8.5 s (Medium + extended), including a 1.6-1.7 s warm-up scan; Docker's health check runs every 10 s, so `healthy` came 12.3-18.8 s after the recreate. CPU worker: 19.4 s from start to healthy.
 
