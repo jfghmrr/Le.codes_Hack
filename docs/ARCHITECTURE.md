@@ -22,7 +22,7 @@ Rust API (Axum, Tokio, SQLx)  ── internal HTTP + worker key ──►  Pytho
 | Shared scene core | `src/scene/*` | v2 validation, footprint geometry and SAT, proposal conversion, demo scene | integrated and tested |
 | Rust API | `backend/` | auth by token, scan upload and validation, durable jobs, previews, retention, proposal validation, planner | real local photo flow and PostgreSQL integration tests passed |
 | CV worker | `ai-engine/movelogic_cv/` | decode and EXIF, masks, depth, per-photo geometry, registration, fusion | both pinned models ran on a real photo locally; accuracy on measured rooms remains open |
-| Contracts | `contracts/` | JSON Schemas, conventions, golden fixtures shared by TS, Rust and Python | v2 committed |
+| Contracts | `contracts/` | JSON Schemas, conventions, golden fixtures shared by TS, Rust and Python | v2 in production; SceneProposal v3 (extended categories) implemented in all three runtimes, off by default |
 
 ## Decisions
 
@@ -33,6 +33,7 @@ Rust API (Axum, Tokio, SQLx)  ── internal HTTP + worker key ──►  Pytho
 - **Rust owns scan jobs, Python owns pixels.** Jobs are durable in PostgreSQL (claim with `FOR UPDATE SKIP LOCKED`, leases, bounded retries) so a restart does not lose a scan. The worker is internal, authenticated by a shared key, and processes one job at a time.
 - **CV without sensors.** The SDK camera returns only a JPEG (no intrinsics, pose or depth). Intrinsics come from EXIF `FocalLengthIn35mmFilm` or an assumed 26 mm equivalent; scale comes from a metric depth model and is reported as unverified until the person gives one real length. ARScene (planes, hit tests, `captureFrame`) is a later option that needs a device test.
 - **One coordinate convention everywhere** (contracts/README.md), with golden fixtures checked by each runtime.
+- **Extended categories are a negotiated contract version.** SceneProposal v3 adds canonical categories, v2 labels, subtypes and visual models. The Rust API is the gateway: it stores what the worker answered and down-converts v3 to v2 for every client that did not send `?proposal_version=3` (`backend/src/schema/proposal.rs` `serve`). A query parameter was chosen over a header because it needs no CORS preflight and an older API ignores it; it is read at request time, so a capture field (which an older API's strict parser would reject) is not needed. The worker is asked with a header only when `MOVELOGIC_CV_PROPOSAL_VERSION=3`. `ai-engine/movelogic_cv/contract.py` mirrors the down-conversion. The app's flag `EXTENDED_PROPOSALS_ENABLED` is off.
 - **Assistant and planner.** The assistant maps text and quick actions to supported goals, generates drafts with the shared scene core and calls the Rust planner. `src/server/assistant.server.ts` can use the LeCodes model to classify a phrase. Both the project owner and the signed-in user must enable it. The planner remains the gate for all proposed routes.
 - **Pretrained models only for now.** RF-DETR Seg Nano (Apache-2.0) and Depth Anything V2 Metric Indoor Small (Apache-2.0). Weights are pinned in `ai-engine/models.json` (URL, size, checksum) and fetched before the worker starts (`fetch_models.py`), never during a scan. Production runs Seg Nano on CPU. Stage C measured RF-DETR Seg Small/Medium/Large on the RTX 4090 and picked Seg Medium at 0.35 as the GPU candidate (`ai-engine/bench/results/detector-stage-c-2026-11-28.md`); it is selectable with `MOVELOGIC_SEG_MODEL` but not enabled anywhere. Seg XLarge/2XLarge are not used: rf-detr's README and FAQ word their licence differently (`models.json` `excluded`).
 - **CPU runtime on Linux x86-64.** The worker runs inference on the CPU, and the dependency lock selects CPU builds of PyTorch and torchvision on this deployment target. The Docker image skips the uv download cache.
@@ -49,6 +50,7 @@ Rust API (Axum, Tokio, SQLx)  ── internal HTTP + worker key ──►  Pytho
 | `registration.py` | SIFT + mutual ratio matching, depth-lifted 3D points, 2-point RANSAC similarity between floor frames, essential-matrix yaw blended into each pair's rotation, spanning tree of photos |
 | `fusion.py` | association across photos (Hungarian, one observation per photo per object), merging, wall votes |
 | `pipeline.py` | stages, world frame (walls on axes, inner corner at the origin), optional room-size rescale, SceneProposal assembly |
+| `contract.py` | SceneProposal v3: `X-MoveLogic-Proposal-Version` parsing, version rules, v3 → v2 down-conversion (mirror of the Rust API) |
 | `api.py` | `/health`, `/v2/reconstruct`, `/v2/progress/{job_id}` |
 
 ## Storage and retention

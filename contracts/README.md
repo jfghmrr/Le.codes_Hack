@@ -43,6 +43,7 @@ A detector score (`category_confidence`) is not a probability of correct geometr
 |---|---|
 | `scan-capture.schema.json` | app → Rust (`capture` part of `POST /api/v2/scans`) |
 | `scene-proposal.schema.json` | Python → Rust → app (`result` of a ready scan) |
+| `scene-proposal-v3.schema.json` | the same, opt-in: extended furniture categories (see [Extended categories](#extended-categories-sceneproposal-v3)) |
 | `scene-document.schema.json` | app ↔ LeCodes server functions (stored scene and variants), app → Rust planner input source |
 | `scan-status.schema.json` | Rust → app (`GET /api/v2/scans/{id}`) |
 
@@ -53,7 +54,7 @@ All routes except `/health` and `/ready` require `Authorization: Bearer <token>`
 | Route | Behaviour |
 |---|---|
 | `POST /api/v2/scans` | multipart: part `capture` (JSON, first), then 1–8 parts `frame` with file name equal to `frame_id`, in `frames` order. JPEG, PNG or WebP, at most 12 MiB each and 64 MiB in total. Answers `202` with a `ScanStatus` (`queued`). A repeated `request_id` from the same owner returns the existing scan; a different payload under the same `request_id` is `409`. |
-| `GET /api/v2/scans/{scan_id}` | `ScanStatus`. Another owner's scan is `404`. |
+| `GET /api/v2/scans/{scan_id}` | `ScanStatus`. Another owner's scan is `404`. `?proposal_version=3` asks for SceneProposal v3 (also accepted by `POST /api/v2/scans` and `.../cancel`). |
 | `POST /api/v2/scans/{scan_id}/cancel` | Queued: cancelled. Running: the result is discarded when the worker finishes. |
 | `DELETE /api/v2/scans/{scan_id}` | Deletes frames, previews and the result. `204`. |
 | `POST /api/v2/scans/claim` | Token with `uid`: scans of the same `sid` without a `uid` get this `uid`. Answers `{"claimed": n}`. |
@@ -76,3 +77,48 @@ signature = base64url(HMAC-SHA256(MOVELOGIC_API_SECRET, "mlt1." + payload))
 ```
 
 Lifetime 15 minutes; the app refreshes it one minute before expiry. Rust rejects a bad signature, a wrong `aud`, `exp` in the past or `iat` more than 60 s in the future. A resource belongs to its creator's `uid` when present, otherwise to `sid`. A request may access it when `uid` matches, or `sid` matches and the resource has no `uid`. After sign-in the app calls `claim` so guest scans move to the account.
+
+## Extended categories (SceneProposal v3)
+
+SceneProposal v2 knows four detected categories (`chair`, `sofa`, `bed`, `table`) and its validators reject anything else, so a new class must never reach a client that did not ask for it. v3 (`scene-proposal-v3.schema.json`, fixture `fixtures/scene-proposal-v3.valid.json`) is v2 with these changes and no others:
+
+| Field | On | Meaning |
+|---|---|---|
+| `schema_version` | proposal | `3` |
+| `category` | observation, object | canonical category, the SceneDocument enum: `sofa`, `armchair`, `chair`, `table`, `desk`, `bed`, `wardrobe`, `dresser`, `nightstand`, `shelf`, `unknown`. `unknown` is a geometric obstacle whose class is not a SceneDocument category (a television, a refrigerator, an unrecognised item); it has a box and estimated dimensions like any other object |
+| `v2_category` | observation, object | required, nullable: the v2 category the v2 detector gave the same item, `null` when v2 has no class for it |
+| `subtype` | observation, object | optional, open vocabulary `^[a-z][a-z0-9_]{0,31}$`, for example `coffee_table`, `cabinet`, `bookshelf`, `television`, `refrigerator`, `other_furniture`, `obstacle`. A client names an unknown subtype by its category |
+| `visual_model` | object | optional id: a suggested editor asset (`src/catalog.ts` `asset_id`) of the same category. Visual only, it never changes `dimensions` or the footprint |
+
+Rule beyond the schema shape (also stated in the schema with `if`/`then`): a canonical v2 category keeps its own v2 label or none (`table` → `table` or `null`, never `chair`). Other categories may carry the v2 label of the same instance: an armchair that v2 saw as a chair or sofa, a desk seen as a table, a stool seen as a chair. Nothing in a proposal is measured or confirmed; geometry statuses stay `prior`, `estimated` or `partial`, and a detector score says nothing about geometry.
+
+### Negotiation
+
+- App → Rust: `?proposal_version=N` on `GET /api/v2/scans/{id}`, `POST /api/v2/scans` and `POST /api/v2/scans/{id}/cancel`. Absent or `2`: v2. `3` or higher: v3 (the highest version the server has, up to the request). Anything other than an integer of up to four digits ≥ 2 is `400 INVALID_INPUT`. A query parameter needs no CORS preflight, and an API that predates v3 ignores it and answers v2. The answer's `result.schema_version` says which version came back; a client that asked for v3 accepts v2 too.
+- Rust → worker: header `X-MoveLogic-Proposal-Version: 3`, sent only when `MOVELOGIC_CV_PROPOSAL_VERSION=3` (default `2`: the worker is asked exactly as before). The worker may answer v3 only when asked; Rust fails a job whose worker answered v3 unasked (`INTERNAL`, "schema_version 3 was not asked for"), so with the default every stored result is v2.
+- Rust stores what the worker answered (v2 or v3), after checking both the proposal and its v2 down-conversion. The down-conversion therefore cannot fail when a result is read.
+
+### Down-conversion v3 → v2
+
+One implementation in production: `backend/src/schema/proposal.rs` (`downgrade`, `serve`), run when a stored v3 result is read by a client that did not ask for v3. `ai-engine/movelogic_cv/contract.py` (`to_v2`, `for_version`) is the same algorithm for the worker and tests. The golden v3 fixture down-converts to exactly `fixtures/scene-proposal.valid.json` in both.
+
+1. Objects with `v2_category: null` are dropped.
+2. Observations are kept when they have a v2 label and do not belong to a dropped object.
+3. A kept object lists only its kept observations and is dropped when none is left; `frames_seen` becomes the number of distinct frames of the kept observations when its list changed.
+4. Warnings about a dropped object are dropped. When no object is left and there is no `no_objects` warning, one is added, as the v2 pipeline does (only while fewer than 64 warnings exist).
+5. Each kept item takes its v2 label as `category` and loses `v2_category`, `subtype` and `visual_model`. Frames, room, calibration, pipeline, `level` and `quality` are unchanged.
+
+An item is never relabelled with another category: it keeps the label v2 gave it, or it is dropped.
+
+### App
+
+`src/scene/validate.ts` `EXTENDED_PROPOSALS_ENABLED` is `false` in the shipped app: it sends no `proposal_version` and rejects v3. With the flag on, `src/api/rust.ts` adds `?proposal_version=3`, the validators accept v2 and v3, and `proposalToDraft` keeps the canonical category, names an object by its subtype when the app knows it (else by its category), records a `visual_model` as `asset_id` only when it is a catalog asset of the same category, and maps `unknown` to mobility `unknown`, `physical_kind: "existing"`, with the proposal's `geometry_status` and uncertainty unchanged. A category string the app does not know becomes `unknown` and never stops the conversion. The current editor draws objects by category; `asset_id` on an existing object is stored but not drawn.
+
+### Deploy order and rollback
+
+1. Deploy the Rust API with v3 support; keep `MOVELOGIC_CV_PROPOSAL_VERSION=2`. Nothing changes for any client.
+2. Deploy the worker that can build v3. It must answer v2 unless the request carries the header (`contract.for_version(proposal, contract.requested_version(header))`); the worker on this branch does not build v3 yet.
+3. With the owner's permission, set `MOVELOGIC_CV_PROPOSAL_VERSION=3`. v2 clients still get v2 (down-converted by Rust).
+4. Release the app with `EXTENDED_PROPOSALS_ENABLED = true`, after checking it against the deployed API.
+
+Rollback: app flag off (back to v2 at once, the API keeps down-converting), then `MOVELOGIC_CV_PROPOSAL_VERSION=2` (new results are v2 again). Rolling the Rust binary back to a version without v3 support is safe only when no stored result is v3, because an old binary serves stored results unchanged: check `SELECT count(*) FROM scan_jobs WHERE result->>'schema_version' = '3';` (results expire with their scan after 7 days). Stored SceneDocuments are not affected: they stay SceneDocument v2, whose category enum already has every canonical category.
