@@ -37,11 +37,30 @@ import numpy as np  # noqa: E402
 
 from movelogic_cv.priors import COCO_TO_CATEGORY  # noqa: E402
 
-CLASSES = ["chair", "sofa", "bed", "table"]  # benchmark category ids 1..4
+# Class sets: COCO class name → benchmark label. "indoor4" is the default and the v2 contract's four categories;
+# "indoor6" adds the COCO classes tv and refrigerator (stage E: extended categories). Both use the same split salt,
+# so an image is val or test in both benchmarks alike.
+CLASS_SETS = {
+    "indoor4": dict(COCO_TO_CATEGORY),
+    "indoor6": {**COCO_TO_CATEGORY, "tv": "television", "refrigerator": "refrigerator"},
+}
+NAME_MAP = CLASS_SETS["indoor4"]
+CLASSES = ["chair", "sofa", "bed", "table"]  # benchmark category ids 1..n
 CLASS_ID = {name: i + 1 for i, name in enumerate(CLASSES)}
 SPLIT_SALT = "coco-indoor4-v1"
 DEFAULT_MANIFEST = HERE / "manifests" / "coco-indoor4-v1.jsonl"
 SWEEP = (0.2, 0.3, 0.35, 0.4, 0.5, 0.6)
+
+
+def use_class_set(name: str) -> None:
+    """Switch the module to a class set (labels, ids, default manifest). Called once, before anything else runs."""
+    global NAME_MAP, CLASSES, CLASS_ID, DEFAULT_MANIFEST
+    if name not in CLASS_SETS:
+        raise ValueError(f"class set must be one of {sorted(CLASS_SETS)}, got {name!r}")
+    NAME_MAP = CLASS_SETS[name]
+    CLASSES = list(dict.fromkeys(NAME_MAP.values()))
+    CLASS_ID = {label: i + 1 for i, label in enumerate(CLASSES)}
+    DEFAULT_MANIFEST = HERE / "manifests" / f"coco-{name}-v1.jsonl"
 
 
 def sha256_file(path: Path) -> str:
@@ -59,8 +78,8 @@ def split_of(image_id: int) -> str:
 
 
 def coco_category_map(coco_json: dict) -> dict[int, str]:
-    """COCO category id → contract category, by category *name* (never by index)."""
-    return {c["id"]: COCO_TO_CATEGORY[c["name"]] for c in coco_json["categories"] if c["name"] in COCO_TO_CATEGORY}
+    """COCO category id → benchmark label of the active class set, by category *name* (never by index)."""
+    return {c["id"]: NAME_MAP[c["name"]] for c in coco_json["categories"] if c["name"] in NAME_MAP}
 
 
 # ---- manifest ---------------------------------------------------------------------------------------------
@@ -490,7 +509,7 @@ def make_segmenter(args, threshold: float):
 
     return Segmenter(threshold=threshold, device=resolve_device(args.device), model=args.model,
                      precision=args.precision, dedup_iou=args.dedup_iou or None, antialias=args.antialias,
-                     resolution=args.resolution or None)
+                     resolution=args.resolution or None, class_map=None if NAME_MAP == COCO_TO_CATEGORY else NAME_MAP)
 
 
 def run(args) -> None:
@@ -585,8 +604,9 @@ def run(args) -> None:
     support = {c: sum(1 for i in per_image_dets for g in gts_by_image[i] if g["category"] == c and not g["iscrowd"])
                for c in CLASSES}
     result = {
-        "benchmark": "coco-indoor4-v1",
-        "scope": "COCO val2017 single-image detection/segmentation for the 4 contract classes; "
+        "benchmark": manifest_path.stem,
+        "classes": CLASSES,
+        "scope": f"COCO val2017 single-image detection/segmentation for {len(CLASSES)} classes; "
                  "not room-level accuracy, not geometry",
         "git_sha": args.git_sha or _git_sha(),
         "manifest": {"path": str(manifest_path.name), "sha256": sha256_file(manifest_path), "split": args.split,
@@ -735,10 +755,10 @@ def main() -> None:
     sub = parser.add_subparsers(dest="command", required=True)
     m = sub.add_parser("manifest")
     m.add_argument("--coco", required=True)
-    m.add_argument("--out", default=str(DEFAULT_MANIFEST))
+    m.add_argument("--out", default="")
     r = sub.add_parser("run")
     r.add_argument("--coco", required=True)
-    r.add_argument("--manifest", default=str(DEFAULT_MANIFEST))
+    r.add_argument("--manifest", default="")
     r.add_argument("--split", choices=("val", "test", "all"), required=True)
     add_segmenter_args(r)
     r.add_argument("--threshold", type=float, default=0.35, help="production operating point")
@@ -762,7 +782,7 @@ def main() -> None:
     b = sub.add_parser("bootstrap", help="paired image bootstrap of mask AP between saved runs (first = reference)")
     b.add_argument("dets", nargs="+")
     b.add_argument("--coco", required=True)
-    b.add_argument("--manifest", default=str(DEFAULT_MANIFEST))
+    b.add_argument("--manifest", default="")
     b.add_argument("--split", choices=("val", "test"), default="val")
     b.add_argument("--resamples", type=int, default=200)
     b.add_argument("--seed", type=int, default=0)
@@ -770,7 +790,7 @@ def main() -> None:
     o = sub.add_parser("ops", help="fine threshold grid on a saved run and the stage C threshold rule")
     o.add_argument("dets")
     o.add_argument("--coco", required=True)
-    o.add_argument("--manifest", default=str(DEFAULT_MANIFEST))
+    o.add_argument("--manifest", default="")
     o.add_argument("--split", choices=("val", "test"), default="val")
     o.add_argument("--reference", required=True, help="result JSON of the reference run (E00)")
     o.add_argument("--reference-threshold", type=float, default=0.35)
@@ -782,9 +802,16 @@ def main() -> None:
     p.add_argument("a")
     p.add_argument("b")
     p.add_argument("--threshold", type=float, default=0.35)
+    for sp in (m, r, c, b, o):
+        sp.add_argument("--class-set", default="indoor4", choices=sorted(CLASS_SETS),
+                        help="indoor4 (default, the v2 categories) or indoor6 (+ tv, refrigerator)")
     args = parser.parse_args()
+    if getattr(args, "class_set", "indoor4") != "indoor4":
+        use_class_set(args.class_set)
+    if hasattr(args, "manifest") and not args.manifest:
+        args.manifest = str(DEFAULT_MANIFEST)
     if args.command == "manifest":
-        build_manifest(Path(args.coco), Path(args.out))
+        build_manifest(Path(args.coco), Path(args.out or DEFAULT_MANIFEST))
     elif args.command == "run":
         run(args)
     elif args.command == "ops":
