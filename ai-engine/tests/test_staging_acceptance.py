@@ -153,3 +153,25 @@ def test_run_series_records_checks_timings_and_refusals(tmp_path):
     refused = acc.run_series(FakeClient(fixture("gpu-3f.v2.json"), None, refuse_size=1), sets[:1], v2_schema, v3_schema,
                              ask_v3=False)
     assert refused[0]["state"] == "refused" and refused[0]["error"]["code"] == "PHOTO_LIMIT"
+
+
+def test_parse_samples_and_peaks():
+    text = ("100 gpu_used_mib=988 apps=391045,970; mem=w=1.488GiB/8GiB;api=9.152MiB/62.78GiB;\n"
+            "103 gpu_used_mib=1386 apps=391045,1368; mem=w=1.862GiB/8GiB;api=512KiB/62.78GiB;\n"
+            "106 gpu_used_mib=9 apps= mem=api=19.25MiB/62.78GiB;\n")
+    samples = acc.parse_samples(text)
+    assert [s["t"] for s in samples] == [100, 103, 106]
+    assert samples[0]["gpu_process_mib"] == {"391045": 970} and samples[2]["gpu_process_mib"] == {}
+    assert samples[1]["container_mib"] == {"w": round(1.862 * 1024, 1), "api": 0.5}
+    peaks = acc.resource_peaks(samples)
+    assert peaks["gpu_used_mib_max"] == 1386 and peaks["gpu_process_mib_max"] == 1368
+    assert peaks["container_mib_max"] == {"api": round(19.25, 1), "w": round(1.862 * 1024, 1)}
+
+
+def test_content_totals_sum_ready_scans_only():
+    v2 = acc.summarize_proposal(fixture("gpu-3f.v2.json"))
+    rows = [{"state": "ready", "v2": v2}, {"state": "ready", "v2": v2}, {"state": "refused"}]
+    totals = acc.content_totals(rows)
+    assert totals["objects"] == 2 * v2["objects"]
+    assert sum(totals["categories"].values()) == totals["objects"] == sum(totals["geometry_status"].values())
+    assert totals["quality"] == {v2["quality"]: 2}

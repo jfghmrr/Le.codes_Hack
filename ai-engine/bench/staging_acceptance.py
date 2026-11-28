@@ -25,6 +25,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import struct
 import sys
 import time
@@ -248,6 +249,48 @@ def series_summary(rows: list[dict]) -> dict:
                                  "worker_ms": stats([r["worker_ms"] for r in ready]),
                                  "upload_ms": stats([r["upload_ms"] for r in ready])}
     return out
+
+
+def mib(text: str) -> float:
+    """docker stats sizes such as 857.4MiB, 1.922GiB or 512KiB, in MiB."""
+    number, unit = re.fullmatch(r"([0-9.]+)\s*([KMG]i?B|B)", text.strip()).groups()
+    return float(number) * {"B": 1 / 2**20, "KiB": 1 / 1024, "kB": 1 / 1024, "MiB": 1, "MB": 1, "GiB": 1024, "GB": 1024}[unit]
+
+
+def parse_samples(text: str) -> list[dict]:
+    """Lines of deploy/staging/sample-resources.sh: time, total GPU memory, per-process GPU memory, container memory."""
+    out = []
+    for line in text.splitlines():
+        fields = dict(part.split("=", 1) for part in line.split()[1:] if "=" in part)
+        apps = [a.split(",") for a in fields.get("apps", "").split(";") if "," in a]
+        mem = dict(m.split("=", 1) for m in fields.get("mem", "").split(";") if "=" in m)
+        out.append({"t": int(line.split()[0]), "gpu_used_mib": int(fields["gpu_used_mib"]),
+                    "gpu_process_mib": {pid: int(used) for pid, used in apps},
+                    "container_mib": {name: round(mib(usage.split("/")[0]), 1) for name, usage in mem.items()}})
+    return out
+
+
+def resource_peaks(samples: list[dict]) -> dict:
+    containers = sorted({name for s in samples for name in s["container_mib"]})
+    return {"samples": len(samples),
+            "gpu_used_mib_max": max((s["gpu_used_mib"] for s in samples), default=None),
+            "gpu_process_mib_max": max((v for s in samples for v in s["gpu_process_mib"].values()), default=None),
+            "container_mib_max": {c: max(s["container_mib"].get(c, 0) for s in samples) for c in containers}}
+
+
+def content_totals(rows: list[dict], view: str = "v2") -> dict:
+    """Objects found over a series: categories, geometry statuses and support, summed over the ready scans."""
+    totals = {"objects": 0, "categories": Counter(), "geometry_status": Counter(), "support": Counter(),
+              "quality": Counter()}
+    for row in rows:
+        if view not in row:
+            continue
+        summary = row[view]
+        totals["objects"] += summary["objects"]
+        for key in ("categories", "geometry_status", "support"):
+            totals[key].update(summary[key])
+        totals["quality"][summary["quality"]] += 1
+    return {k: dict(sorted(v.items())) if isinstance(v, Counter) else v for k, v in totals.items()}
 
 
 def main() -> None:
