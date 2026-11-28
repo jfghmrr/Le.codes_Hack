@@ -117,7 +117,7 @@ An item is never relabelled with another category: it keeps the label v2 gave it
 ### Deploy order and rollback
 
 1. Deploy the Rust API with v3 support; keep `MOVELOGIC_CV_PROPOSAL_VERSION=2`. Nothing changes for any client.
-2. Deploy the worker that can build v3. It must answer v2 unless the request carries the header (`contract.for_version(proposal, contract.requested_version(header))`); the worker on this branch does not build v3 yet.
+2. Deploy the worker that can build v3. It must answer v2 unless the request carries the header (`contract.for_version(proposal, contract.requested_version(header))`); the worker on this branch does this (`movelogic_cv/api.py`), and it builds v3 only when `MOVELOGIC_EXTENDED_CATEGORIES=1` as well; real worker answers in both versions are in `fixtures/worker/` (checked by Python, Rust and TypeScript).
 3. With the owner's permission, set `MOVELOGIC_CV_PROPOSAL_VERSION=3`. v2 clients still get v2 (down-converted by Rust).
 4. Release the app with `EXTENDED_PROPOSALS_ENABLED = true`, after checking it against the deployed API.
 
