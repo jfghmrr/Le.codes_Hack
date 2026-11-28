@@ -414,6 +414,8 @@ def parity(path_a: str, path_b: str, threshold: float) -> dict:
             "mean_mask_iou": _r(np.mean(ious_mask)) if ious_mask else None,
             "min_mask_iou": _r(np.min(ious_mask)) if ious_mask else None,
             "mean_box_iou": _r(np.mean(ious_box)) if ious_box else None,
+            "median_score_abs_diff": _r(np.median(score_diff), 5) if score_diff else None,
+            "p95_score_abs_diff": _r(np.percentile(score_diff, 95), 5) if score_diff else None,
             "max_score_abs_diff": _r(np.max(score_diff), 5) if score_diff else None}
 
 

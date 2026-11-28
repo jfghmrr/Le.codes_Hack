@@ -43,7 +43,7 @@ Rust API (Axum, Tokio, SQLx)  ── internal HTTP + worker key ──►  Pytho
 | Module | Role |
 |---|---|
 | `imageio.py` | sniff JPEG/PNG/WebP, decode with pixel limit, EXIF orientation, focal length → intrinsics, sharpness/brightness flags, near-duplicate hash |
-| `models.py` | RF-DETR adapter (masks, COCO → category, duplicate suppression), depth adapter (planar Z in metres), mask → polygon |
+| `models.py` | worker model settings from env (device, RF-DETR Seg variant, threshold), RF-DETR adapter (masks, COCO name → category, duplicate suppression), depth adapter (planar Z in metres), mask → polygon |
 | `geometry.py` | back-projection, normals, floor RANSAC (lowest supported horizontal plane), Manhattan walls, ceiling, object boxes with prior completion, floor contact fallback |
 | `registration.py` | SIFT + mutual ratio matching, depth-lifted 3D points, 2-point RANSAC similarity between floor frames, spanning tree of photos |
 | `fusion.py` | association across photos (Hungarian, one observation per photo per object), merging, wall votes |
@@ -55,6 +55,7 @@ Rust API (Axum, Tokio, SQLx)  ── internal HTTP + worker key ──►  Pytho
 - Platform DB (LeCodes): users, spaces (source scene JSON), variants, publications, likes, favorites, comments, reports.
 - PostgreSQL (Rust): scan jobs and results. Original photos on a private volume are deleted when a job ends; previews and results expire after 7 days.
 - Model weights: `MOVELOGIC_MODEL_DIR` (default `~/.cache/movelogic-models`), outside Git.
+- Benchmarks: `ai-engine/bench/` (synthetic geometry, real rooms, COCO indoor-4 with the frozen manifest `bench/manifests/coco-indoor4-v1.jsonl`). Datasets and photos stay outside Git; only aggregated JSON results are committed in `bench/results/`. The CUDA research environment is built by `ai-engine/gpu/setup_server_env.sh`; `pycocotools` is in the non-default `bench` dependency group, so the production image (`uv sync --no-dev`) does not install it.
 
 ## Deployment
 

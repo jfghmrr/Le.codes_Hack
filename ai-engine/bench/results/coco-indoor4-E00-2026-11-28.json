@@ -1,0 +1,764 @@
+{
+ "experiment": "E00",
+ "date": "2026-11-28",
+ "description": "Exact production segmenter (RF-DETR Seg Nano, threshold 0.35, FP32, production preprocessing and postprocessing) on the COCO indoor-4 benchmark, on the RTX 4090 server. COCO single-image metrics, not room-level accuracy.",
+ "git_sha": "654685f",
+ "val": {
+  "benchmark": "coco-indoor4-v1",
+  "scope": "COCO val2017 single-image detection/segmentation for the 4 contract classes; not room-level accuracy, not geometry",
+  "git_sha": "654685f",
+  "manifest": {
+   "path": "coco-indoor4-v1.jsonl",
+   "sha256": "28abb2a1c727589309c74ef4743f2d64ccf1ffab9ba4bc9b134fc2102bbcc941",
+   "split": "val",
+   "images": 523,
+   "gt_instances": {
+    "chair": 868,
+    "sofa": 120,
+    "bed": 82,
+    "table": 332
+   },
+   "hash_mismatches": []
+  },
+  "config": {
+   "model": "rf-detr-seg-nano",
+   "weights_sha256": "a44613a4ecd6b5ba61a62002c600b0b6cb7a9da2936a45317ec4b62c635fb99b",
+   "device": "cuda",
+   "device_label": "cuda:NVIDIA GeForce RTX 4090",
+   "precision": "fp32",
+   "production_threshold": 0.35,
+   "ap_min_score": 0.05,
+   "preprocessing": "movelogic_cv.imageio.decode (EXIF transpose, RGB, max side 1280) then Segmenter (rfdetr predict, COCO name mapping, mask >= 64 px, duplicate suppression mask IoU 0.6)",
+   "matching": "one-to-one Hungarian, mask IoU >= 0.5, same class"
+  },
+  "environment": {
+   "python": "3.12.13",
+   "torch": "2.15.0+cu134",
+   "torch_cuda": "13.4",
+   "rfdetr": "rfdetr 1.12.1",
+   "gpu": "NVIDIA GeForce RTX 4090",
+   "cpu_threads": 8,
+   "host": "x86_64"
+  },
+  "coco_eval": {
+   "bbox": {
+    "AP": 0.4842,
+    "AP50": 0.6568,
+    "AP75": 0.4978,
+    "AP_small": 0.0704,
+    "AP_medium": 0.3943,
+    "AP_large": 0.6139,
+    "AR100": 0.6386,
+    "per_class": {
+     "chair": {
+      "AP": 0.3764,
+      "AP50": 0.591
+     },
+     "sofa": {
+      "AP": 0.5903,
+      "AP50": 0.7171
+     },
+     "bed": {
+      "AP": 0.6028,
+      "AP50": 0.7909
+     },
+     "table": {
+      "AP": 0.3672,
+      "AP50": 0.5284
+     }
+    }
+   },
+   "segm": {
+    "AP": 0.3916,
+    "AP50": 0.6163,
+    "AP75": 0.3916,
+    "AP_small": 0.0495,
+    "AP_medium": 0.2953,
+    "AP_large": 0.5048,
+    "AR100": 0.544,
+    "per_class": {
+     "chair": {
+      "AP": 0.2648,
+      "AP50": 0.5444
+     },
+     "sofa": {
+      "AP": 0.5447,
+      "AP50": 0.7453
+     },
+     "bed": {
+      "AP": 0.5036,
+      "AP50": 0.7373
+     },
+     "table": {
+      "AP": 0.2534,
+      "AP50": 0.438
+     }
+    }
+   }
+  },
+  "operating_points": {
+   "0.20": {
+    "per_class": {
+     "chair": {
+      "support": 868,
+      "tp": 527,
+      "fp": 699,
+      "fn": 341,
+      "precision": 0.4299,
+      "recall": 0.6071,
+      "f1": 0.5033
+     },
+     "sofa": {
+      "support": 120,
+      "tp": 93,
+      "fp": 75,
+      "fn": 27,
+      "precision": 0.5536,
+      "recall": 0.775,
+      "f1": 0.6458
+     },
+     "bed": {
+      "support": 82,
+      "tp": 66,
+      "fp": 66,
+      "fn": 16,
+      "precision": 0.5,
+      "recall": 0.8049,
+      "f1": 0.6168
+     },
+     "table": {
+      "support": 332,
+      "tp": 219,
+      "fp": 386,
+      "fn": 113,
+      "precision": 0.362,
+      "recall": 0.6596,
+      "f1": 0.4674
+     }
+    },
+    "micro": {
+     "tp": 905,
+     "fp": 1226,
+     "fn": 497,
+     "precision": 0.4247,
+     "recall": 0.6455,
+     "f1": 0.5123
+    },
+    "macro_f1": 0.5584,
+    "fp_per_image": 2.3442,
+    "fn_per_image": 0.9503,
+    "images": 523
+   },
+   "0.30": {
+    "per_class": {
+     "chair": {
+      "support": 868,
+      "tp": 473,
+      "fp": 273,
+      "fn": 395,
+      "precision": 0.634,
+      "recall": 0.5449,
+      "f1": 0.5861
+     },
+     "sofa": {
+      "support": 120,
+      "tp": 89,
+      "fp": 37,
+      "fn": 31,
+      "precision": 0.7063,
+      "recall": 0.7417,
+      "f1": 0.7236
+     },
+     "bed": {
+      "support": 82,
+      "tp": 57,
+      "fp": 31,
+      "fn": 25,
+      "precision": 0.6477,
+      "recall": 0.6951,
+      "f1": 0.6706
+     },
+     "table": {
+      "support": 332,
+      "tp": 176,
+      "fp": 194,
+      "fn": 156,
+      "precision": 0.4757,
+      "recall": 0.5301,
+      "f1": 0.5014
+     }
+    },
+    "micro": {
+     "tp": 795,
+     "fp": 535,
+     "fn": 607,
+     "precision": 0.5977,
+     "recall": 0.567,
+     "f1": 0.582
+    },
+    "macro_f1": 0.6204,
+    "fp_per_image": 1.0229,
+    "fn_per_image": 1.1606,
+    "images": 523
+   },
+   "0.35": {
+    "per_class": {
+     "chair": {
+      "support": 868,
+      "tp": 428,
+      "fp": 162,
+      "fn": 440,
+      "precision": 0.7254,
+      "recall": 0.4931,
+      "f1": 0.5871
+     },
+     "sofa": {
+      "support": 120,
+      "tp": 83,
+      "fp": 21,
+      "fn": 37,
+      "precision": 0.7981,
+      "recall": 0.6917,
+      "f1": 0.7411
+     },
+     "bed": {
+      "support": 82,
+      "tp": 54,
+      "fp": 18,
+      "fn": 28,
+      "precision": 0.75,
+      "recall": 0.6585,
+      "f1": 0.7013
+     },
+     "table": {
+      "support": 332,
+      "tp": 145,
+      "fp": 129,
+      "fn": 187,
+      "precision": 0.5292,
+      "recall": 0.4367,
+      "f1": 0.4785
+     }
+    },
+    "micro": {
+     "tp": 710,
+     "fp": 330,
+     "fn": 692,
+     "precision": 0.6827,
+     "recall": 0.5064,
+     "f1": 0.5815
+    },
+    "macro_f1": 0.627,
+    "fp_per_image": 0.631,
+    "fn_per_image": 1.3231,
+    "images": 523
+   },
+   "0.40": {
+    "per_class": {
+     "chair": {
+      "support": 868,
+      "tp": 380,
+      "fp": 99,
+      "fn": 488,
+      "precision": 0.7933,
+      "recall": 0.4378,
+      "f1": 0.5642
+     },
+     "sofa": {
+      "support": 120,
+      "tp": 81,
+      "fp": 12,
+      "fn": 39,
+      "precision": 0.871,
+      "recall": 0.675,
+      "f1": 0.7606
+     },
+     "bed": {
+      "support": 82,
+      "tp": 49,
+      "fp": 11,
+      "fn": 33,
+      "precision": 0.8167,
+      "recall": 0.5976,
+      "f1": 0.6901
+     },
+     "table": {
+      "support": 332,
+      "tp": 116,
+      "fp": 84,
+      "fn": 216,
+      "precision": 0.58,
+      "recall": 0.3494,
+      "f1": 0.4361
+     }
+    },
+    "micro": {
+     "tp": 626,
+     "fp": 206,
+     "fn": 776,
+     "precision": 0.7524,
+     "recall": 0.4465,
+     "f1": 0.5604
+    },
+    "macro_f1": 0.6128,
+    "fp_per_image": 0.3939,
+    "fn_per_image": 1.4837,
+    "images": 523
+   },
+   "0.50": {
+    "per_class": {
+     "chair": {
+      "support": 868,
+      "tp": 312,
+      "fp": 41,
+      "fn": 556,
+      "precision": 0.8839,
+      "recall": 0.3594,
+      "f1": 0.5111
+     },
+     "sofa": {
+      "support": 120,
+      "tp": 73,
+      "fp": 4,
+      "fn": 47,
+      "precision": 0.9481,
+      "recall": 0.6083,
+      "f1": 0.7411
+     },
+     "bed": {
+      "support": 82,
+      "tp": 39,
+      "fp": 3,
+      "fn": 43,
+      "precision": 0.9286,
+      "recall": 0.4756,
+      "f1": 0.629
+     },
+     "table": {
+      "support": 332,
+      "tp": 75,
+      "fp": 34,
+      "fn": 257,
+      "precision": 0.6881,
+      "recall": 0.2259,
+      "f1": 0.3401
+     }
+    },
+    "micro": {
+     "tp": 499,
+     "fp": 82,
+     "fn": 903,
+     "precision": 0.8589,
+     "recall": 0.3559,
+     "f1": 0.5033
+    },
+    "macro_f1": 0.5553,
+    "fp_per_image": 0.1568,
+    "fn_per_image": 1.7266,
+    "images": 523
+   },
+   "0.60": {
+    "per_class": {
+     "chair": {
+      "support": 868,
+      "tp": 250,
+      "fp": 21,
+      "fn": 618,
+      "precision": 0.9225,
+      "recall": 0.288,
+      "f1": 0.439
+     },
+     "sofa": {
+      "support": 120,
+      "tp": 61,
+      "fp": 4,
+      "fn": 59,
+      "precision": 0.9385,
+      "recall": 0.5083,
+      "f1": 0.6595
+     },
+     "bed": {
+      "support": 82,
+      "tp": 30,
+      "fp": 2,
+      "fn": 52,
+      "precision": 0.9375,
+      "recall": 0.3659,
+      "f1": 0.5263
+     },
+     "table": {
+      "support": 332,
+      "tp": 49,
+      "fp": 14,
+      "fn": 283,
+      "precision": 0.7778,
+      "recall": 0.1476,
+      "f1": 0.2481
+     }
+    },
+    "micro": {
+     "tp": 390,
+     "fp": 41,
+     "fn": 1012,
+     "precision": 0.9049,
+     "recall": 0.2782,
+     "f1": 0.4255
+    },
+    "macro_f1": 0.4682,
+    "fp_per_image": 0.0784,
+    "fn_per_image": 1.935,
+    "images": 523
+   }
+  },
+  "latency_ms_per_image": {
+   "n": 523,
+   "mean": 30.24,
+   "p50": 23.1,
+   "p95": 74.09,
+   "max": 287.21,
+   "what": "Segmenter call on a decoded image (predict + mapping + suppression), at the AP min score, after warmup; cuda synchronized"
+  },
+  "wall_s": 20.6,
+  "direct_threshold_check": {
+   "images": 200,
+   "mismatched_image_ids": []
+  },
+  "vram_mib": {
+   "max_allocated": 224.0,
+   "max_reserved": 368.0
+  }
+ },
+ "test": {
+  "benchmark": "coco-indoor4-v1",
+  "scope": "COCO val2017 single-image detection/segmentation for the 4 contract classes; not room-level accuracy, not geometry",
+  "git_sha": "654685f",
+  "manifest": {
+   "path": "coco-indoor4-v1.jsonl",
+   "sha256": "28abb2a1c727589309c74ef4743f2d64ccf1ffab9ba4bc9b134fc2102bbcc941",
+   "split": "test",
+   "images": 525,
+   "gt_instances": {
+    "chair": 903,
+    "sofa": 141,
+    "bed": 81,
+    "table": 363
+   },
+   "hash_mismatches": []
+  },
+  "config": {
+   "model": "rf-detr-seg-nano",
+   "weights_sha256": "a44613a4ecd6b5ba61a62002c600b0b6cb7a9da2936a45317ec4b62c635fb99b",
+   "device": "cuda",
+   "device_label": "cuda:NVIDIA GeForce RTX 4090",
+   "precision": "fp32",
+   "production_threshold": 0.35,
+   "ap_min_score": 0.05,
+   "preprocessing": "movelogic_cv.imageio.decode (EXIF transpose, RGB, max side 1280) then Segmenter (rfdetr predict, COCO name mapping, mask >= 64 px, duplicate suppression mask IoU 0.6)",
+   "matching": "one-to-one Hungarian, mask IoU >= 0.5, same class"
+  },
+  "environment": {
+   "python": "3.12.13",
+   "torch": "2.15.0+cu134",
+   "torch_cuda": "13.4",
+   "rfdetr": "rfdetr 1.12.1",
+   "gpu": "NVIDIA GeForce RTX 4090",
+   "cpu_threads": 8,
+   "host": "x86_64"
+  },
+  "coco_eval": {
+   "bbox": {
+    "AP": 0.4545,
+    "AP50": 0.6351,
+    "AP75": 0.4653,
+    "AP_small": 0.254,
+    "AP_medium": 0.3172,
+    "AP_large": 0.5759,
+    "AR100": 0.6116,
+    "per_class": {
+     "chair": {
+      "AP": 0.3981,
+      "AP50": 0.6167
+     },
+     "sofa": {
+      "AP": 0.4976,
+      "AP50": 0.6628
+     },
+     "bed": {
+      "AP": 0.5759,
+      "AP50": 0.754
+     },
+     "table": {
+      "AP": 0.3467,
+      "AP50": 0.5069
+     }
+    }
+   },
+   "segm": {
+    "AP": 0.355,
+    "AP50": 0.592,
+    "AP75": 0.3468,
+    "AP_small": 0.0706,
+    "AP_medium": 0.2518,
+    "AP_large": 0.4544,
+    "AR100": 0.5175,
+    "per_class": {
+     "chair": {
+      "AP": 0.2702,
+      "AP50": 0.5519
+     },
+     "sofa": {
+      "AP": 0.4291,
+      "AP50": 0.6379
+     },
+     "bed": {
+      "AP": 0.4775,
+      "AP50": 0.7243
+     },
+     "table": {
+      "AP": 0.2433,
+      "AP50": 0.454
+     }
+    }
+   }
+  },
+  "operating_points": {
+   "0.35": {
+    "per_class": {
+     "chair": {
+      "support": 903,
+      "tp": 473,
+      "fp": 186,
+      "fn": 430,
+      "precision": 0.7178,
+      "recall": 0.5238,
+      "f1": 0.6056
+     },
+     "sofa": {
+      "support": 141,
+      "tp": 83,
+      "fp": 26,
+      "fn": 58,
+      "precision": 0.7615,
+      "recall": 0.5887,
+      "f1": 0.664
+     },
+     "bed": {
+      "support": 81,
+      "tp": 53,
+      "fp": 16,
+      "fn": 28,
+      "precision": 0.7681,
+      "recall": 0.6543,
+      "f1": 0.7067
+     },
+     "table": {
+      "support": 363,
+      "tp": 152,
+      "fp": 135,
+      "fn": 211,
+      "precision": 0.5296,
+      "recall": 0.4187,
+      "f1": 0.4677
+     }
+    },
+    "micro": {
+     "tp": 761,
+     "fp": 363,
+     "fn": 727,
+     "precision": 0.677,
+     "recall": 0.5114,
+     "f1": 0.5827
+    },
+    "macro_f1": 0.611,
+    "fp_per_image": 0.6914,
+    "fn_per_image": 1.3848,
+    "images": 525
+   }
+  },
+  "latency_ms_per_image": {
+   "n": 525,
+   "mean": 31.52,
+   "p50": 24.66,
+   "p95": 78.82,
+   "max": 173.34,
+   "what": "Segmenter call on a decoded image (predict + mapping + suppression), at the AP min score, after warmup; cuda synchronized"
+  },
+  "wall_s": 20.3,
+  "direct_threshold_check": {
+   "images": 100,
+   "mismatched_image_ids": []
+  },
+  "vram_mib": {
+   "max_allocated": 224.0,
+   "max_reserved": 422.0
+  }
+ },
+ "cpu_gpu_parity": {
+  "what": "first 20 val images, production threshold 0.35, CPU (8 threads) vs CUDA FP32; detections paired by class + Hungarian on mask IoU",
+  "result": {
+   "devices": [
+    "cpu",
+    "cuda"
+   ],
+   "threshold": 0.35,
+   "images": 20,
+   "images_with_equal_count": 19,
+   "matched_pairs": 48,
+   "unmatched_detections": 1,
+   "mean_mask_iou": 0.9983,
+   "min_mask_iou": 0.9853,
+   "mean_box_iou": 0.9974,
+   "median_score_abs_diff": 0.00151,
+   "p95_score_abs_diff": 0.0153,
+   "max_score_abs_diff": 0.18757
+  },
+  "cpu": {
+   "mask_AP": 0.5514,
+   "bbox_AP": 0.6116,
+   "op_0.35": {
+    "tp": 33,
+    "fp": 12,
+    "fn": 18,
+    "precision": 0.7333,
+    "recall": 0.6471,
+    "f1": 0.6875
+   },
+   "latency_ms_per_image": {
+    "n": 20,
+    "mean": 107.79,
+    "p50": 92.87,
+    "p95": 157.47,
+    "max": 341.13,
+    "what": "Segmenter call on a decoded image (predict + mapping + suppression), at the AP min score, after warmup; cuda synchronized"
+   },
+   "environment": {
+    "python": "3.12.13",
+    "torch": "2.15.0+cu134",
+    "torch_cuda": "13.4",
+    "rfdetr": "rfdetr 1.12.1",
+    "gpu": null,
+    "cpu_threads": 8,
+    "host": "x86_64"
+   }
+  },
+  "cuda": {
+   "mask_AP": 0.5535,
+   "bbox_AP": 0.6113,
+   "op_0.35": {
+    "tp": 32,
+    "fp": 12,
+    "fn": 19,
+    "precision": 0.7273,
+    "recall": 0.6275,
+    "f1": 0.6737
+   },
+   "latency_ms_per_image": {
+    "n": 20,
+    "mean": 43.35,
+    "p50": 27.11,
+    "p95": 82.16,
+    "max": 323.49,
+    "what": "Segmenter call on a decoded image (predict + mapping + suppression), at the AP min score, after warmup; cuda synchronized"
+   },
+   "vram_mib": {
+    "max_allocated": 217.2,
+    "max_reserved": 318.0
+   }
+  }
+ },
+ "synthetic_geometry_on_server": {
+  "what": "bench/synthetic_bench.py 20 1000 in the GPU venv on the server (no neural models)",
+  "summary": {
+   "rooms": 20,
+   "frames_registered_rate": 1.0,
+   "l2_rate": 1.0,
+   "object_recall": 1.0,
+   "extra_objects": 4,
+   "room_axis_error_m": {
+    "n": 19,
+    "median": 0.154,
+    "p90": 0.483,
+    "max": 0.627
+   },
+   "position_error_m": {
+    "n": 55,
+    "median": 0.244,
+    "p90": 0.507,
+    "max": 0.755
+   },
+   "layout_error_m": {
+    "n": 55,
+    "median": 0.083,
+    "p90": 0.265,
+    "max": 0.543
+   },
+   "footprint_error_m": {
+    "n": 55,
+    "median": 0.079,
+    "p90": 0.196,
+    "max": 0.358
+   },
+   "axis_yaw_error_deg": {
+    "n": 55,
+    "median": 0.0,
+    "p90": 90.0,
+    "max": 90.0
+   },
+   "runtime_ms": {
+    "n": 20,
+    "median": 910.0,
+    "p90": 1010.9,
+    "max": 1038.0
+   }
+  },
+  "run": {
+   "commit": "unknown",
+   "uncommitted_changes": true,
+   "machine": "x86_64",
+   "processor": "",
+   "system": "Linux-7.0.0-31-generic-x86_64-with-glibc2.43",
+   "python": "3.12.13"
+  },
+  "reference": "bench/results/synthetic-geometry-2026-11-27.json (macOS arm64); the same command on this Mac at the current commit reproduces it exactly (registered 0.983, recall 0.982, 54 matched objects). On Linux x86_64 one more frame registers and one more object is matched (registered 1.0, recall 1.0, 55 objects), with medians within 7 mm."
+ },
+ "latency_at_production_threshold": {
+  "what": "same val images run directly at threshold 0.35 (the worker's call); AP from these runs is truncated at 0.35 and is not the reported AP",
+  "cuda": {
+   "images": 523,
+   "latency_ms_per_image": {
+    "n": 523,
+    "mean": 10.94,
+    "p50": 10.4,
+    "p95": 13.71,
+    "max": 28.2,
+    "what": "Segmenter call on a decoded image (predict + mapping + suppression), at the AP min score, after warmup; cuda synchronized"
+   },
+   "vram_mib": {
+    "max_allocated": 190.6,
+    "max_reserved": 324.0
+   },
+   "op_0.35_micro": {
+    "tp": 710,
+    "fp": 330,
+    "fn": 692,
+    "precision": 0.6827,
+    "recall": 0.5064,
+    "f1": 0.5815
+   }
+  },
+  "cpu_8_threads": {
+   "images": 100,
+   "latency_ms_per_image": {
+    "n": 100,
+    "mean": 68.9,
+    "p50": 67.99,
+    "p95": 74.33,
+    "max": 82.44,
+    "what": "Segmenter call on a decoded image (predict + mapping + suppression), at the AP min score, after warmup; cuda synchronized"
+   },
+   "note": "first 100 val images only"
+  },
+  "equivalence": "direct run at 0.35 on all 523 val images gives the same TP/FP/FN as filtering the 0.05 run (710/330/692)"
+ },
+ "test_split_views": 1
+}

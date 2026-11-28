@@ -6,8 +6,8 @@ Run from `ai-engine/` with the worker environment.
 |---|---|---|---|
 | Synthetic geometry | `.venv/bin/python -I bench/synthetic_bench.py 20 1000` | floor, walls, registration, fusion, world frame on ray-cast rooms with exact truth; masks are ground truth, depth is ground truth with a ±10 % per-photo scale bias, a 3 % smooth warp and 0.3 % speckle | RF-DETR or Depth Anything accuracy on real photos |
 | Real rooms | `.venv/bin/python -I bench/real_bench.py DATA_DIR` | the whole pipeline on real photos against tape-measured sizes, raw and after one reference length | positions (no ground truth for them), anything about rooms without consent |
-
 | COCO indoor-4 | see below | bbox/mask AP (COCOeval), per-class precision/recall/F1, FP/FN per image at the production threshold, a threshold sweep, latency and peak VRAM of the segmenter as the worker calls it | room-level accuracy, multi-view association, depth or geometry; COCO photos are not MoveLogic scans |
+
 
 Results are stored in `bench/results/` as JSON with the commit and machine. Real photos never enter the repository.
 
