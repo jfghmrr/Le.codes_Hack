@@ -290,6 +290,153 @@ def coco_eval(gt_images: list[dict], gt_anns: list[dict], dets: list[dict]) -> d
     return results
 
 
+def segm_evaluator(gt_images: list[dict], gt_anns: list[dict], dets: list[dict]):
+    """COCOeval for masks after evaluate(); `resampled_ap` re-accumulates it on any image multiset."""
+    from pycocotools.coco import COCO
+    from pycocotools.cocoeval import COCOeval
+
+    gt = COCO()
+    gt.dataset = {"images": gt_images, "annotations": gt_anns,
+                  "categories": [{"id": CLASS_ID[c], "name": c} for c in CLASSES]}
+    with contextlib.redirect_stdout(io.StringIO()):
+        gt.createIndex()
+        ev = COCOeval(gt, gt.loadRes([dict(d) for d in dets]), "segm")
+        ev.params.imgIds = [im["id"] for im in gt_images]
+        ev.evaluate()
+    return ev
+
+
+def resampled_ap(ev, image_ids: list[int]) -> float:
+    """Macro mask AP (COCOeval stats[0]) over `image_ids`, repeats allowed, reusing per-image matches."""
+    import copy
+
+    original = list(ev._paramsEval.imgIds)
+    position = {i: n for n, i in enumerate(original)}
+    n_cat, n_area, n_img = len(ev._paramsEval.catIds), len(ev._paramsEval.areaRng), len(original)
+    evaluated = ev.evalImgs
+    ev2 = copy.copy(ev)
+    ev2.params = copy.copy(ev.params)
+    ev2._paramsEval = copy.copy(ev._paramsEval)
+    ev2.params.imgIds = ev2._paramsEval.imgIds = list(image_ids)
+    ev2.evalImgs = [evaluated[k * n_area * n_img + a * n_img + position[i]]
+                    for k in range(n_cat) for a in range(n_area) for i in image_ids]
+    with contextlib.redirect_stdout(io.StringIO()):
+        ev2.accumulate()
+    precision = ev2.eval["precision"][:, :, :, 0, -1]
+    return float(np.mean(precision[precision > -1])) if (precision > -1).any() else float("nan")
+
+
+def paired_bootstrap(evaluators: dict, image_ids: list[int], n: int, seed: int) -> dict:
+    """Same image resamples for every run: mask AP of each run and of each run minus the first, 95 % interval."""
+    rng = np.random.default_rng(seed)
+    names = list(evaluators)
+    samples = {k: [] for k in names}
+    for _ in range(n):
+        ids = [image_ids[i] for i in rng.integers(0, len(image_ids), len(image_ids))]
+        for k in names:
+            samples[k].append(resampled_ap(evaluators[k], ids))
+    base = np.asarray(samples[names[0]])
+    out = {"reference": names[0], "resamples": n, "seed": seed, "images": len(image_ids), "runs": {}}
+    for k in names:
+        a = np.asarray(samples[k])
+        d = a - base
+        out["runs"][k] = {"mask_AP_full": _r(resampled_ap(evaluators[k], image_ids)),
+                          "mask_AP_ci95": [_r(np.percentile(a, 2.5)), _r(np.percentile(a, 97.5))],
+                          "diff_vs_reference_mean": _r(d.mean()),
+                          "diff_ci95": [_r(np.percentile(d, 2.5)), _r(np.percentile(d, 97.5))],
+                          "share_of_resamples_better": _r((d > 0).mean())}
+    return out
+
+
+def load_ground_truth(coco_dir: Path, rows: list[dict]):
+    """GT images, annotations (benchmark category ids) and per-image GT with RLE, for the manifest rows."""
+    from pycocotools.coco import COCO
+
+    data = json.loads((coco_dir / "annotations" / "instances_val2017.json").read_text())
+    cats = coco_category_map(data)
+    images_by_id = {im["id"]: im for im in data["images"]}
+    wanted = {r["image_id"] for r in rows}
+    raw = COCO()
+    raw.dataset = data
+    with contextlib.redirect_stdout(io.StringIO()):
+        raw.createIndex()
+    gt_images, gt_anns, gts_by_image = [], [], {}
+    for r in rows:
+        im = images_by_id[r["image_id"]]
+        gt_images.append({"id": im["id"], "width": im["width"], "height": im["height"], "file_name": im["file_name"]})
+        gts_by_image[im["id"]] = []
+    for ann in data["annotations"]:
+        if ann["image_id"] in wanted and ann["category_id"] in cats:
+            category = cats[ann["category_id"]]
+            gt_anns.append({**ann, "category_id": CLASS_ID[category]})
+            gts_by_image[ann["image_id"]].append({"category": category, "iscrowd": int(ann.get("iscrowd", 0)),
+                                                  "rle": raw.annToRLE(ann)})
+    return gt_images, gt_anns, gts_by_image
+
+
+def operating_points(per_image_dets: dict, gts_by_image: dict, thresholds) -> dict:
+    """Matching and error breakdown of saved detections (score >= 0.05 runs) filtered at each threshold."""
+    operating = {}
+    for threshold in sorted(set(thresholds)):
+        counts, errors = [], []
+        for image_id, mine in per_image_dets.items():
+            keep = [{"category": d["category"], "score": d["score"],
+                     "rle": {"size": d["segmentation"]["size"], "counts": d["segmentation"]["counts"].encode("ascii")}}
+                    for d in mine if d["score"] >= threshold]
+            counts.append(match_image(gts_by_image[image_id], keep))
+            errors.append(error_breakdown(gts_by_image[image_id], keep))
+        operating[f"{threshold:.2f}"] = {**summarize_counts(counts), "errors": summarize_errors(errors)}
+    return operating
+
+
+def choose_threshold(operating: dict, reference: dict, max_recall_drop: float = 0.03) -> str | None:
+    """Stage C rule, fixed before the challengers ran: the highest micro F1 among thresholds whose per-class recall
+    is no more than `max_recall_drop` below the reference's and whose FP per image is not above the reference's."""
+    allowed = []
+    for key, op in operating.items():
+        recall_ok = all(op["per_class"][c]["recall"] is not None and reference["per_class"][c]["recall"] is not None
+                        and op["per_class"][c]["recall"] >= reference["per_class"][c]["recall"] - max_recall_drop
+                        for c in CLASSES)
+        if recall_ok and op["fp_per_image"] <= reference["fp_per_image"]:
+            allowed.append((op["micro"]["f1"], -float(key), key))
+    return max(allowed)[2] if allowed else None
+
+
+def ops(args) -> None:
+    """Operating points of a saved run on a fine threshold grid, and the threshold the stage C rule picks."""
+    rows = load_manifest(Path(args.manifest), args.split)
+    _, _, gts_by_image = load_ground_truth(Path(args.coco), rows)
+    per_image: dict = {r["image_id"]: [] for r in rows}
+    for d in json.loads(Path(args.dets).read_text())["dets"]:
+        per_image[d["image_id"]].append(d)
+    grid = [round(args.start + i * args.step, 4) for i in range(int(round((args.stop - args.start) / args.step)) + 1)]
+    operating = operating_points(per_image, gts_by_image, grid)
+    reference = json.loads(Path(args.reference).read_text())["operating_points"][f"{args.reference_threshold:.2f}"]
+    chosen = choose_threshold(operating, reference)
+    Path(args.out).write_text(json.dumps({"dets": Path(args.dets).name, "split": args.split, "grid": grid,
+                                          "reference": {"file": Path(args.reference).name,
+                                                        "threshold": args.reference_threshold},
+                                          "rule": choose_threshold.__doc__.split("Stage C rule, ")[1].strip(),
+                                          "chosen": chosen, "operating_points": operating}, indent=1) + "\n")
+    for key, op in operating.items():
+        print(key, op["micro"], op["fp_per_image"], {c: op["per_class"][c]["recall"] for c in CLASSES})
+    print("chosen", chosen)
+
+
+def bootstrap(args) -> None:
+    rows = load_manifest(Path(args.manifest), args.split)
+    gt_images, gt_anns, _ = load_ground_truth(Path(args.coco), rows)
+    evaluators = {}
+    for path in args.dets:
+        dets = json.loads(Path(path).read_text())["dets"]
+        evaluators[Path(path).name.removesuffix(".dets.json")] = segm_evaluator(
+            gt_images, gt_anns, [{k: v for k, v in d.items() if k != "category"} for d in dets])
+    result = paired_bootstrap(evaluators, [im["id"] for im in gt_images], args.resamples, args.seed)
+    result["split"] = args.split
+    Path(args.out).write_text(json.dumps(result, indent=1) + "\n")
+    print(json.dumps(result["runs"]))
+
+
 # ---- run --------------------------------------------------------------------------------------------------
 def _git_sha() -> str:
     try:
@@ -358,27 +505,7 @@ def run(args) -> None:
     rows = load_manifest(manifest_path, args.split)
     if args.limit:
         rows = rows[: args.limit]
-    data = json.loads((coco_dir / "annotations" / "instances_val2017.json").read_text())
-    cats = coco_category_map(data)
-    images_by_id = {im["id"]: im for im in data["images"]}
-    wanted = {r["image_id"] for r in rows}
-    from pycocotools.coco import COCO
-
-    raw = COCO()
-    raw.dataset = data
-    with contextlib.redirect_stdout(io.StringIO()):
-        raw.createIndex()
-    gt_images, gt_anns, gts_by_image = [], [], {}
-    for r in rows:
-        im = images_by_id[r["image_id"]]
-        gt_images.append({"id": im["id"], "width": im["width"], "height": im["height"], "file_name": im["file_name"]})
-        gts_by_image[im["id"]] = []
-    for ann in data["annotations"]:
-        if ann["image_id"] in wanted and ann["category_id"] in cats:
-            category = cats[ann["category_id"]]
-            gt_anns.append({**ann, "category_id": CLASS_ID[category]})
-            gts_by_image[ann["image_id"]].append({"category": category, "iscrowd": int(ann.get("iscrowd", 0)),
-                                                  "rle": raw.annToRLE(ann)})
+    gt_images, gt_anns, gts_by_image = load_ground_truth(coco_dir, rows)
 
     seg = make_segmenter(args, args.ap_threshold)
     device = seg.device
@@ -451,16 +578,7 @@ def run(args) -> None:
     ap = coco_eval([im for im in gt_images if im["id"] in per_image_dets],
                    [a for a in gt_anns if a["image_id"] in per_image_dets],
                    [{k: v for k, v in d.items() if k != "category"} for d in dets])
-    operating = {}
-    for threshold in sorted(set([args.threshold, *(SWEEP if args.sweep else ())])):
-        counts, errors = [], []
-        for image_id, mine in per_image_dets.items():
-            keep = [{"category": d["category"], "score": d["score"],
-                     "rle": {"size": d["segmentation"]["size"], "counts": d["segmentation"]["counts"].encode("ascii")}}
-                    for d in mine if d["score"] >= threshold]
-            counts.append(match_image(gts_by_image[image_id], keep))
-            errors.append(error_breakdown(gts_by_image[image_id], keep))
-        operating[f"{threshold:.2f}"] = {**summarize_counts(counts), "errors": summarize_errors(errors)}
+    operating = operating_points(per_image_dets, gts_by_image, [args.threshold, *(SWEEP if args.sweep else ())])
 
     support = {c: sum(1 for i in per_image_dets for g in gts_by_image[i] if g["category"] == c and not g["iscrowd"])
                for c in CLASSES}
@@ -639,6 +757,25 @@ def main() -> None:
     c.add_argument("--image", required=True)
     c.add_argument("--threshold", type=float, default=0.35)
     c.add_argument("--warm", type=int, default=20, help="warm calls on the same image after the first")
+    b = sub.add_parser("bootstrap", help="paired image bootstrap of mask AP between saved runs (first = reference)")
+    b.add_argument("dets", nargs="+")
+    b.add_argument("--coco", required=True)
+    b.add_argument("--manifest", default=str(DEFAULT_MANIFEST))
+    b.add_argument("--split", choices=("val", "test"), default="val")
+    b.add_argument("--resamples", type=int, default=200)
+    b.add_argument("--seed", type=int, default=0)
+    b.add_argument("--out", required=True)
+    o = sub.add_parser("ops", help="fine threshold grid on a saved run and the stage C threshold rule")
+    o.add_argument("dets")
+    o.add_argument("--coco", required=True)
+    o.add_argument("--manifest", default=str(DEFAULT_MANIFEST))
+    o.add_argument("--split", choices=("val", "test"), default="val")
+    o.add_argument("--reference", required=True, help="result JSON of the reference run (E00)")
+    o.add_argument("--reference-threshold", type=float, default=0.35)
+    o.add_argument("--start", type=float, default=0.2)
+    o.add_argument("--stop", type=float, default=0.6)
+    o.add_argument("--step", type=float, default=0.01)
+    o.add_argument("--out", required=True)
     p = sub.add_parser("parity")
     p.add_argument("a")
     p.add_argument("b")
@@ -648,6 +785,10 @@ def main() -> None:
         build_manifest(Path(args.coco), Path(args.out))
     elif args.command == "run":
         run(args)
+    elif args.command == "ops":
+        ops(args)
+    elif args.command == "bootstrap":
+        bootstrap(args)
     elif args.command == "coldstart":
         coldstart(args, t_main)
     else:

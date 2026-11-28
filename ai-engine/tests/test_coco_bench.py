@@ -117,3 +117,38 @@ def test_error_breakdown_ignores_detections_in_crowd_regions():
     dets = [{"category": "chair", "score": 0.9, "rle": rle(5, 5, 15, 15)}]
     e = cb.error_breakdown(gts, dets)
     assert e["background"] == 0 and e["matched_iou"] == []
+
+
+def test_resampled_ap_matches_full_eval_and_bootstrap_of_identical_runs_is_zero():
+    images = [{"id": i, "width": 40, "height": 40} for i in (1, 2, 3)]
+    anns, dets = [], []
+    for i in (1, 2, 3):
+        g = rle(0, 0, 10 + i, 10)
+        anns.append({"id": i, "image_id": i, "category_id": cb.CLASS_ID["chair"], "bbox": [0, 0, 10 + i, 10],
+                     "area": (10 + i) * 10, "iscrowd": 0, "segmentation": {"size": g["size"], "counts": g["counts"].decode()}})
+        d = rle(0, 0, 10 + i, 10) if i != 2 else rle(20, 20, 30, 30)  # image 2: a false positive and a miss
+        dets.append({"image_id": i, "category_id": cb.CLASS_ID["chair"], "bbox": [0, 0, 10, 10], "score": 0.5 + i / 10,
+                     "segmentation": {"size": d["size"], "counts": d["counts"].decode()}})
+    ev = cb.segm_evaluator(images, anns, dets)
+    full = cb.coco_eval(images, anns, dets)["segm"]["AP"]
+    assert cb.resampled_ap(ev, [1, 2, 3]) == pytest.approx(full, abs=1e-4)
+    assert cb.resampled_ap(ev, [1, 1, 3]) == pytest.approx(1.0)
+    out = cb.paired_bootstrap({"a": ev, "b": cb.segm_evaluator(images, anns, dets)}, [1, 2, 3], n=20, seed=1)
+    assert out["runs"]["b"]["diff_ci95"] == [0.0, 0.0] and out["runs"]["b"]["share_of_resamples_better"] == 0.0
+
+
+def _op(f1, fp, recalls):
+    return {"micro": {"f1": f1}, "fp_per_image": fp,
+            "per_class": {c: {"recall": r} for c, r in zip(cb.CLASSES, recalls)}}
+
+
+def test_threshold_rule_respects_recall_floor_and_fp_ceiling():
+    reference = _op(0.58, 0.63, [0.49, 0.69, 0.66, 0.44])
+    operating = {"0.30": _op(0.63, 0.90, [0.60, 0.75, 0.72, 0.55]),  # best F1 but more FP than the reference
+                 "0.35": _op(0.62, 0.61, [0.55, 0.72, 0.67, 0.47]),
+                 "0.40": _op(0.62, 0.40, [0.50, 0.65, 0.62, 0.36]),  # table recall drops 8 points
+                 "0.45": _op(0.60, 0.30, [0.47, 0.67, 0.64, 0.42])}
+    assert cb.choose_threshold(operating, reference) == "0.35"
+    operating["0.36"] = _op(0.62, 0.55, [0.54, 0.71, 0.66, 0.46])  # same F1: the lower threshold wins the tie
+    assert cb.choose_threshold(operating, reference) == "0.35"
+    assert cb.choose_threshold({"0.30": operating["0.30"]}, reference) is None
