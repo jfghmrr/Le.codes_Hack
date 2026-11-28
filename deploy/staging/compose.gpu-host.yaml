@@ -1,0 +1,24 @@
+# Staging of the GPU host side on one machine: add after deploy/compose.worker-gpu.yaml (compose project
+# movelogic-worker-staging). The `sshd` service stands in for the GPU host's own sshd: the tunnel user, one key
+# restricted to forwarding to the worker (restrict,port-forwarding,permitopen), a pinned host key. It forwards to
+# the worker's alias gpu-worker:7317 on this project's network instead of the host's 127.0.0.1:7317, so the shared
+# host's SSH configuration is not touched. Keys come from deploy/staging/make-env.sh.
+services:
+  vision:
+    networks:
+      default:
+        aliases: [gpu-worker]
+  sshd:
+    build: ./staging/sshd
+    image: movelogic-staging-sshd:1
+    restart: unless-stopped
+    volumes:
+      - ${MOVELOGIC_SIM_SSHD_DIR:?set MOVELOGIC_SIM_SSHD_DIR}:/run/sim:ro
+    networks:
+      default: {}
+      link:
+        aliases: [gpu-host]
+networks:
+  link:
+    name: movelogic-staging-link
+    internal: true
