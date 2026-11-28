@@ -39,8 +39,10 @@ def test_token_is_a_signed_contract_token():
     assert base64.urlsafe_b64decode(sig + "=" * (-len(sig) % 4)) == expected
 
 
-def test_png_header_claims_the_size_and_is_well_formed():
+def test_png_header_claims_the_size_and_is_well_formed(monkeypatch):
     data = acc.png_header_only(13000, 12001)
+    # This fixture checks header parsing, not the worker's lower production pixel limit.
+    monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", 100_000_000)
     with warnings.catch_warnings():  # Pillow warns about the claimed size, which is the point of the case
         warnings.simplefilter("ignore", Image.DecompressionBombWarning)
         image = Image.open(io.BytesIO(data))  # header parse only: the size check must not need the pixels
