@@ -42,6 +42,7 @@ from pipeline_bench import frame_sets, percentile, validators, without_timings  
 from movelogic_cv import contract  # noqa: E402
 
 POLL_S = 0.05
+SCANS_PER_SESSION = 25
 TERMINAL = ("ready", "failed", "cancelled")
 
 
@@ -163,6 +164,10 @@ def interleave(sets: list[tuple[int, bool, list[Path]]]) -> list[tuple[int, bool
     return out
 
 
+def chunks(items: list, size: int) -> list[list]:
+    return [items[i:i + size] for i in range(0, len(items), size)]
+
+
 class Client:
     def __init__(self, api: str, secret: bytes, session: str):
         import requests
@@ -267,7 +272,12 @@ def main() -> None:
     if args.command == "series":
         v2_schema, v3_schema = validators()
         sets = interleave(frame_sets(load_images(args.coco), [int(s) for s in args.sizes.split(",")], args.sets))
-        rows = run_series(client, sets, v2_schema, v3_schema, args.ask_v3)
+        rows = []
+        # One guest session per SCANS_PER_SESSION scans: the API allows 30 scans per owner in 24 hours.
+        for k, chunk in enumerate(chunks(sets, SCANS_PER_SESSION)):
+            session = Client(args.api, os.environ["MOVELOGIC_API_SECRET"].encode(), f"{args.session}-{k}")
+            for row in run_series(session, chunk, v2_schema, v3_schema, args.ask_v3):
+                rows.append({**row, "index": len(rows)})
         result.update(summary=series_summary(rows), rows=rows)
     elif args.command == "malformed":
         jpeg = load_images(args.coco)[0].read_bytes()

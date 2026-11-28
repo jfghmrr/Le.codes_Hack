@@ -100,6 +100,12 @@ def test_interleave_mixes_sizes_in_a_fixed_order():
     assert [s[2][0] for s in acc.interleave(sets)] == ["a", "c", "e", "b", "d"]
 
 
+def test_series_sessions_stay_under_the_daily_quota():
+    parts = acc.chunks(list(range(60)), acc.SCANS_PER_SESSION)
+    assert [len(p) for p in parts] == [25, 25, 10] and sum(parts, []) == list(range(60))
+    assert acc.SCANS_PER_SESSION < 30  # the API's scans per owner in 24 hours
+
+
 def test_summarize_counts_categories_and_statuses():
     proposal = fixture("gpu-8f.v2.json")
     summary = acc.summarize_proposal(proposal)
