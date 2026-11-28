@@ -248,27 +248,6 @@ export function rescale(scene: SceneDocument, factor: number, method: "user_refe
   }
 }
 
-/**
- * The person accepted the scene: room and existing objects become user_confirmed. A `measured` status (AR sensor)
- * stays as it is; uncertainty is kept as the record of the estimate; virtual objects are unchanged.
- */
-export function confirmScene(scene: SceneDocument): SceneDocument {
-  const confirmed = <T extends string>(status: T) => status === "measured" ? status : "user_confirmed" as const
-  return {
-    ...scene,
-    rooms: scene.rooms.map(room => {
-      const copy = copyRoom(room)
-      return {
-        ...copy,
-        geometry_status: confirmed(room.geometry_status),
-        objects: copy.objects.map(object => object.physical_kind === "existing" ? { ...object, geometry_status: confirmed(object.geometry_status) } : object),
-      }
-    }),
-    calibration: { ...scene.calibration },
-    reconstruction: { ...scene.reconstruction },
-  }
-}
-
 // ---- Pre-v2 local data (src/spaces.ts, src/room.ts) -----------------------------------------------------------
 
 function readLegacy(key: string): unknown {

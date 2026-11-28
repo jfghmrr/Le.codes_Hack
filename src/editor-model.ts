@@ -144,7 +144,7 @@ export function rotateBy(room: SceneRoom, id: string, degrees: number): EditOutc
 
 /**
  * New size. Catalog items change freely; an existing item changes only as a measurement correction the
- * person confirmed, which also marks its geometry as confirmed. The footprint scales with the size.
+ * person confirmed. Only changed dimensions replace their estimates. The footprint scales with the size.
  */
 export function resize(room: SceneRoom, id: string, dimensions: Dimensions, correction: boolean): EditOutcome {
   const object = findObject(room, id)
@@ -159,11 +159,13 @@ export function resize(room: SceneRoom, id: string, dimensions: Dimensions, corr
     footprint_xz: object.footprint_xz.map(point => ({ x: round(point.x * sx), z: round(point.z * sz) })),
   }
   if (object.physical_kind === "existing") {
-    after.geometry_status = "user_confirmed"
-    if (after.uncertainty) {
-      const { width_m: _w, depth_m: _d, height_m: _h, ...rest } = after.uncertainty
-      after.uncertainty = Object.keys(rest).length ? rest : undefined
-      if (!after.uncertainty) delete after.uncertainty
+    if (after.geometry_status === "measured") after.geometry_status = "user_confirmed"
+    if (object.uncertainty) {
+      const uncertainty = { ...object.uncertainty }
+      for (const axis of ["width_m", "depth_m", "height_m"] as const)
+        if (next[axis] !== object.dimensions[axis]) delete uncertainty[axis]
+      if (Object.keys(uncertainty).length) after.uncertainty = uncertainty
+      else delete after.uncertainty
     }
   }
   return settle(room, object, after)
@@ -174,19 +176,16 @@ export function setMobility(room: SceneRoom, id: string, mobility: SceneObject["
   return object ? putObject(room, { ...object, mobility }) : room
 }
 
-/** The person vouches for the shown geometry: drafts become user_confirmed and lose their error bars. */
-export function confirmGeometry(room: SceneRoom, ids: string[]): SceneRoom {
-  return {
-    ...room,
-    objects: room.objects.map(object => {
-      if (!ids.includes(object.object_id)) return object
-      const { uncertainty: _uncertainty, ...rest } = object
-      return { ...rest, geometry_status: "user_confirmed" }
-    }),
-  }
+/** The person checked this one physical object, including its initial pose. Keep model uncertainty as history. */
+export function confirmObjectGeometry(room: SceneRoom, id: string): SceneRoom {
+  const object = findObject(room, id)
+  return object?.physical_kind === "existing" && !usableStatus(object.geometry_status)
+    ? putObject(room, { ...object, geometry_status: "user_confirmed" })
+    : room
 }
 
-export const confirmRoomGeometry = (room: SceneRoom): SceneRoom => ({ ...room, geometry_status: "user_confirmed" })
+export const confirmRoomGeometry = (room: SceneRoom): SceneRoom =>
+  usableStatus(room.geometry_status) ? room : { ...room, geometry_status: "user_confirmed" }
 
 export const removeObject = (room: SceneRoom, id: string): SceneRoom =>
   ({ ...room, objects: room.objects.filter(object => object.object_id !== id) })

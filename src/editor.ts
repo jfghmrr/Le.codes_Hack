@@ -10,7 +10,7 @@ import { me } from "./server/auth.server"
 import { publishScreen } from "./publish"
 import { Stage, type ObjectState, type ViewMode } from "./editor-stage"
 import { catalogSheet, dialogs, mainPanel, studioSidebar, topBar, type EditorController, type Notice, type PlanView, type SaveInfo, type SizeAxis } from "./editor-ui"
-import { addFromCatalog, cloneScene, confirmGeometry, confirmRoomGeometry, findObject, formatNumber, History, MAX_SIZE_M, MIN_SIZE_M, moveTo,
+import { addFromCatalog, cloneScene, confirmObjectGeometry, confirmRoomGeometry, findObject, formatNumber, History, MAX_SIZE_M, MIN_SIZE_M, moveTo,
   nudge, NUDGE_M, placementIssue, removeObject, replaceWithCatalog, resize, rotateBy, sameScene, scanIssues, setMobility, sizeNames,
   usableStatus, withRoom, type EditOutcome, type Issue } from "./editor-model"
 import { poseAt, prepareRoute, requestRoute, segmentDuration, type RoutePlan } from "./planner"
@@ -111,6 +111,8 @@ class Editor implements EditorController {
   readonly signedIn = signal(false)
   readonly saving = signal(false)
   readonly measureAsk = signal(false)
+  readonly roomReview = signal(false)
+  readonly objectReview = signal<string | null>(null)
   readonly saveAsk = signal(false)
   readonly conflictAsk = signal(false)
   readonly leaveAsk = signal(false)
@@ -350,14 +352,29 @@ class Editor implements EditorController {
     if (this.commit(resize(this.room, pending.id, pending.dimensions, true), "Размер исправлен и подтверждён")) this.selected.value = pending.id
   }
 
-  confirmEstimates(ids: string[]) {
-    if (this.readOnly || !ids.length) return
-    this.apply(confirmGeometry(this.room, ids), { text: "Размеры подтверждены", tone: "success" })
+  askObjectReview(id: string) {
+    if (!this.editable()) return
+    const object = findObject(this.room, id)
+    if (object?.physical_kind === "existing" && findObject(this.source.rooms[0], id)) this.objectReview.value = id
   }
 
-  confirmRoom() {
-    if (this.readOnly) return
-    this.apply(confirmRoomGeometry(this.room), { text: "Размеры комнаты подтверждены", tone: "success" })
+  answerObjectReview(confirmed: boolean) {
+    const id = this.objectReview.peek()
+    this.objectReview.value = null
+    if (confirmed && id && this.editable()) {
+      this.apply(confirmObjectGeometry(this.room, id), { text: "Исходное положение и размеры предмета проверены", tone: "success" })
+    }
+  }
+
+  askRoomReview() {
+    if (this.editable()) this.roomReview.value = true
+  }
+
+  answerRoomReview(confirmed: boolean) {
+    this.roomReview.value = false
+    if (confirmed && this.editable()) {
+      this.apply(confirmRoomGeometry(this.room), { text: "Контур и размеры комнаты проверены", tone: "success" })
+    }
   }
 
   remove() {
@@ -500,12 +517,14 @@ class Editor implements EditorController {
     })
   }
 
-  /** The planner's own action for a block: confirm draft geometry or the room. */
+  /** Inspect one item or the room named by the block before asking for confirmation. */
   resolveBlock() {
     const block = this.block.value
     if (!block) return
-    if (block.code === "unconfirmed") this.confirmEstimates(block.object_ids)
-    else if (block.code === "room_unconfirmed") this.confirmRoom()
+    if (block.code === "unconfirmed" && block.object_ids.length) {
+      this.select(block.object_ids[0])
+      this.askObjectReview(block.object_ids[0])
+    } else if (block.code === "room_unconfirmed") this.askRoomReview()
   }
 
   private startRoute(plan: RoutePlan) {

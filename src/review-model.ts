@@ -23,11 +23,11 @@ const withObjects = (scene: SceneDocument, change: (objects: SceneObject[]) => S
 const withObject = (scene: SceneDocument, id: string, change: (object: SceneObject) => SceneObject) =>
   withObjects(scene, objects => objects.map(object => object.object_id === id ? change(object) : object))
 
-/** The person set this part of the geometry by hand: its uncertainty goes away and the object counts as confirmed. */
+/** A draft edit replaces only the associated estimate. Untouched values remain unreviewed. */
 function edited(object: SceneObject, keys: (keyof Uncertainty)[]): SceneObject {
   const uncertainty: Uncertainty = { ...(object.uncertainty ?? {}) }
   for (const key of keys) delete uncertainty[key]
-  const next: SceneObject = { ...object, geometry_status: "user_confirmed" }
+  const next: SceneObject = { ...object, geometry_status: object.geometry_status === "measured" ? "user_confirmed" : object.geometry_status }
   if (Object.keys(uncertainty).length) next.uncertainty = uncertainty
   else delete next.uncertainty
   return next
@@ -50,8 +50,13 @@ export const sameSize = (a: Dimensions, b: Dimensions) =>
 
 export function resize(scene: SceneDocument, id: string, size: Dimensions): SceneDocument {
   const dimensions = { width_m: cm(size.width_m), depth_m: cm(size.depth_m), height_m: cm(size.height_m) }
-  return withObject(scene, id, object => edited({ ...object, dimensions, footprint_xz: footprintFor(dimensions) },
-    ["width_m", "depth_m", "height_m"]))
+  return withObject(scene, id, object => {
+    const axes = (["width_m", "depth_m", "height_m"] as const).filter(axis => dimensions[axis] !== cm(object.dimensions[axis]))
+    if (!axes.length) return object
+    const next = { ...object.dimensions }
+    for (const axis of axes) next[axis] = dimensions[axis]
+    return edited({ ...object, dimensions: next, footprint_xz: footprintFor(next) }, axes)
+  })
 }
 
 export const rename = (scene: SceneDocument, id: string, name: string) => withObject(scene, id, object => ({ ...object, name }))

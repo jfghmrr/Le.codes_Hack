@@ -2,10 +2,12 @@
 import { problemsOf, validatePlanResult, validateProposal, validateScanStatus, validateSceneDocument, type Validated } from "../src/scene/validate"
 import { DEFAULT_MARGIN_M, fits, footprintFor, insideRoom, isAxisAlignedRectangle, isConvexPolygon, isSimplePolygon, overlaps,
   placeFootprint, polygonArea, roomBounds, worldFootprint } from "../src/scene/geometry"
-import { confirmScene, legacyScenes, proposalToDraft, rescale, setRoomRectangle } from "../src/scene/convert"
+import { legacyScenes, proposalToDraft, rescale, setRoomRectangle } from "../src/scene/convert"
 import { ACCESS_CELL, roomAccessibility } from "../src/scene/accessibility"
 import { demoScene } from "../src/scene/demo"
 import { interpretResult, prepareRoute } from "../src/planner"
+import { confirmObjectGeometry, confirmRoomGeometry, resize as editorResize, withRoom } from "../src/editor-model"
+import { moveBy as moveReviewObject, resize as resizeReviewObject, setCategory, setRoomName } from "../src/review-model"
 import { layoutCandidates } from "../src/recommendations"
 import { asksForAlternative, protectedCategories, readGoal } from "../src/assistant-intent"
 import type { PointXZ, SceneDocument, SceneObject, SceneProposal, SceneRoom } from "../src/scene/types"
@@ -288,21 +290,28 @@ function convertCases(s: Suite) {
   s.equal("empty room name", proposalToDraft(proposal(), SCAN_ID, "   ").scene.rooms[0].name, "Комната")
   s.equal("long room name is cut", Array.from(proposalToDraft(proposal(), SCAN_ID, "К".repeat(80)).scene.rooms[0].name).length, 60)
 
-  const confirmed = confirmScene(scene)
-  s.equal("confirmed room", confirmed.rooms[0].geometry_status, "user_confirmed")
-  s.check("confirmed objects", confirmed.rooms[0].objects.every(o => o.geometry_status === "user_confirmed"))
-  s.equal("confirmation keeps uncertainty", confirmed.rooms[0].objects[0].uncertainty, PROPOSAL.objects[0].uncertainty)
-  s.equal("draft is not mutated by confirmation", scene.rooms[0].geometry_status, "partial")
-  valid(s, "confirmed draft", validateSceneDocument(confirmed))
-  const roundTrip = JSON.parse(JSON.stringify(confirmed))
-  valid(s, "proposal → draft → confirm → JSON round trip", validateSceneDocument(roundTrip))
-  s.equal("round trip keeps the scene", roundTrip, confirmed)
-  const mixed = doc()
-  mixed.rooms[0].geometry_status = "measured"
-  mixed.rooms[0].objects[2].geometry_status = "prior"
-  const mixedConfirmed = confirmScene(mixed)
-  s.equal("measured room stays measured", mixedConfirmed.rooms[0].geometry_status, "measured")
-  s.equal("virtual object keeps its status", mixedConfirmed.rooms[0].objects[2].geometry_status, "prior")
+  const saved = setRoomName(scene, "Кабинет")
+  s.equal("saving draft preserves room estimate", saved.rooms[0].geometry_status, "partial")
+  s.equal("saving draft preserves object geometry statuses", saved.rooms[0].objects.map(o => o.geometry_status), ["estimated", "estimated", "partial", "prior"])
+  s.equal("saving keeps uncertainty", saved.rooms[0].objects[0].uncertainty, PROPOSAL.objects[0].uncertainty)
+  s.equal("saving renames only the copy", saved.rooms[0].name, "Кабинет")
+  s.equal("saving does not mutate room name", scene.rooms[0].name, "Гостиная")
+  const roundTrip = JSON.parse(JSON.stringify(saved))
+  valid(s, "proposal → draft → save → JSON round trip", validateSceneDocument(roundTrip))
+  s.equal("round trip keeps the scene", roundTrip, saved)
+  const folder = saved.rooms[0].objects[0]
+  const categorized = setCategory(saved, folder.object_id, "armchair").rooms[0].objects[0]
+  s.equal("category edit preserves estimate", categorized.geometry_status, folder.geometry_status)
+  s.equal("category edit preserves geometry uncertainty", categorized.uncertainty, folder.uncertainty)
+  const edited = resizeReviewObject(saved, folder.object_id, { ...folder.dimensions, width_m: folder.dimensions.width_m - 0.1 })
+    .rooms[0].objects[0]
+  s.equal("one review dimension keeps object estimate", edited.geometry_status, folder.geometry_status)
+  const { width_m: _changed, ...rest } = folder.uncertainty!
+  s.equal("one review dimension only clears corresponding uncertainty", edited.uncertainty, rest)
+  const moved = moveReviewObject(saved, folder.object_id, 0.1, 0).rooms[0].objects[0]
+  const { position_m: _moved, ...poseRest } = folder.uncertainty!
+  s.equal("review position edit only clears position uncertainty", moved.uncertainty, poseRest)
+  s.equal("review position edit preserves geometry estimate", moved.geometry_status, folder.geometry_status)
 
   const l0 = proposal()
   l0.level = "L0"
@@ -445,6 +454,40 @@ export function runSceneCases(s: Suite) {
       ordered_steps: [{ object_id: "sofa", waypoints: points }] })
     s.check("direct route passes playback check", route([start, goal]).ok)
     s.check("a route crossing the table is rejected", !route([start, { x: 1.5, z: 3.2, yaw_deg: 0 }, goal]).ok)
+  })
+  s.group("scan review gates", () => {
+    const source = demoScene()
+    source.reconstruction = { level: "L1", scan_id: SCAN_ID }
+    source.calibration = { scale_method: "monocular_metric_prior" }
+    source.rooms[0].geometry_status = "partial"
+    const [sofa, table] = source.rooms[0].objects
+    sofa.geometry_status = "estimated"
+    sofa.uncertainty = { position_m: 0.45, width_m: 0.3, depth_m: 0.2, height_m: 0.1, yaw_deg: 15 }
+    table.geometry_status = "prior"
+    const variant = clone(source)
+    variant.rooms[0].objects[0].position.x += 0.25
+    const tryRoute = (doc: SceneDocument) => {
+      const result = prepareRoute(source, doc)
+      return result.ok === false ? [result.block.code, ...result.block.object_ids] : result.request
+    }
+    s.equal("unreviewed room is blocked", tryRoute(variant), ["room_unconfirmed"])
+    const reviewedRoom = withRoom(variant, confirmRoomGeometry(variant.rooms[0]))
+    s.equal("unreviewed objects are still blocked", tryRoute(reviewedRoom), ["unconfirmed", "sofa", "table"])
+    const correction = editorResize(reviewedRoom.rooms[0], "sofa", { ...sofa.dimensions, width_m: sofa.dimensions.width_m - 0.05 }, true)
+    if (!s.check("dimension correction accepted", correction.ok) || correction.ok === false) return
+    s.equal("editor width does not approve other fields", correction.object.uncertainty,
+      { position_m: 0.45, depth_m: 0.2, height_m: 0.1, yaw_deg: 15 })
+    s.equal("one measured dimension does not clear planner gate", tryRoute(withRoom(reviewedRoom, correction.room)), ["unconfirmed", "sofa", "table"])
+    const reviewedSofa = withRoom(reviewedRoom, confirmObjectGeometry(reviewedRoom.rooms[0], "sofa"))
+    s.equal("confirming sofa does not confirm table", tryRoute(reviewedSofa), ["unconfirmed", "table"])
+    s.equal("individual confirmation preserves estimate history", reviewedSofa.rooms[0].objects[0].uncertainty, sofa.uncertainty)
+    const confirmed = withRoom(reviewedSofa, confirmObjectGeometry(reviewedSofa.rooms[0], "table"))
+    const planned = prepareRoute(source, confirmed)
+    if (!s.check("explicitly verified room and both objects permit model route", planned.ok) || planned.ok === false) return
+    s.equal("source pose remains the route start", planned.request.starts.sofa, { x: sofa.position.x, z: sofa.position.z, yaw_deg: sofa.yaw_deg })
+    s.equal("edited pose remains the route goal", planned.request.goals.sofa, { x: sofa.position.x + 0.25, z: sofa.position.z, yaw_deg: sofa.yaw_deg })
+    s.check("photo-derived route warns about missed obstacles", planned.request.notes.some(note => note.includes("за кадром")))
+    s.equal("legacy-confirmed manual data still opens", demoScene().rooms[0].geometry_status, "user_confirmed")
   })
   s.group("route diagnostics", () => {
     const source = demoScene(), target = demoScene()

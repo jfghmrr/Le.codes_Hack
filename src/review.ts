@@ -1,9 +1,9 @@
 /** Review of a reconstructed room before it becomes a space: photos with mask outlines, the 2D plan, the object list
  *  and inspector, room size and scale, CV warnings with actions. Estimates stay labelled as estimates until the
- *  person confirms; confirm → confirmScene → createSpace → openSceneEditor. */
+ *  person saves; save → createSpace → openSceneEditor. */
 import { apiBase, deleteScan } from "./api/rust"
 import { openSceneEditor } from "./editor"
-import { confirmScene, proposalToDraft } from "./scene/convert"
+import { proposalToDraft } from "./scene/convert"
 import { roomBounds } from "./scene/geometry"
 import type { Category, ProposalFrame, ScanStatus, SceneDocument, SceneObject } from "./scene/types"
 import { appendRoomScan, createSpace } from "./server/spaces.server"
@@ -652,7 +652,7 @@ export function reviewScreen(input: ReviewInput) {
     label(() => objectsSummary(objectsOf(scene.value).length), 15),
     label(() => scaleSummary(scene.value.calibration.scale_method), 15, () => ownScale() ? color.textPrimary : color.warning).named("review-scale"),
     proposal.quality === "partial" ? label("Часть комнаты не попала в кадр или распознана неуверенно.", 14, color.textSecondary) : null,
-    label("Это оценка по фото, а не измерение. Проверьте предметы и размеры, затем подтвердите.", 14, color.textSecondary),
+    label("Это оценка по фото, а не измерение. Сверьте размеры и добавьте пропущенные препятствия.", 14, color.textSecondary),
   )
 
   const titleField = TextField("space-title", "Например, Гостиная")
@@ -670,14 +670,7 @@ export function reviewScreen(input: ReviewInput) {
       select(outside[0].object_id, true)
       return
     }
-    let source: SceneDocument
-    try {
-      source = confirmScene(setRoomName(scene.peek(), title))
-    } catch (error) {
-      console.warn("confirmScene failed", String(error))
-      problem.value = "Не удалось подготовить комнату к сохранению."
-      return
-    }
+    const source = setRoomName(scene.peek(), title)
     busy.value = true
     let spaceId: string, captureId: string | undefined
     try {
@@ -723,7 +716,7 @@ export function reviewScreen(input: ReviewInput) {
   const finishCard = card(
     label("Сохранение", 20),
     field("Название комнаты", titleField),
-    label("После подтверждения комната и предметы считаются проверенными вами. Менять их можно и в редакторе.", 13, color.textSecondary),
+    label("Сохранение оставляет оценки. Перед расчётом отдельно проверьте комнату и каждый предмет в редакторе.", 13, color.textSecondary),
     UIColumn(SecondaryButton("Удалить снимки с сервера", "review-delete-scan", () => { askDelete.value = true }, "trash"))
       .style({ display: () => askDelete.value ? "none" : "flex" }),
     UIColumn(
@@ -757,7 +750,7 @@ export function reviewScreen(input: ReviewInput) {
     label(() => note.value, 14, color.accentPressed).named("review-note").style({ display: () => note.value && !problem.value ? "flex" : "none" }),
     errorLine(() => problem.value, "review-problem"),
     label("Сохраняем комнату…", 14, color.textSecondary).style({ display: () => busy.value ? "flex" : "none" }),
-    PrimaryButton("Подтвердить и открыть редактор", "review-confirm", () => { void confirm() }, "check"),
+    PrimaryButton("Сохранить и открыть редактор", "review-confirm", () => { void confirm() }, "check"),
   ).style({ width: "100%", maxWidth: 1120, alignSelf: "center", gap: space.xs, pb: space.sm }))
     .style({ px: space.md, pt: space.sm, pb: "safe-bottom", backgroundColor: color.surface, borderTopWidth: 1, borderColor: color.border })
 

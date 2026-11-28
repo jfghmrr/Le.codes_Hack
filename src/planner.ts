@@ -118,6 +118,8 @@ export function prepareRoute(source: SceneDocument, edited: SceneDocument): { ok
   for (const { current } of moves) goals[current.object_id] = local(current)
 
   const notes: string[] = []
+  if (source.reconstruction.scan_id) notes.push(
+    "Маршрут рассчитан по модели. Перед перестановкой проверьте проход и препятствия, которые могли остаться за кадром.")
   if (virtual.length) notes.push(`Новые предметы в маршрут не входят: ${list(virtual)}.`)
   if (removed.length) notes.push(`Считаем, что сначала вы вынесете: ${list(removed)}.`)
   const room = { room_width_m: bounds.width, room_depth_m: bounds.depth }

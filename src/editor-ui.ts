@@ -11,7 +11,7 @@ import { estimatedObjects, findObject, formatNumber, formatPose, formatSize, kin
   uncertaintyText, usableStatus, type Issue } from "./editor-model"
 import { ActionRow, Content, DetailScreen, Divider, InteriorPreview, Notice as UiNotice, PrimaryButton, ScreenHeader, caption, color, formatArea, radius, space } from "./ui"
 import { planPreview } from "./server/scene"
-import { polygonArea } from "./scene/geometry"
+import { polygonArea, roomBounds } from "./scene/geometry"
 
 export type Tone = "info" | "error" | "success"
 export type Notice = { text: string; tone: Tone }
@@ -55,6 +55,8 @@ export type EditorController = {
   signedIn: Signal<boolean>
   saving: Signal<boolean>
   measureAsk: Signal<boolean>
+  roomReview: Signal<boolean>
+  objectReview: Signal<string | null>
   saveAsk: Signal<boolean>
   conflictAsk: Signal<boolean>
   leaveAsk: Signal<boolean>
@@ -65,8 +67,10 @@ export type EditorController = {
   toggleTool(tool: "size"): void
   adjustSize(delta: number): void
   answerMeasure(confirmed: boolean): void
-  confirmEstimates(ids: string[]): void
-  confirmRoom(): void
+  askObjectReview(id: string): void
+  answerObjectReview(confirmed: boolean): void
+  askRoomReview(): void
+  answerRoomReview(confirmed: boolean): void
   remove(): void
   openCatalog(mode: "add" | "replace"): void
   closeCatalog(): void
@@ -254,7 +258,7 @@ function selectedCard(ctl: EditorController) {
         const o = object(), u = o ? uncertaintyText(o) : ""
         return `Размер и место — оценка${u ? ` (${u})` : ""}. Проверьте в комнате и подтвердите.`
       }, 13, color.warning),
-      action("confirm-geometry", "check", "Размеры верны", () => { const o = object(); if (o) ctl.confirmEstimates([o.object_id]) }),
+      action("confirm-geometry", "check", "Сверить исходные данные", () => { const o = object(); if (o) ctl.askObjectReview(o.object_id) }),
     ).style({ gap: space.xs, display: shown(() => estimate() && editable()) }),
     UIColumn(
       UIRow(
@@ -301,7 +305,7 @@ function noticeLine(ctl: EditorController) {
 function blockBox(ctl: EditorController) {
   const actionLabel = () => {
     const code = ctl.block.value?.code
-    return code === "unconfirmed" ? "Подтвердить размеры" : code === "room_unconfirmed" ? "Подтвердить комнату" : ""
+    return code === "unconfirmed" ? "Проверить предмет" : code === "room_unconfirmed" ? "Проверить комнату" : ""
   }
   return UIColumn(
     text(() => ctl.block.value?.message ?? "", 13, color.textPrimary).named("block-message"),
@@ -330,7 +334,7 @@ function editPanel(ctl: EditorController) {
       action("open-openings", null, "Двери и окна", () => ctl.openOpenings())).style({ gap: 6, flexWrap: "wrap" }) : null,
     UIColumn(
       text("Размеры комнаты — оценка. Проверьте их и подтвердите.", 13, color.warning),
-      action("confirm-room", "check", "Комната верна", () => ctl.confirmRoom()),
+      action("confirm-room", "check", "Сверить контур и размеры", () => ctl.askRoomReview()),
     ).style({ gap: space.xs, display: shown(() => roomEstimate() && editable()) }),
     text("Выберите предмет в списке или на плане.", 14, color.textSecondary)
       .style({ display: shown(() => !ctl.selected.value) }),
@@ -478,6 +482,34 @@ export function dialogs(ctl: EditorController, defaultTitle: () => string) {
     action("measure-cancel", null, "Отмена", () => ctl.answerMeasure(false)),
   ).bindShow(ctl.measureAsk).onDismiss(() => ctl.answerMeasure(false))
 
+  const objectReview = dialog(
+    text(() => {
+      const id = ctl.objectReview.value
+      const object = id ? findObject(ctl.doc.value.rooms[0], id) : null
+      return object ? `Проверьте: «${object.name}»` : "Проверьте предмет"
+    }, 18, color.textPrimary, "600"),
+    text(() => {
+      const id = ctl.objectReview.value
+      const start = id ? findObject(ctl.source.rooms[0], id) : null
+      const current = id ? findObject(ctl.doc.value.rooms[0], id) : null
+      return start && current ? `Размеры: ${formatSize(current.dimensions)}. Исходное положение: ${formatPose(start)}.` : ""
+    }, 14, color.textPrimary),
+    text("Сверьте размеры, положение и поворот предмета до перестановки. Если исходное положение неверно, не подтверждайте его. Исправьте положение при проверке скана.", 14, color.textSecondary),
+    action("confirm-geometry-yes", "check", "Я сверил предмет", () => ctl.answerObjectReview(true), "primary"),
+    action("confirm-geometry-no", null, "Отмена", () => ctl.answerObjectReview(false)),
+  ).bindShow(() => ctl.objectReview.value !== null).onDismiss(() => ctl.answerObjectReview(false))
+
+  const roomReview = dialog(
+    text("Проверьте комнату", 18, color.textPrimary, "600"),
+    text(() => {
+      const { width, depth } = roomBounds(ctl.doc.value.rooms[0])
+      return `Ширина ${formatNumber(width)} м · длина ${formatNumber(depth)} м`
+    }, 14, color.textPrimary),
+    text("Сверьте контур и размеры с комнатой. Если стены видны частично, проверьте участки за пределами кадра. При расхождении уточните размер при проверке скана.", 14, color.textSecondary),
+    action("confirm-room-yes", "check", "Я сверил комнату", () => ctl.answerRoomReview(true), "primary"),
+    action("confirm-room-no", null, "Отмена", () => ctl.answerRoomReview(false)),
+  ).bindShow(ctl.roomReview).onDismiss(() => ctl.answerRoomReview(false))
+
   const titleInput = UIInput().named("save-title").style({ minHeight: 44, width: "100%", px: space.sm, borderWidth: 1,
     borderColor: color.border, borderRadius: radius.control, fontSize: 16, color: color.textPrimary, maxLength: 60,
     placeholder: "Название варианта", placeholderColor: color.textSecondary, $focused: { borderColor: color.accentPressed, borderWidth: 2 } })
@@ -507,5 +539,5 @@ export function dialogs(ctl: EditorController, defaultTitle: () => string) {
     action("leave-cancel", null, "Остаться", () => ctl.leave(false)),
   ).bindShow(ctl.leaveAsk).onDismiss(() => ctl.leave(false))
 
-  return [measure, save, conflict, leave]
+  return [measure, objectReview, roomReview, save, conflict, leave]
 }
