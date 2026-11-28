@@ -1,6 +1,6 @@
 # Deploying the MoveLogic server
 
-The LeCodes app and its platform backend are released with `lecodes publish`. This folder covers our own server: Rust API, CV worker and PostgreSQL behind Caddy with automatic HTTPS. Status: prepared, **not yet deployed or validated** (no host or domain has been provided; `caddy validate` and a full `docker compose up` still have to run on the target).
+The LeCodes app and its platform backend are released with `lecodes publish`. This folder covers the MoveLogic Rust API, CV worker and PostgreSQL. The Caddy files are a standalone deployment example. The existing production API is behind shared Nginx, with its own Compose override and a loopback backend. Use the [existing production acceptance procedure](#existing-production-acceptance-procedure) for that installation.
 
 ## Requirements
 
@@ -88,6 +88,48 @@ Rolling the model back without a rebuild: set `MOVELOGIC_SEG_MODEL=rf-detr-seg-n
 
 Failure behaviour: before each attempt the API asks the GPU worker's `/health`; when it is not `ready` (tunnel or GPU host down, models loading or failed) and the CPU worker is, the attempt goes to the CPU worker. A retry (the GPU worker already failed this scan transiently: 429 while still busy with an abandoned request, 503 out of GPU memory, a timeout, or a connection that broke before the answer arrived, such as a worker killed mid-job; the last one counts as transient since 2026-11-28, before that it ended the scan at once) also goes to the CPU worker when it is ready, because the GPU worker's `/health` stays `ready` in those cases; before this rule every retry went back to the busy GPU worker. The choice is made before anything is sent, so one attempt never reaches two workers; after a timeout the GPU worker may still finish the old request (computed twice, result stored once). With no ready CPU worker, the attempt goes to the GPU worker and its failure is retried with backoff, at most 3 attempts in total (`MAX_ATTEMPTS`). A CUDA out-of-memory error in the worker frees the job's memory and answers 503 (retryable) without restarting the worker. The CPU fallback answers v2 only (no extended categories); a v3-gated API accepts that.
 
+
+## Existing production acceptance procedure
+
+The production domain, Nginx service, database, storage and API loopback address remain in place. The generic `compose.prod.yaml` Caddy example and its switch/rollback commands above apply to a standalone stack. Confirm the existing Compose project, file list, service names and volume mappings on the production host before preparing an override for that host. Same-host staging and local tests do not establish readiness of the actual two-host route. Record test time, candidate SHA and image digests in the release evidence. This procedure is prepared. Host inventory, a two-host fault drill, a backup restore and production rollout still require verification.
+
+### Restricted SSH session
+
+The production tunnel is a local forward from the API host to the GPU worker's loopback listener `127.0.0.1:7317`. The GPU worker and tunnel ports must stay private. Configure a dedicated account with a valid noninteractive shell, no sudo, Docker group or Docker socket, and one authorized public key. The private key stays readable only by the tunnel container UID (10001) on the API host. Pin the GPU host key independently before enabling the tunnel. Review the GPU host's existing login and address restrictions before appending a targeted rule.
+
+On the GPU host, prepare this `sshd_config` fragment for the dedicated account. Use the host's actual worker port in both `PermitOpen` and the authorized key if it differs from 7317.
+
+```sshdconfig
+Match User movelogic-tunnel
+    PubkeyAuthentication yes
+    AuthenticationMethods publickey
+    PasswordAuthentication no
+    KbdInteractiveAuthentication no
+    AllowTcpForwarding local
+    PermitOpen 127.0.0.1:7317
+    PermitListen none
+    AllowStreamLocalForwarding no
+    AllowAgentForwarding no
+    X11Forwarding no
+    PermitTTY no
+    PermitTunnel no
+    PermitUserRC no
+    MaxSessions 0
+Match all
+```
+
+Use `restrict,port-forwarding,permitopen="127.0.0.1:7317"` on that public key as a second restriction. `MaxSessions 0` denies shell, commands and subsystems while permitting forwarding. Retain a separate administrative session and an owner-accessible saved copy of the original sshd configuration and authorized keys; check file ownership and modes. On the GPU host, an administrator validates the complete effective configuration with `sshd -t` and `sshd -T -C user=movelogic-tunnel,host=<api-host>,addr=<api-source-address>`, verifies the admin user's effective settings, then reloads the existing SSH unit only after approval. Confirm a new admin login before closing the recovery session. Restore the saved files and reload through the existing admin session if account or connectivity checks fail. [OpenSSH sshd configuration](https://man.openbsd.org/sshd_config), [OpenSSH authorized key options](https://man.openbsd.org/sshd#AUTHORIZED_KEYS_FILE_FORMAT).
+
+On isolated staging, use that account only to prove the allowed connection, and verify refusal of unauthorized ports, remote and Unix-socket forwards, command/PTY sessions and an unpinned host key. Test an interrupted SSH session, restoration and recovery with the existing container restart policy and keepalives. Capture recovery time and restart counters. Validate the GPU worker bind, Compose network visibility and device on the remote host; a container-side health check alone omits the forwarding path. Confirm that the staging CPU worker continues serving when the link is down, and that the next healthy new scan selects the GPU again.
+
+### Rollout gates, monitoring and rollback
+
+1. Record the current Git SHA, running API/CPU image digests, exact Compose files and project, service overrides, networks, volume identities, scan schema and public readiness/latency. Record only relevant flag values and redact secrets. Compare synthetic test-account scan results with the currently released app. Confirm the shared GPU allocation and an operator for the entire judging window.
+2. Protect the current Compose and environment files, the pinned CPU/API images, and a database backup. Insist on a restore to an isolated PostgreSQL instance and verify representative project or scan reads. Keep active production DB storage and scan volumes attached. Do not restore a snapshot onto production to reverse this image-only rollout.
+3. On separate staging, run the exact candidate API and a private GPU tunnel with a local CPU Nano fallback. Keep both version gates off (v2 and `MOVELOGIC_EXTENDED_CATEGORIES=0`). Verify 1/3/6/8-frame scans, negotiated v2 and compatibility with historical rows, queue/cancel/retry, bounded sequential and small-concurrency runs, and a GPU failure/recovery drill. Check p50/p95/max, frame bytes, GPU signal from both the proposal and counters, cold/warm timings, VRAM/RAM and CPU headroom. Test pinned-image/config rollback and record elapsed recovery. Staging metadata from prior experiments can guide but cannot satisfy this two-host gate.
+4. After owner approval, start the private remote worker and production tunnel as independent services alongside the currently healthy CPU service. Stage an override for the specific existing project using the tunnel service as primary and the existing CPU service as fallback. Validate the merged Compose config before any change. Switch only the MoveLogic API after both backends are ready. Keep the existing Nginx TLS configuration, old API image, CPU service, DB and volumes available. Confirm HTTPS, browser origin when applicable, actual CUDA use, valid scenes and read/write behavior with a designated test account first.
+5. Take pre-change and post-change observations of `/ready` (primary and fallback separately), GPU worker profile/counters, container restarts, resource headroom, disk capacity, queue age and failed jobs. Record the agreed alert thresholds and contacts before rollout. Keep failures and latency segmented by frame count, worker and request size. An unhealthy or wrong-device primary, pending jobs that breach the agreed budget, an unexpected fallback surge, data or auth regression, or a meaningful latency/parse-failure regression triggers rollback. For the first hour, watch the first smoke scan immediately and record regular checks; assign a named operator and cadence for the judging window.
+6. Rollback re-applies the saved CPU-only API environment and pinned API image in the same existing Compose project. Restore only the API routing to the already-running CPU worker; retain DB and storage mappings. Verify public readiness, a CPU scan, existing test-account reads/writes, and queue recovery before marking rollback successful. Record the outage interval, pending job count and verification results. Keep staging available until its shutdown is separately authorized.
 
 ## Staging on the RTX 4090 server (2026-11-28)
 
