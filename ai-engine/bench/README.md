@@ -4,8 +4,8 @@ Run from `ai-engine/` with the worker environment.
 
 | Benchmark | Command | Measures | Does not measure |
 |---|---|---|---|
-| Synthetic geometry | `.venv/bin/python -I bench/synthetic_bench.py 20 1000` | floor, walls, registration, fusion, world frame on ray-cast rooms with exact truth; masks are ground truth, depth is ground truth with a ±10 % per-photo scale bias, a 3 % smooth warp and 0.3 % speckle | RF-DETR or Depth Anything accuracy on real photos |
-| Real rooms | `.venv/bin/python -I bench/real_bench.py DATA_DIR` | the whole pipeline on real photos against tape-measured sizes, raw and after one reference length | positions (no ground truth for them), anything about rooms without consent |
+| Synthetic geometry | `.venv/bin/python -I bench/synthetic_bench.py 20 1000` (also `60 2000`, `100 3000`) | floor, walls, registration, fusion, world frame on ray-cast rooms with exact truth; masks are ground truth, depth is ground truth with a ±10 % per-photo scale bias, a 3 % smooth warp and 0.3 % speckle. `summary.room_eval` is the same room-level evaluation as for real rooms (`room_eval.py`) | RF-DETR or Depth Anything accuracy on real photos |
+| Real rooms | `.venv/bin/python -I bench/real_bench.py run DATA_ROOT --manifest M --split val` | the whole pipeline on measured rooms: object recall/precision, duplicates, merges, centre, size, yaw and footprint errors, room size, registration, uncertainty coverage, planner checks; raw and after one reference length | anything about rooms without consent; depth or pose accuracy (no independent reference for them) |
 | COCO indoor-4 | see below | bbox/mask AP (COCOeval), per-class precision/recall/F1, FP/FN per image at the production threshold, a threshold sweep, latency and peak VRAM of the segmenter as the worker calls it | room-level accuracy, multi-view association, depth or geometry; COCO photos are not MoveLogic scans |
 
 
@@ -79,9 +79,63 @@ production default; the production profile stays CPU + Nano. Reproduce the runs 
 threshold grid with `coco_bench.py ops`, the paired bootstrap with `coco_bench.py bootstrap`, and the tables with
 `stage_c_report.py RESULTS_DIR results/detector-stage-c-2026-11-28`.
 
+## Real rooms: ground-truth format and tools
+
+No measured room has been provided yet, so there are no real-room results. The tools below are tested on synthetic
+rooms only (`tests/test_real_bench.py`), and those outputs are marked `"synthetic": true`.
+
+Layout, outside Git (a private data root on the server or a local disk):
+
+```
+DATA_ROOT/<room directory>/truth.json      # format below, schema bench/real-room.schema.json
+DATA_ROOT/<room directory>/<photos>        # 1-8 photos, listed in truth.json with their sha256
+```
+
+`truth.json` (`format: movelogic-real-room`, `format_version: 1`) holds:
+
+- identity: `room_id`, `building_id` (all rooms of one flat or house), `session_id`, `split` (`val` or `test`, written by the manifest tool), `synthetic`;
+- consent: `scope` (must include `evaluation`; `training` and `publication` are separate), `training_allowed`, `recorded_by`, `date`;
+- capture: `device`, `exif_focal_present`, `lighting` (`daylight`, `artificial`, `low`, `mixed`), `captured_at`, `notes`;
+- photos: `order`, `file` (relative path inside the room directory), `sha256`;
+- room: `polygon_xz` (inner floor outline, counter-clockwise, positive shoelace area), `height_m`, `status` per field, `measurement` (`method`, `tolerance_m`);
+- openings: `opening_id`, `kind` (`door`, `window`, `passage`), `wall` (polygon edge from vertex i to i + 1), `offset_m` along that edge, `width_m`, `height_m`, `sill_m`, `status`;
+- objects: stable `object_id`, canonical `category` (the SceneDocument list: sofa, armchair, chair, table, desk, bed, wardrobe, dresser, nightstand, shelf, unknown) and free `subtype` (cabinet, bookshelf, television, refrigerator...), `width_m` (local +X), `depth_m` (local +Z, the front), `height_m`, `position` (footprint centre), `yaw_deg`, `front_identifiable`, `tolerance_m`, `visible_in` (photo orders), and `status` for dimensions, position and yaw.
+
+Status values are `measured` (tape or laser), `estimated` (judged by eye) and `unknown`. Unknown fields are skipped by
+the evaluation. The room frame follows `contracts/README.md`: origin at the inner corner named in `frame.origin`,
++Y up, yaw +90 degrees maps local +X to world -Z.
+
+```sh
+python -I bench/real_manifest.py DATA_ROOT --out ~/movelogic-cv/data/real-rooms.jsonl --write-split
+python -I bench/real_bench.py run  DATA_ROOT --manifest ~/movelogic-cv/data/real-rooms.jsonl --split val --save-proposals P --out R.json
+python -I bench/real_bench.py eval DATA_ROOT --manifest ~/movelogic-cv/data/real-rooms.jsonl --split val --proposals P --out R.json
+```
+
+- `real_manifest.py` validates every `truth.json` against the schema and the domain checks (unique ids, polygon
+  orientation, openings on existing walls), checks each photo's sha256, refuses a photo used in two rooms, and
+  assigns the split from a salted sha256 of `building_id` (40 % test). It writes the private JSONL manifest and
+  refuses a path inside the repository. It warns when fewer than 5 test rooms exist.
+- `real_bench.py run` uses the worker's own model factory and environment (`MOVELOGIC_DEVICE`, `MOVELOGIC_SEG_MODEL`,
+  `MOVELOGIC_SEG_THRESHOLD`); `eval` scores saved proposals without loading models. Only the requested split is read.
+- Scoring (`room_eval.py`): the reconstruction's frame is aligned to the truth frame by the one of four quarter turns
+  that matches the most objects; matching is one-to-one (Hungarian) on centre distance, at most 1 m, with the
+  category gate chair/armchair/sofa, table/desk, bed. Reported per room and pooled per split: recall, precision,
+  missed, merged (an unmatched truth object inside a matched prediction's footprint), duplicates and split objects,
+  false positives, detections on furniture the v2 contract cannot name, centre error, arrangement error (mean offset
+  removed), centre-to-nearest-wall error, width/depth/height and long/short side errors (signed and absolute),
+  footprint IoU, yaw error modulo the object's symmetry (front compared only when the truth says it is
+  identifiable and the proposal did not mark it ambiguous), room size per axis with whether both walls were
+  observed, registered fraction, uncertainty coverage (share of errors within the declared `uncertainty`), and
+  planner checks (overlapping footprints, objects outside the room polygon, objects whose uncertainty exceeds
+  0.25 m or 30 degrees). Everything is reported raw and after one reference length (the truth's longer room side
+  over the same estimated side). Bootstrap 95 % intervals resample whole rooms and appear only with 5 or more rooms.
+- Test rooms are for the final check of a chosen configuration; record in `docs/CHANGES.md` how often the test split
+  has been evaluated.
+
 ## Capturing a real room for `real_bench.py`
 
-1. Ask the owner for consent and write it into `truth.json`.
+1. Ask the owner for consent (evaluation only unless training is agreed separately) and write it into `truth.json`.
 2. Take 3–6 photos walking along one or two walls, each overlapping the previous by about a third, phone upright at chest height, floor and wall corners visible, no people.
-3. Measure the inner room width and length wall to wall and the width/depth/height of the main furniture with a tape.
-4. Put the photos and `truth.json` (format in the script header) in `DATA_DIR/<room-name>/`.
+3. Choose an inner corner as the origin and describe it in `frame.origin`. Measure the floor outline, the room height and the doors and windows from that corner.
+4. For each piece of furniture measure width, depth and height, the distance of its footprint centre from the two walls through the origin, and its heading (which wall its front faces). Mark anything judged by eye as `estimated`.
+5. Put the photos and `truth.json` in `DATA_ROOT/<room-name>/` and run `real_manifest.py`.
