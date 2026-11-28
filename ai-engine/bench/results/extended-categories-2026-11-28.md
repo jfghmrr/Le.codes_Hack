@@ -21,7 +21,7 @@ decoder 16 boxes at a time. On the Grounding DINO val run this lowered peak rese
   not verified) and ottoman. Grounding DINO was better on cabinet (0.317 vs 0.191), sofa and stool. OWLv2 took
   48 ms per photo at p50 against 73 ms. Prompt set v2 (synonym groups) did not help. For OWLv2 it changed box AP
   by -0.159 (bookcase, 8 instances) to +0.006 (cupboard), dresser -0.063. For Grounding DINO it lost on 11 of 16
-  classes, sofa -0.284. v1 (the class names) stays. NMS at box IoU 0.5 against none or 0.7 changed AP by 0.013 or less and changed no decision; 0.5 stays.
+  classes, sofa -0.284. A cabinet-only synonym group (v3: cabinet, kitchen cabinet, storage cabinet) raised cabinet box AP from 0.191 to 0.203, with P 0.499 and R 0.391 at its best F1, so cabinet still fails the rule. v1 (the class names) stays. NMS at box IoU 0.5 against none or 0.7 changed AP by 0.013 or less and changed no decision; 0.5 stays.
   OWLv2 was fine-tuned on LVIS base classes, so these LVIS numbers are not zero-shot.
 - Masks: SAM 2.1 hiera-tiny on the detector boxes. For OWLv2 true positives on val the median mask IoU with the
   LVIS mask is 0.833, against 0.580 for the filled box (2202 boxes); on test 0.825 against 0.574. Depth+box
@@ -113,6 +113,30 @@ Thresholds: best F1 on this split. Cost: {"latency_ms_per_image": {"n": 2489, "p
 | coffee_table | 93 | 0.669 | 0.792 | - | 0.23 | 0.937 | 0.796 | 0.861 | 0.937 | category |
 | stool | 54 | 0.603 | 0.833 | - | 0.29 | 0.816 | 0.741 | 0.777 | 0.816 | category |
 | ottoman | 30 | 0.597 | 0.728 | - | 0.28 | 0.955 | 0.700 | 0.808 | 0.955 | category |
+
+## LVIS: OWLv2 base ensemble, prompts v3 (v1 + cabinet synonyms) (val)
+
+Thresholds: best F1 on this split. Cost: {"latency_ms_per_image": {"n": 2489, "p50": 48.38, "p95": 51.29, "max": 60.65}, "mask_latency_ms_per_image": null, "vram_mib": {"max_allocated": 771.3, "max_reserved": 864.0}, "peak_rss_mib": 2006.2, "images": 2489, "hash_mismatches": [], "git_sha": "wip-e"}. Mask quality of true positives: null.
+
+| label | support | box AP | AP50 | mask AP | thr | P | R | F1 | agnostic P | rule |
+|---|---|---|---|---|---|---|---|---|---|---|
+| armchair | 102 | 0.555 | 0.659 | - | 0.19 | 0.868 | 0.647 | 0.742 | 0.868 | category |
+| wardrobe | 0 | - | - | - | - | - | - | - | - | none |
+| cabinet | 838 | 0.203 | 0.364 | - | 0.17 | 0.498 | 0.391 | 0.439 | 0.506 | none |
+| cupboard | 150 | 0.238 | 0.385 | - | 0.18 | 0.584 | 0.440 | 0.502 | 0.637 | subtype |
+| bookcase | 8 | 0.547 | 0.865 | - | 0.26 | 0.727 | 1.000 | 0.842 | 0.727 | none |
+| dresser | 22 | 0.640 | 0.760 | - | 0.22 | 0.895 | 0.773 | 0.829 | 0.895 | none |
+| desk | 204 | 0.485 | 0.689 | - | 0.25 | 0.780 | 0.627 | 0.696 | 0.787 | category |
+| television | 205 | 0.753 | 0.964 | - | 0.37 | 0.959 | 0.902 | 0.930 | 0.959 | category |
+| refrigerator | 195 | 0.749 | 0.912 | - | 0.44 | 0.934 | 0.805 | 0.865 | 0.941 | category |
+| sofa | 247 | 0.649 | 0.797 | - | 0.31 | 0.904 | 0.765 | 0.829 | 0.904 | category |
+| chair | 1232 | 0.267 | 0.480 | - | 0.09 | 0.632 | 0.506 | 0.562 | 0.636 | subtype |
+| bed | 238 | 0.532 | 0.807 | - | 0.30 | 0.815 | 0.756 | 0.784 | 0.819 | category |
+| table | 258 | 0.309 | 0.469 | - | 0.21 | 0.721 | 0.392 | 0.507 | 0.743 | subtype |
+| dining_table | 51 | 0.257 | 0.354 | - | 0.34 | 1.000 | 0.333 | 0.500 | 1.000 | subtype |
+| coffee_table | 93 | 0.669 | 0.792 | - | 0.23 | 0.937 | 0.796 | 0.861 | 0.937 | category |
+| stool | 54 | 0.603 | 0.833 | - | 0.29 | 0.816 | 0.741 | 0.777 | 0.816 | category |
+| ottoman | 30 | 0.616 | 0.750 | - | 0.34 | 1.000 | 0.667 | 0.800 | 1.000 | category |
 
 ## LVIS: OWLv2 base ensemble, prompts v1, no NMS (val)
 

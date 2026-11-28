@@ -62,6 +62,9 @@ PROMPTS = {
            "wardrobe": ["wardrobe", "armoire"], "cupboard": ["cupboard", "kitchen cabinet"],
            "dresser": ["dresser", "chest of drawers"], "armchair": ["armchair", "upholstered armchair"],
            "nightstand": ["nightstand", "bedside table"]},
+    # stage E iteration on cabinet only (val): v1 with a cabinet synonym group
+    "v3": {**{label: [label.replace("_", " ")] for label in LABELS}, "nightstand": ["nightstand"],
+           "cabinet": ["cabinet", "kitchen cabinet", "storage cabinet"]},
 }
 # RF-DETR (COCO classes) -> evaluation label. "dining table" in COCO covers every table, so it is mapped to LVIS
 # "table"; desk/coffee/dining tables then show up in the confusion counts. RF-DETR was trained on COCO train2017,

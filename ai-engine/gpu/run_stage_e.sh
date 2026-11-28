@@ -32,6 +32,7 @@ run owl-v1-val --split val --detector owlv2 --prompts v1 --masks sam2
 run gd-v1-val-chunk --split val --detector gdino --prompts v1 --masks sam2
 run rfm-val2017 --split val --detector rf-detr-seg-medium --source val2017
 run owl-v2-val --split val --detector owlv2 --prompts v2
+run owl-v3-val --split val --detector owlv2 --prompts v3
 run owl-v1-val-nonms --split val --detector owlv2 --prompts v1 --nms-iou 0
 run owl-v1-val-nms07 --split val --detector owlv2 --prompts v1 --nms-iou 0.7
 run gd-v2-val --split val --detector gdino --prompts v2

@@ -690,6 +690,268 @@
     }
    }
   },
+  "owl-v3-val": {
+   "what": "OWLv2 base ensemble, prompts v3 (v1 + cabinet synonyms) (val)",
+   "manifest_sha256": "50577630a37c54c40ddb5ce06e6d428fe9150fc2c31e0f196d621cf69d0cb602",
+   "thresholds": "best F1 on this split",
+   "cost": {
+    "latency_ms_per_image": {
+     "n": 2489,
+     "p50": 48.38,
+     "p95": 51.29,
+     "max": 60.65
+    },
+    "mask_latency_ms_per_image": null,
+    "vram_mib": {
+     "max_allocated": 771.3,
+     "max_reserved": 864.0
+    },
+    "peak_rss_mib": 2006.2,
+    "images": 2489,
+    "hash_mismatches": [],
+    "git_sha": "wip-e"
+   },
+   "mask_quality": null,
+   "per_label": {
+    "armchair": {
+     "support": 102,
+     "box_AP": 0.5553,
+     "box_AP50": 0.6586,
+     "mask_AP": null,
+     "threshold": 0.19,
+     "precision": 0.8684,
+     "recall": 0.6471,
+     "f1": 0.7416,
+     "agnostic_precision": 0.8684,
+     "confused_with": {},
+     "decision_rule": "category"
+    },
+    "wardrobe": {
+     "support": 0,
+     "box_AP": null,
+     "box_AP50": null,
+     "mask_AP": null,
+     "threshold": null,
+     "precision": null,
+     "recall": null,
+     "f1": null,
+     "agnostic_precision": null,
+     "confused_with": null,
+     "decision_rule": "none"
+    },
+    "cabinet": {
+     "support": 838,
+     "box_AP": 0.2032,
+     "box_AP50": 0.3643,
+     "mask_AP": null,
+     "threshold": 0.17,
+     "precision": 0.4985,
+     "recall": 0.3914,
+     "f1": 0.4385,
+     "agnostic_precision": 0.5061,
+     "confused_with": {
+      "table": 1,
+      "cupboard": 4
+     },
+     "decision_rule": "none"
+    },
+    "cupboard": {
+     "support": 150,
+     "box_AP": 0.2379,
+     "box_AP50": 0.385,
+     "mask_AP": null,
+     "threshold": 0.18,
+     "precision": 0.5841,
+     "recall": 0.44,
+     "f1": 0.5019,
+     "agnostic_precision": 0.6372,
+     "confused_with": {
+      "cabinet": 6
+     },
+     "decision_rule": "subtype"
+    },
+    "bookcase": {
+     "support": 8,
+     "box_AP": 0.547,
+     "box_AP50": 0.865,
+     "mask_AP": null,
+     "threshold": 0.26,
+     "precision": 0.7273,
+     "recall": 1.0,
+     "f1": 0.8421,
+     "agnostic_precision": 0.7273,
+     "confused_with": {},
+     "decision_rule": "none"
+    },
+    "dresser": {
+     "support": 22,
+     "box_AP": 0.6403,
+     "box_AP50": 0.7598,
+     "mask_AP": null,
+     "threshold": 0.22,
+     "precision": 0.8947,
+     "recall": 0.7727,
+     "f1": 0.8293,
+     "agnostic_precision": 0.8947,
+     "confused_with": {},
+     "decision_rule": "none"
+    },
+    "desk": {
+     "support": 204,
+     "box_AP": 0.4846,
+     "box_AP50": 0.689,
+     "mask_AP": null,
+     "threshold": 0.25,
+     "precision": 0.7805,
+     "recall": 0.6275,
+     "f1": 0.6957,
+     "agnostic_precision": 0.7866,
+     "confused_with": {
+      "chair": 1
+     },
+     "decision_rule": "category"
+    },
+    "television": {
+     "support": 205,
+     "box_AP": 0.7534,
+     "box_AP50": 0.9638,
+     "mask_AP": null,
+     "threshold": 0.37,
+     "precision": 0.9585,
+     "recall": 0.9024,
+     "f1": 0.9296,
+     "agnostic_precision": 0.9585,
+     "confused_with": {},
+     "decision_rule": "category"
+    },
+    "refrigerator": {
+     "support": 195,
+     "box_AP": 0.7486,
+     "box_AP50": 0.9121,
+     "mask_AP": null,
+     "threshold": 0.44,
+     "precision": 0.9345,
+     "recall": 0.8051,
+     "f1": 0.865,
+     "agnostic_precision": 0.9405,
+     "confused_with": {
+      "cabinet": 1
+     },
+     "decision_rule": "category"
+    },
+    "sofa": {
+     "support": 247,
+     "box_AP": 0.6492,
+     "box_AP50": 0.7971,
+     "mask_AP": null,
+     "threshold": 0.31,
+     "precision": 0.9043,
+     "recall": 0.7652,
+     "f1": 0.8289,
+     "agnostic_precision": 0.9043,
+     "confused_with": {},
+     "decision_rule": "category"
+    },
+    "chair": {
+     "support": 1232,
+     "box_AP": 0.2672,
+     "box_AP50": 0.48,
+     "mask_AP": null,
+     "threshold": 0.09,
+     "precision": 0.6322,
+     "recall": 0.5065,
+     "f1": 0.5624,
+     "agnostic_precision": 0.6363,
+     "confused_with": {
+      "table": 3,
+      "bed": 1
+     },
+     "decision_rule": "subtype"
+    },
+    "bed": {
+     "support": 238,
+     "box_AP": 0.532,
+     "box_AP50": 0.8068,
+     "mask_AP": null,
+     "threshold": 0.3,
+     "precision": 0.8145,
+     "recall": 0.7563,
+     "f1": 0.7843,
+     "agnostic_precision": 0.819,
+     "confused_with": {
+      "desk": 1
+     },
+     "decision_rule": "category"
+    },
+    "table": {
+     "support": 258,
+     "box_AP": 0.3093,
+     "box_AP50": 0.4689,
+     "mask_AP": null,
+     "threshold": 0.21,
+     "precision": 0.7214,
+     "recall": 0.3915,
+     "f1": 0.5075,
+     "agnostic_precision": 0.7429,
+     "confused_with": {
+      "chair": 3
+     },
+     "decision_rule": "subtype"
+    },
+    "dining_table": {
+     "support": 51,
+     "box_AP": 0.257,
+     "box_AP50": 0.3536,
+     "mask_AP": null,
+     "threshold": 0.34,
+     "precision": 1.0,
+     "recall": 0.3333,
+     "f1": 0.5,
+     "agnostic_precision": 1.0,
+     "confused_with": {},
+     "decision_rule": "subtype"
+    },
+    "coffee_table": {
+     "support": 93,
+     "box_AP": 0.6695,
+     "box_AP50": 0.7925,
+     "mask_AP": null,
+     "threshold": 0.23,
+     "precision": 0.9367,
+     "recall": 0.7957,
+     "f1": 0.8605,
+     "agnostic_precision": 0.9367,
+     "confused_with": {},
+     "decision_rule": "category"
+    },
+    "stool": {
+     "support": 54,
+     "box_AP": 0.6034,
+     "box_AP50": 0.8325,
+     "mask_AP": null,
+     "threshold": 0.29,
+     "precision": 0.8163,
+     "recall": 0.7407,
+     "f1": 0.7767,
+     "agnostic_precision": 0.8163,
+     "confused_with": {},
+     "decision_rule": "category"
+    },
+    "ottoman": {
+     "support": 30,
+     "box_AP": 0.616,
+     "box_AP50": 0.7497,
+     "mask_AP": null,
+     "threshold": 0.34,
+     "precision": 1.0,
+     "recall": 0.6667,
+     "f1": 0.8,
+     "agnostic_precision": 1.0,
+     "confused_with": {},
+     "decision_rule": "category"
+    }
+   }
+  },
   "owl-v1-val-nonms": {
    "what": "OWLv2 base ensemble, prompts v1, no NMS (val)",
    "manifest_sha256": "50577630a37c54c40ddb5ce06e6d428fe9150fc2c31e0f196d621cf69d0cb602",

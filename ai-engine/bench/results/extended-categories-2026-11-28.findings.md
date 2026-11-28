@@ -17,7 +17,7 @@ decoder 16 boxes at a time. On the Grounding DINO val run this lowered peak rese
   not verified) and ottoman. Grounding DINO was better on cabinet (0.317 vs 0.191), sofa and stool. OWLv2 took
   48 ms per photo at p50 against 73 ms. Prompt set v2 (synonym groups) did not help. For OWLv2 it changed box AP
   by -0.159 (bookcase, 8 instances) to +0.006 (cupboard), dresser -0.063. For Grounding DINO it lost on 11 of 16
-  classes, sofa -0.284. v1 (the class names) stays. NMS at box IoU 0.5 against none or 0.7 changed AP by 0.013 or less and changed no decision; 0.5 stays.
+  classes, sofa -0.284. A cabinet-only synonym group (v3: cabinet, kitchen cabinet, storage cabinet) raised cabinet box AP from 0.191 to 0.203, with P 0.499 and R 0.391 at its best F1, so cabinet still fails the rule. v1 (the class names) stays. NMS at box IoU 0.5 against none or 0.7 changed AP by 0.013 or less and changed no decision; 0.5 stays.
   OWLv2 was fine-tuned on LVIS base classes, so these LVIS numbers are not zero-shot.
 - Masks: SAM 2.1 hiera-tiny on the detector boxes. For OWLv2 true positives on val the median mask IoU with the
   LVIS mask is 0.833, against 0.580 for the filled box (2202 boxes); on test 0.825 against 0.574. Depth+box

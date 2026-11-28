@@ -21,6 +21,7 @@ from movelogic_cv import categories as cat  # noqa: E402
 LVIS_RUNS = {  # file stem -> description
     "owl-v1-val": "OWLv2 base ensemble, prompts v1, SAM 2.1 tiny masks (val)",
     "owl-v2-val": "OWLv2 base ensemble, prompts v2 (val)",
+    "owl-v3-val": "OWLv2 base ensemble, prompts v3 (v1 + cabinet synonyms) (val)",
     "owl-v1-val-nonms": "OWLv2 base ensemble, prompts v1, no NMS (val)",
     "owl-v1-val-nms07": "OWLv2 base ensemble, prompts v1, NMS at box IoU 0.7 (val)",
     "gd-v1-val": "Grounding DINO tiny, prompts v1, SAM 2.1 tiny masks, unchunked (val)",
