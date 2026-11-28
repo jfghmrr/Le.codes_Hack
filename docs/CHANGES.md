@@ -246,3 +246,4 @@ Everything below ran from a fresh `git archive HEAD` export at `adbcb8d` outside
 ## 2026-11-29 (contest)
 
 - Pinned the default Compose worker to CPU Nano with experimental categories disabled. Parsed the resolved Compose configuration and verified the API uses a private local worker with no fallback URL or GPU requirement. A real local photo scan passed with CUDA disabled and no GPU endpoint, including the existing auth, idempotency and preview assertions. Verified local Nano, Medium and Depth Anything weights against the model manifest. Production and staging unchanged.
+- Kept old photo-derived scenes readable and required explicit room/obstacle review before planning when their old confirmations lacked evidence. The original LeCodes scene payload remains the default for older clients. Opt-in preserves the new confirmation on reopen. TypeScript and the two LeCodes unit suites passed, as did all ten standard app flows on the review branch.
