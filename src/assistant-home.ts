@@ -3,10 +3,10 @@ import { recommendationsScreen } from "./recommendations"
 import { demoScene } from "./scene/demo"
 import { getRoomScan, getSpace, listSpaces } from "./server/spaces.server"
 import type { SpaceDetail, SpaceSummary, VariantSummary } from "./server/types"
-import { CardGrid, Content, DetailScreen, ErrorState, InlineLoading, LoadFailed, MoreButton, ProjectCard, ScreenHeader, SecondaryButton,
+import { CardGrid, CenteredScreenHeader, Content, DetailScreen, Dialog, ErrorState, HeaderIconButton, InlineLoading, LoadFailed, MoreButton, ProjectCard, SecondaryButton,
   caption, card, color, describeError, icon, label, pagedList, space } from "./ui"
 
-export async function openSpaceAssistant(spaceDetail: SpaceDetail, variant: VariantSummary | null = null) {
+export async function openSpaceAssistant(spaceDetail: SpaceDetail, variant: VariantSummary | null = null, changeRoom?: () => void) {
   const { space: summary } = spaceDetail
   try {
     const capture = variant?.capture_id ? await getRoomScan(summary.space_id, variant.capture_id) : null
@@ -14,7 +14,7 @@ export async function openSpaceAssistant(spaceDetail: SpaceDetail, variant: Vari
     void Router.push(recommendationsScreen(source, variant?.scene ?? source, (doc, plan) => () => {
       void openSceneEditor({ space_id: summary.space_id, capture_id: capture?.capture_id,
         title: capture?.title ?? summary.title, source, variant: null, read_only: false, draft: { doc, plan } })
-    }))
+    }, { changeRoom, variantTitle: variant?.title }))
   } catch (failure) { toast(describeError(failure, "Не удалось открыть планировку.")) }
 }
 
@@ -25,7 +25,7 @@ export function assistantHome() {
     if (opening.peek()) return
     opening.value = true
     error.value = ""
-    try { await openSpaceAssistant(await getSpace(summary.space_id)) }
+    try { await openSpaceAssistant(await getSpace(summary.space_id), null, () => Router.pop()) }
     catch (failure) { error.value = describeError(failure, "Не удалось открыть комнату.") }
     finally { opening.value = false }
   }
@@ -33,9 +33,16 @@ export function assistantHome() {
     const source = demoScene()
     void Router.push(recommendationsScreen(source, source, (doc, plan) => () => {
       void openSceneEditor({ space_id: null, title: "Демо-комната", source, variant: null, read_only: false, draft: { doc, plan } })
-    }))
+    }, { changeRoom: () => Router.pop() }))
   }
-  const page = DetailScreen("assistant-home", ScreenHeader("AI-ассистент", "assistant-home-back", () => Router.pop()), Content(760,
+  const actions = () => {
+    const menu = Dialog("assistant-home-actions", "Действия ассистента",
+      SecondaryButton("Обновить список комнат", "assistant-refresh-rooms", () => { menu.hide(); void list.reload(true) }),
+      SecondaryButton("Закрыть", "assistant-home-actions-close", () => menu.hide()))
+    menu.show()
+  }
+  const page = DetailScreen("assistant-home", CenteredScreenHeader("AI-ассистент", "assistant-home-back", () => Router.pop(),
+    HeaderIconButton("Действия ассистента", "more", "assistant-home-more-actions", actions)), Content(760,
     card(UIRow(icon("ideas", color.accentPressed, 27), label("Подобрать расстановку", 21)).style({ gap: space.sm, alignItems: "center" }),
       caption("Выберите комнату и опишите задачу. Ассистент покажет варианты с проверенными маршрутами."),
       SecondaryButton("Попробовать в демо-комнате", "assistant-demo", demo, "cube")),

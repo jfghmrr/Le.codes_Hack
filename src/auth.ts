@@ -5,7 +5,7 @@
 import { claimScans } from "./api/rust"
 import { me, requestCode, setPassword, signInPassword, verifyCode } from "./server/auth.server"
 import type { Me } from "./server/types"
-import { Brand, Content, DetailScreen, Dialog, Field, Notice, PasswordControl, PrimaryButton, ScreenHeader, SecondaryButton, StudioRoom, TextButton, TextField,
+import { Content, DetailScreen, Dialog, Field, Notice, PasswordControl, PrimaryButton, ScreenHeader, SecondaryButton, TextButton, TextField,
   caption, color, describeError, ErrorState, heading, isWide, label, muted, radius, space } from "./ui"
 
 /** undefined while the first check is pending or failed, null for a guest. */
@@ -84,8 +84,9 @@ export function welcomeScreen(enter: () => void) {
     void Router.push(DetailScreen("welcome-privacy", ScreenHeader("Приватность", "welcome-privacy-back", () => Router.pop()),
       Content(520, Notice(privacyText, "shield")), true))
   }
-  const email = TextField("welcome-address", "name@example.ru", { type: "email", maxLength: 254 })
-  const password = TextField("welcome-secret", "Пароль", { type: "password", maxLength: 128 })
+  const inputStyle = { minHeight: 51, borderRadius: 10, fontSize: 15, px: 14 }
+  const email = TextField("welcome-address", "name@example.ru", { type: "email", maxLength: 254 }).style(inputStyle)
+  const password = TextField("welcome-secret", "Пароль", { type: "password", maxLength: 128 }).style(inputStyle)
   const busy = signal(false), error = signal("")
   const signIn = async () => {
     if (busy.peek()) return
@@ -101,22 +102,28 @@ export function welcomeScreen(enter: () => void) {
     finally { busy.value = false }
   }
   password.onSubmit(() => { void signIn() })
-  const intro = UIColumn(StudioRoom(200), heading("Дома — по-вашему."),
-    caption("Измените интерьер, не двигая мебель вслепую."))
-    .style({ gap: space.xs, flex: () => isWide() ? 1 : undefined, width: () => isWide() ? undefined : "100%" })
+  const intro = UIColumn(
+    UIColumn(label("MoveLogic", 29).style({ fontWeight: "700", lineHeight: 35 }),
+      label("ПРОСТРАНСТВО / 01", 11, color.accent).style({ fontWeight: "600", lineHeight: 14 })).style({ gap: space.xs }),
+    UIImage(asset("../assets/v64/welcome-room.svg")).style({ width: "100%", height: 190, objectFit: "contain", flexShrink: 0 }),
+    UIColumn(label("Дома — по-вашему.", 27).style({ fontWeight: "700", lineHeight: 34 }),
+      label("Измените интерьер, не двигая мебель вслепую.", 14, color.textSecondary)).style({ gap: space.xxs }),
+  ).style({ gap: space.lg, flex: () => isWide() ? 1 : undefined, width: () => isWide() ? undefined : "100%" })
+  const accountField = (title: string, control: UINodeChild) => UIColumn(
+    label(title, 12, color.textSecondary).style({ fontWeight: "600" }), control,
+  ).style({ gap: space.xxs })
   const actions = UIColumn(
-    Field("Почта", email), Field("Пароль", PasswordControl(password, "welcome-password-visibility")),
+    accountField("Почта", email), accountField("Пароль", PasswordControl(password, "welcome-password-visibility")),
     TextButton("Забыли пароль?", "welcome-reset", () => open("reset")).style({ alignSelf: "flex-end", minHeight: 44 }),
     ErrorState(() => error.value),
-    PrimaryButton(() => busy.value ? "Входим…" : "Войти", "welcome-password", () => { void signIn() }, "right", () => busy.value),
-    SecondaryButton("Войти по коду из письма", "welcome-email", () => open("code")),
-    TextButton("Создать аккаунт", "welcome-register", () => open("register")),
+    PrimaryButton(() => busy.value ? "Входим…" : "Войти", "welcome-password", () => { void signIn() }, "right", () => busy.value).style({ minHeight: 52 }),
+    SecondaryButton("Войти по коду из письма", "welcome-email", () => open("code")).style({ minHeight: 52 }),
+    TextButton("Нет аккаунта? Зарегистрироваться", "welcome-register", () => open("register")),
     TextButton("Продолжить без входа", "welcome-continue", enter, undefined, () => busy.value),
     TextButton("Приватность", "welcome-privacy", privacy),
   ).style({ gap: space.xs, flex: () => isWide() ? 1 : undefined, width: () => isWide() ? undefined : "100%", minWidth: 0 })
   return UIScreen(UIScrollable(UIColumn(
-    Brand(),
-    UIColumn(intro, actions).style({ gap: () => isWide() ? space.section : space.md,
+    UIColumn(intro, actions).style({ gap: () => isWide() ? space.section : space.xl,
       flexDirection: () => isWide() ? "row" : "column", alignItems: () => isWide() ? "center" : "stretch" }),
   ).style({ width: "100%", maxWidth: 900, alignSelf: "center", gap: space.md,
     px: () => isWide() ? space.section : space.xl, py: space.lg })).named("welcome-scroll").style({ flexGrow: 1 }))

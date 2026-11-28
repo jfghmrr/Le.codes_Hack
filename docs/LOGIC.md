@@ -43,6 +43,8 @@ Comparison estimates the largest connected area for a 60 cm circular passage pro
 
 The assistant opens the room center, moves an existing table toward a known window, improves approach to a marked passage or window, and seeks a different wall for a sofa. The person can name furniture to leave in place or select it before searching. A follow-up request skips previously shown candidates for the same goal. Candidates use confirmed dimensions and require a route accepted by Rust and the playback validator. The result includes a before/after connected-area estimate. The user compares the plans and explicitly applies a proposal. The editor keeps undo and reuses the verified route until the next edit.
 
+The quick questions fill and focus the chat field so the user can edit the request before sending. When the chat was opened from the room picker, its room card can return to that picker.
+
 ## Identity, ownership and tokens
 
 - Guests have a platform session; signing in moves the session's spaces to the account.

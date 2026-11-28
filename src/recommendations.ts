@@ -1,16 +1,21 @@
 import { formatNumber, moveTo, usableStatus, withRoom } from "./editor-model"
-import { asksForAlternative, goals, protectedCategories, readGoal, type Goal } from "./assistant-intent"
+import { asksForAlternative, protectedCategories, readGoal, type Goal } from "./assistant-intent"
 import { prepareRoute, requestRoute, type RoutePlan, type RouteRequest } from "./planner"
 import { openingSpan, pointOnWall } from "./room"
 import { roomAccessibility } from "./scene/accessibility"
 import { placeFootprint, polygonArea, roomBounds, signedDistance } from "./scene/geometry"
 import type { PointXZ, SceneDocument, SceneObject } from "./scene/types"
 import { assistantAvailable, classifyLayoutRequest } from "./server/assistant.server"
-import { Badge, Content, DetailScreen, ErrorState, FilterChip, IconButton, InteriorPreview, PrimaryButton, ScreenHeader, SecondaryButton,
+import { Badge, CenteredScreenHeader, Content, DetailScreen, Dialog, ErrorState, FilterChip, HeaderIconButton, IconButton, InteriorPreview, PrimaryButton, ScreenHeader, SecondaryButton,
   TextField, caption, card, color, formatArea, icon, label, radius, space } from "./ui"
 
 type Candidate = { key: string; doc: SceneDocument; name: string; distance: number; request: RouteRequest; score: number; location: string }
 type Result = Candidate & { plan: RoutePlan }
+const quickQuestions = [
+  ["passage", "Как освободить проход к двери?"],
+  ["window", "Где лучше поставить рабочий стол?"],
+  ["center", "Как сделать комнату просторнее?"],
+] as const
 
 export function layoutCandidates(source: SceneDocument, current: SceneDocument, goal: Goal, protectedIds: string[] = [],
   excluded: ReadonlySet<string> = new Set()): Candidate[] {
@@ -78,15 +83,16 @@ export function layoutCandidates(source: SceneDocument, current: SceneDocument, 
   return candidates.sort((a, b) => b.score - a.score).slice(0, 4)
 }
 
-function preview(doc: SceneDocument) {
+function preview(doc: SceneDocument, height = 150) {
   const room = doc.rooms[0]
   return InteriorPreview({ polygon: room.floor_polygon_xz, items: room.objects.map(({ position, yaw_deg, dimensions, category }) => ({
     x: position.x, z: position.z, yaw_deg, width_m: dimensions.width_m, depth_m: dimensions.depth_m, category,
-  })) }, 150)
+  })) }, height)
 }
 
 export function recommendationsScreen(source: SceneDocument, current: SceneDocument,
-  apply: (doc: SceneDocument, plan: RoutePlan) => boolean | (() => void)) {
+  apply: (doc: SceneDocument, plan: RoutePlan) => boolean | (() => void),
+  context: { changeRoom?: () => void; variantTitle?: string } = {}) {
   const busy = signal(false)
   const hasModel = signal(false), useModel = signal(false)
   const results = signal<Result[]>([])
@@ -94,7 +100,7 @@ export function recommendationsScreen(source: SceneDocument, current: SceneDocum
   const room = current.rooms[0]
   const messages = signal<{ role: "user" | "assistant"; text: string }[]>([])
   const phase = signal(""), input = signal("")
-  const field = TextField("assistant-message", "Напишите, что изменить", { maxLength: 240 })
+  const field = TextField("assistant-message", "Что изменить в комнате?", { maxLength: 240 })
   field.onChange(value => { input.value = value }).onSubmit(() => send())
   const movable = room.objects.filter(object => object.physical_kind === "existing" && object.mobility !== "fixed")
   let previousGoal: Goal | null = null
@@ -106,7 +112,7 @@ export function recommendationsScreen(source: SceneDocument, current: SceneDocum
     setTimeout(() => feed.scrollToEnd(true), 35)
   }
 
-  async function seek(text: string, preset?: Goal) {
+  async function seek(text: string) {
     if (busy.peek() || !text) return
     const id = ++generation
     results.value = []
@@ -117,8 +123,8 @@ export function recommendationsScreen(source: SceneDocument, current: SceneDocum
       protectedIds.value = [...new Set([...protectedIds.peek(), ...matched.map(object => object.object_id)])]
       if (matched.length) speak("assistant", `Оставлю на месте: ${matched.map(object => object.name).join(", ")}.`)
     }
-    const alternative = !preset && asksForAlternative(text)
-    let goal = preset ?? readGoal(text) ?? (alternative ? previousGoal ?? "center" : categories.length ? previousGoal : null)
+    const alternative = asksForAlternative(text)
+    let goal = readGoal(text) ?? (alternative ? previousGoal ?? "center" : categories.length ? previousGoal : null)
     if (!goal && useModel.peek()) {
       phase.value = "Уточняем цель…"
       busy.value = true
@@ -207,7 +213,7 @@ export function recommendationsScreen(source: SceneDocument, current: SceneDocum
     }
     const confirm = () => {
       warning.value = ""
-      void Router.push(DetailScreen("assistant-apply", ScreenHeader("Применение варианта", "assistant-apply-back", () => Router.pop()), Content(600,
+      void Router.push(DetailScreen("assistant-apply", CenteredScreenHeader("Применить вариант", "assistant-apply-back", () => Router.pop()), Content(600,
         preview(result.doc),
         label(`${result.name} ${result.location}`, 22),
         caption("Редактор откроет предложенную расстановку и проверенный маршрут. Исходный план сохранится."),
@@ -215,7 +221,7 @@ export function recommendationsScreen(source: SceneDocument, current: SceneDocum
         PrimaryButton("Подтвердить", "recommendation-confirm", accept, "check"),
       ), true))
     }
-    void Router.push(DetailScreen("assistant-result", ScreenHeader(`Вариант ${index + 1}`, "assistant-result-back", () => Router.pop()), Content(640,
+    void Router.push(DetailScreen("assistant-result", CenteredScreenHeader("AI-ассистент", "assistant-result-back", () => Router.pop()), Content(640,
       label(`${result.name} ${result.location}`, 25),
       caption(`Смещение на ${Math.round(result.distance * 100)} см относительно текущей расстановки.`),
       UIRow(
@@ -237,11 +243,21 @@ export function recommendationsScreen(source: SceneDocument, current: SceneDocum
     ), true))
   }
   const feed = UIScrollable(Content(620,
-    card(UIRow(icon("layers", color.accent), UIColumn(label(room.name, 16), caption(formatArea(polygonArea(room.floor_polygon_xz))))
-      .style({ gap: 2, flex: 1 })).style({ alignItems: "center", gap: space.sm })),
-    chatBubble("assistant", "Как вы хотите изменить расстановку? Подберу варианты и передам их геометрическому планировщику."),
-    UIRow(Object.entries(goals).map(([goal, title]) => SecondaryButton(title, `recommend-${goal}`,
-      () => { void seek(title, goal as Goal) }, undefined, () => busy.value))).style({ flexWrap: "wrap", gap: space.xs }),
+    card(UIRow(preview(current, 48).style({ width: 58 }), UIColumn(label(room.name, 15).style({ fontWeight: "600" }),
+      label(`${formatArea(polygonArea(room.floor_polygon_xz))}${context.variantTitle ? ` · ${context.variantTitle}` : ""}`, 11, color.textSecondary))
+      .style({ gap: 2, flex: 1, minWidth: 0 }),
+      context.changeRoom ? SecondaryButton("Сменить", "assistant-change-room", context.changeRoom).style({ minHeight: 44 }) : null,
+    ).style({ alignItems: "center", gap: space.sm })),
+    chatBubble("assistant", "Расскажите, что хотите улучшить. Учту размеры комнаты и мебели."),
+    UIColumn(
+      label("Попробуйте спросить", 16).style({ fontWeight: "600" }),
+      caption("Нажмите, чтобы вставить запрос."),
+      ...quickQuestions.map(([goal, title]) => SecondaryButton(title, `recommend-${goal}`, () => {
+        field.value = title
+        input.value = title
+        field.focus()
+      }, "plus", () => busy.value).style({ minHeight: 44 })),
+    ).style({ gap: space.xxs }),
     UIColumn(
       SecondaryButton(() => showProtected.value ? "Готово" : "Что оставить на месте", "assistant-protect", () => { showProtected.value = !showProtected.peek() }, "lock"),
       UIRow(movable.map(object => FilterChip(object.name, `assistant-keep-${object.object_id}`,
@@ -269,13 +285,20 @@ export function recommendationsScreen(source: SceneDocument, current: SceneDocum
   const composer = UIColumn(
     caption(() => useModel.value ? "Модель помогает уточнить цель." : "Режим рекомендаций. Планировщик получает размеры и положения мебели."),
     UIRow(field.style({ flex: 1, width: undefined, minWidth: 0, enterKey: "send" }),
-      IconButton("Отправить", "up", "assistant-send", send, color.surface).style({ width: 48, height: 48, flexShrink: 0,
+      IconButton("Отправить", "assistantSend", "assistant-send", send, color.surface).style({ width: 48, height: 48, flexShrink: 0,
         borderWidth: 0, backgroundColor: () => input.value.trim() && !busy.value ? color.primary : color.disabled,
         $pressed: { backgroundColor: color.primaryPressed } }))
       .style({ gap: space.xs, alignItems: "center" }),
   ).style({ width: "100%", maxWidth: 620, alignSelf: "center", px: space.md, py: space.xs, gap: 4,
     backgroundColor: color.background, borderTopWidth: 1, borderColor: color.border })
-  return UIScreen(ScreenHeader("AI-ассистент", "recommendations-back", () => Router.pop()), feed, composer)
+  const actions = () => {
+    const menu = Dialog("assistant-actions", "Действия ассистента",
+      SecondaryButton("Что оставить на месте", "assistant-actions-protect", () => { menu.hide(); showProtected.value = true }),
+      SecondaryButton("Закрыть", "assistant-actions-close", () => menu.hide()))
+    menu.show()
+  }
+  return UIScreen(CenteredScreenHeader("AI-ассистент", "recommendations-back", () => Router.pop(),
+    HeaderIconButton("Действия ассистента", "more", "recommendations-more-actions", actions)), feed, composer)
     .named("recommendations").style({ backgroundColor: color.background, pt: "safe-top", pb: "safe-bottom" })
     .onOpen(() => { void assistantAvailable().then(value => { hasModel.value = value }, () => {}) }).onClose(cancel)
 }
@@ -285,8 +308,9 @@ function chatBubble(role: "user" | "assistant", text: string) {
   const bubble = UIColumn(label(text, 14, mine ? color.surface : color.textPrimary)).style({
     padding: space.sm, borderRadius: radius.control, backgroundColor: mine ? color.primary : color.surface,
     borderWidth: 1, borderColor: mine ? color.primary : color.border })
-  return UIColumn(mine ? null : UIRow(icon("ideas", color.accent, 16), caption("MoveLogic AI"))
-    .style({ gap: space.xxs, alignItems: "center" }), bubble)
+  return UIColumn(mine ? label("Вы", 11, color.textSecondary).style({ textAlign: "right" })
+    : UIRow(icon("assistantSpark", color.accent, 14), label("MoveLogic AI", 12, color.textSecondary))
+      .style({ gap: space.xxs, alignItems: "center" }), bubble)
     .style({ alignSelf: mine ? "flex-end" : "flex-start", maxWidth: "88%", flexShrink: 1, gap: space.xxs })
 }
 

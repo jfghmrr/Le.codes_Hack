@@ -41,6 +41,7 @@ const icons = {
   gallery: assetIcon("lucide:layout-grid"), user: assetIcon("lucide:user-round"), camera: asset("../assets/v64/camera.svg"),
   photos: asset("../assets/v64/photos.svg"), left: asset("../assets/v64/back.svg"), right: asset("../assets/v64/next.svg"),
   more: asset("../assets/v64/more.svg"), lightbulb: asset("../assets/v64/lightbulb.svg"),
+  assistantSpark: asset("../assets/v64/assistant-spark.svg"), assistantSend: asset("../assets/v64/assistant-send.svg"),
   tabHome: asset("../assets/v64/tab-home.svg"), tabGallery: asset("../assets/v64/tab-gallery.svg"), tabProfile: asset("../assets/v64/tab-profile.svg"),
   chevronDown: asset("../assets/v64/chevron-down.svg"), chevronUp: asset("../assets/v64/chevron-up.svg"),
   up: assetIcon("lucide:arrow-up"), down: assetIcon("lucide:arrow-down"), plus: assetIcon("lucide:plus"),
@@ -502,6 +503,13 @@ export const ScreenHeader = (title: string | (() => string), backId: string, bac
     label(title, 19).style({ flex: 1, flexShrink: 1, lineClamp: 1, fontWeight: "600" }), ...trailing)
     .style({ gap: space.xxs, alignItems: "center", px: space.xl, minHeight: 54,
       backgroundColor: color.background, borderBottomWidth: 1, borderColor: line })
+
+export const CenteredScreenHeader = (title: string, backId: string, back: () => void, trailing?: UINode) =>
+  UIRow(HeaderIconButton("Назад", "left", backId, back),
+    label(title, 19).style({ flex: 1, minWidth: 0, textAlign: "center", lineClamp: 1, fontWeight: "600" }),
+    trailing ?? UIColumn().style({ width: 44, flexShrink: 0 }),
+  ).style({ minHeight: 54, px: space.lg, gap: space.xxs, alignItems: "center",
+    backgroundColor: color.background, borderBottomWidth: 1, borderColor: line })
 
 /** The centred, width-limited content column every screen scrolls. */
 export const Content = (maxWidth: number, ...children: UINodeChild[]) =>
