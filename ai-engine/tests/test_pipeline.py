@@ -255,3 +255,13 @@ def test_hint_scale_assignment():
     assert math.isclose(hint_scale([4.4, 3.3], [4.0, 3.0]), 1.1)  # both axes, consistent assignment
     assert math.isclose(hint_scale([3.3, 4.4], [4.0, 3.0]), 1.1)  # order of the typed values does not matter
     assert hint_scale([9.0], [4.0]) is None and hint_scale([4.0], []) is None and hint_scale([None, None], [4.0]) is None
+
+
+def test_position_uncertainty_includes_the_room_frame():
+    # Positions are measured from the room's inner corner: an object cannot be more certain than the walls.
+    proposal, _ = _run()
+    corner = proposal["room"]["floor_polygon_xz"][2]
+    frame = 0.1 + 0.08 * max(corner["x"], corner["z"])
+    for obj in proposal["objects"]:
+        assert obj["uncertainty"]["position_m"] >= frame - 1e-3, obj["object_id"]
+        assert obj["uncertainty"]["width_m"] < frame  # sizes do not depend on where the corner is

@@ -103,6 +103,17 @@ def outside_distance(point: np.ndarray, polygon: np.ndarray) -> float:
     return 0.0 if inside else best
 
 
+def _wall_distance(point: np.ndarray, polygon: np.ndarray) -> float:
+    n = len(polygon)
+    best = math.inf
+    for i in range(n):
+        a, b = polygon[i], polygon[(i + 1) % n]
+        ab = b - a
+        t = float(np.clip(np.dot(point - a, ab) / max(float(np.dot(ab, ab)), 1e-12), 0.0, 1.0))
+        best = min(best, float(np.linalg.norm(point - (a + t * ab))))
+    return best
+
+
 def angle_error(a: float, b: float, period: float) -> float:
     d = (a - b) % period
     return min(d, period - d)
@@ -200,6 +211,9 @@ def evaluate_room(proposal: dict, truth: dict, factor: float = 1.0, gate: float 
     def truth_poly(t: dict) -> np.ndarray:
         return footprint(t["position"]["x"], t["position"]["z"], t.get("yaw_deg") or 0.0, t["width_m"], t["depth_m"])
 
+    room_poly = proposal["room"].get("floor_polygon_xz")
+    est_room = (np.array([fmap.point(q["x"], q["z"]) for q in room_poly], float) * factor) if room_poly else None
+    t_room = _truth_polygon(truth)
     centre_errors, rows = [], []
     covered = {"position_m": [], "width_m": [], "depth_m": [], "height_m": [], "yaw_deg": []}
     for i, j, _ in pairs:
@@ -211,8 +225,13 @@ def evaluate_room(proposal: dict, truth: dict, factor: float = 1.0, gate: float 
         if status.get("position", "measured") != "unknown":
             err = float(np.linalg.norm(c - np.array([t["position"]["x"], t["position"]["z"]])))
             row["centre_error_m"] = round(err, 3)
+            row["declared_position_m"] = round(p["uncertainty"]["position_m"] * factor, 3)
             centre_errors.append(err)
             covered["position_m"].append(err <= p["uncertainty"]["position_m"] * factor)
+            if est_room is not None and t_room is not None:
+                # What wall collisions depend on: distance from the centre to the nearest wall, each in its own room.
+                row["wall_distance_error_m"] = round(_wall_distance(c, est_room) - _wall_distance(
+                    np.array([t["position"]["x"], t["position"]["z"]]), t_room), 3)
         tw, td, th = t["width_m"], t["depth_m"], t["height_m"]
         yaw_known = status.get("yaw", "measured") != "unknown" and t.get("yaw_deg") is not None
         # Which predicted local axis lies along the truth's local X (world-frame comparison, not label-based).
@@ -282,12 +301,10 @@ def evaluate_room(proposal: dict, truth: dict, factor: float = 1.0, gate: float 
             inter = convex_intersection(polys[a], polys[b])
             if inter > 0.01:
                 overlaps.append({"objects": [preds[b]["object_id"], preds[a]["object_id"]], "area_m2": round(inter, 3)})
-    room_poly = proposal["room"].get("floor_polygon_xz")
     outside = []
-    if room_poly:
-        est_poly = np.array([fmap.point(q["x"], q["z"]) for q in room_poly], float) * factor
+    if est_room is not None:
         for p, poly in zip(preds, polys):
-            worst = max(outside_distance(corner, est_poly) for corner in poly)
+            worst = max(outside_distance(corner, est_room) for corner in poly)
             if worst > 0.05:
                 outside.append({"object_id": p["object_id"], "outside_m": round(worst, 3)})
     too_uncertain = [p["object_id"] for p in preds
@@ -379,6 +396,7 @@ def summarize(rooms: list[dict], *, bootstrap: int = 1000, seed: int = 0, min_ro
             "category_confusions": sum(r["category_confusions"] for r in rs),
             "registered_fraction": round(float(np.mean([r["registered_fraction"] for r in rs])), 3) if rs else None,
             "centre_error_m": _stats(_pooled(rs, "centre_error_m")),
+            "wall_distance_error_m": _stats(_pooled(rs, "wall_distance_error_m")),
             "layout_error_m": _stats(_pooled(rs, "layout_error_m")),
             "width_error_m": _stats(_pooled(rs, "width_error_m")), "depth_error_m": _stats(_pooled(rs, "depth_error_m")),
             "height_error_m": _stats(_pooled(rs, "height_error_m")),

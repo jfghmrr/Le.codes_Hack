@@ -235,6 +235,9 @@ class Reconstructor:
                 scale_factor, scale_method = factor, "user_reference"
         k_s = scale_factor
 
+        # World positions are measured from the room's inner corner, so the walls' uncertainty adds to each object's
+        # own (on the synthetic bench the arrangement error is a third of the absolute position error).
+        frame_uncertainty = 0.1 + 0.08 * max(x_size, z_size, 0.0)
         objects_json = []
         observation_object: dict[str, str] = {}
         fused.sort(key=lambda o: (CATEGORY_ORDER[o.category], float(world.apply_xz(o.centre)[0])))
@@ -256,7 +259,8 @@ class Reconstructor:
                 "geometry_source": obj.source,
                 "observation_ids": [m.observation_id for m in obj.members],
                 "category_confidence": round(float(obj.score), 3),
-                "uncertainty": {k: (round(v * k_s, 3) if k != "yaw_deg" else v) for k, v in obj.uncertainty.items()},
+                "uncertainty": {k: (round(v * k_s, 3) if k != "yaw_deg" else v) for k, v in obj.uncertainty.items()}
+                               | {"position_m": round(math.hypot(obj.uncertainty["position_m"], frame_uncertainty) * k_s, 3)},
                 "support": obj.support,
                 "frames_seen": len({m.frame for m in obj.members}),
             })
