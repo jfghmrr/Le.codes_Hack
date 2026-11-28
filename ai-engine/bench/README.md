@@ -111,6 +111,18 @@ python -I bench/coco_bench.py run --class-set indoor6 --coco COCO_DIR --split va
 python -I bench/extended_report.py RESULTS_DIR --out bench/results/extended-categories-2026-11-28
 ```
 
+## Whole worker (`pipeline_bench.py`)
+
+Runs the production factory (`movelogic_cv.api.default_factory`: the `MOVELOGIC_*` profile, models loaded once, one warm-up scan) on fixed sets of 1, 3, 6 and 8 COCO val2017 photos from the frozen indoor-4 manifest, sequentially in one process. Each set is answered at the highest version the profile serves and as v2; every answer is checked against its JSON Schema and `contract.check`, and the v3 answer's `contract.to_v2` must equal the v2 answer apart from timings. `--save-proposals DIR` keeps the answers (numbers only) for the Rust and TypeScript validators. The photos are unrelated, so this measures latency, memory, stability and contract validity, never reconstruction accuracy.
+
+```sh
+MOVELOGIC_DEVICE=cuda MOVELOGIC_SEG_MODEL=rf-detr-seg-medium MOVELOGIC_EXTENDED_CATEGORIES=1 \
+  flock ~/movelogic-cv/gpu.lock ~/movelogic-cv/venv-gpu/bin/python -I bench/pipeline_bench.py \
+  --coco ~/movelogic-cv/data/coco --sizes 1,3,6,8 --sets 10 --out RESULT.json --save-proposals DIR --git-sha SHA
+```
+
+Results of 2026-11-28: `results/pipeline-worker-2026-11-28.md` and `-gpu-medium-ext.json`, `-gpu-medium.json`, `-gpu-nano.json`, `-cpu-nano.json`.
+
 ## GPU environment
 
 `gpu/setup_server_env.sh SRC_DIR` builds a CUDA venv from `uv.lock` with the CUDA builds of the locked torch and

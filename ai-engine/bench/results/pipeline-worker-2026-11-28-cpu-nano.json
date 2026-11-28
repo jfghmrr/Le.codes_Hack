@@ -1,0 +1,477 @@
+{
+ "benchmark": "pipeline_bench v1: whole worker on unrelated COCO val2017 photos (latency, memory, validity; not accuracy)",
+ "git_sha": "23f796d",
+ "profile": {
+  "device": "cpu",
+  "device_requested": "cpu",
+  "segmentation": {
+   "model": "rf-detr-seg-nano",
+   "threshold": 0.35,
+   "version": "rfdetr 1.12.1",
+   "precision": "fp32"
+  },
+  "depth": {
+   "model": "depth-anything-v2-metric-indoor-small",
+   "revision": "8078d68a9c75a972131914f6afd0c1723be0da7f"
+  },
+  "extended_categories": null,
+  "proposal_versions": [
+   2
+  ],
+  "warmup_ms": 610
+ },
+ "env": {
+  "MOVELOGIC_TORCH_THREADS": "8",
+  "MOVELOGIC_DEVICE": "cpu",
+  "MOVELOGIC_MODEL_DIR": "/home/ubuntu/movelogic-cv/models"
+ },
+ "torch": "2.15.0+cu134",
+ "cuda": "13.4",
+ "threads": 8,
+ "cold": {
+  "imports_s": 1.24,
+  "factory_s": 3.73,
+  "warmup_ms": 610
+ },
+ "summary": {
+  "1": {
+   "sets": 3,
+   "errors": 0,
+   "latest_ms_p50": 335.7,
+   "latest_ms_p95": 366.4,
+   "v2_ms_p50": 328.9,
+   "v2_ms_p95": 351.1,
+   "valid": 3
+  },
+  "3": {
+   "sets": 3,
+   "errors": 0,
+   "latest_ms_p50": 1181.0,
+   "latest_ms_p95": 1251.7,
+   "v2_ms_p50": 1148.2,
+   "v2_ms_p95": 1228.3,
+   "valid": 3
+  },
+  "6": {
+   "sets": 3,
+   "errors": 0,
+   "latest_ms_p50": 2180.5,
+   "latest_ms_p95": 2418.5,
+   "v2_ms_p50": 2212.4,
+   "v2_ms_p95": 2352.4,
+   "valid": 3
+  },
+  "8": {
+   "sets": 3,
+   "errors": 0,
+   "latest_ms_p50": 3086.1,
+   "latest_ms_p95": 3124.4,
+   "v2_ms_p50": 2960.9,
+   "v2_ms_p95": 3136.8,
+   "valid": 3
+  }
+ },
+ "errors": [],
+ "memory": {
+  "peak_rss_mib": 1816
+ },
+ "sets": [
+  {
+   "set": 0,
+   "frames": 1,
+   "duplicate_upload": false,
+   "ms_latest": 369.8,
+   "ms_v2": 353.6,
+   "timings_latest": {
+    "decode": 4,
+    "segmentation": 75,
+    "depth": 117,
+    "geometry": 146,
+    "registration": 25,
+    "fusion": 3,
+    "total": 370
+   },
+   "schema_version_latest": 2,
+   "checks": {
+    "latest": [],
+    "v2": [],
+    "to_v2_equals_v2": true
+   },
+   "valid": true,
+   "counts": {
+    "objects": 5,
+    "objects_v2": 5,
+    "extended_objects": 0,
+    "refined_objects": 0,
+    "observations": 5,
+    "level": "L1",
+    "registered": 1,
+    "duplicate_flagged": 0
+   }
+  },
+  {
+   "set": 1,
+   "frames": 1,
+   "duplicate_upload": false,
+   "ms_latest": 335.7,
+   "ms_v2": 328.9,
+   "timings_latest": {
+    "decode": 4,
+    "segmentation": 69,
+    "depth": 110,
+    "geometry": 128,
+    "registration": 23,
+    "fusion": 2,
+    "total": 336
+   },
+   "schema_version_latest": 2,
+   "checks": {
+    "latest": [],
+    "v2": [],
+    "to_v2_equals_v2": true
+   },
+   "valid": true,
+   "counts": {
+    "objects": 3,
+    "objects_v2": 3,
+    "extended_objects": 0,
+    "refined_objects": 0,
+    "observations": 3,
+    "level": "L1",
+    "registered": 1,
+    "duplicate_flagged": 0
+   }
+  },
+  {
+   "set": 2,
+   "frames": 1,
+   "duplicate_upload": false,
+   "ms_latest": 288.2,
+   "ms_v2": 282.7,
+   "timings_latest": {
+    "decode": 4,
+    "segmentation": 74,
+    "depth": 106,
+    "geometry": 76,
+    "registration": 26,
+    "fusion": 1,
+    "total": 288
+   },
+   "schema_version_latest": 2,
+   "checks": {
+    "latest": [],
+    "v2": [],
+    "to_v2_equals_v2": true
+   },
+   "valid": true,
+   "counts": {
+    "objects": 1,
+    "objects_v2": 1,
+    "extended_objects": 0,
+    "refined_objects": 0,
+    "observations": 1,
+    "level": "L1",
+    "registered": 1,
+    "duplicate_flagged": 0
+   }
+  },
+  {
+   "set": 3,
+   "frames": 3,
+   "duplicate_upload": false,
+   "ms_latest": 1181.0,
+   "ms_v2": 1148.2,
+   "timings_latest": {
+    "decode": 10,
+    "segmentation": 203,
+    "depth": 512,
+    "geometry": 390,
+    "registration": 63,
+    "fusion": 2,
+    "total": 1181
+   },
+   "schema_version_latest": 2,
+   "checks": {
+    "latest": [],
+    "v2": [],
+    "to_v2_equals_v2": true
+   },
+   "valid": true,
+   "counts": {
+    "objects": 2,
+    "objects_v2": 2,
+    "extended_objects": 0,
+    "refined_objects": 0,
+    "observations": 5,
+    "level": "L1",
+    "registered": 1,
+    "duplicate_flagged": 0
+   }
+  },
+  {
+   "set": 4,
+   "frames": 3,
+   "duplicate_upload": false,
+   "ms_latest": 1259.5,
+   "ms_v2": 1237.2,
+   "timings_latest": {
+    "decode": 14,
+    "segmentation": 208,
+    "depth": 612,
+    "geometry": 331,
+    "registration": 93,
+    "fusion": 2,
+    "total": 1259
+   },
+   "schema_version_latest": 2,
+   "checks": {
+    "latest": [],
+    "v2": [],
+    "to_v2_equals_v2": true
+   },
+   "valid": true,
+   "counts": {
+    "objects": 2,
+    "objects_v2": 2,
+    "extended_objects": 0,
+    "refined_objects": 0,
+    "observations": 3,
+    "level": "L1",
+    "registered": 1,
+    "duplicate_flagged": 0
+   }
+  },
+  {
+   "set": 5,
+   "frames": 3,
+   "duplicate_upload": true,
+   "ms_latest": 1104.4,
+   "ms_v2": 1107.1,
+   "timings_latest": {
+    "decode": 15,
+    "segmentation": 140,
+    "depth": 444,
+    "geometry": 445,
+    "registration": 58,
+    "fusion": 2,
+    "total": 1104
+   },
+   "schema_version_latest": 2,
+   "checks": {
+    "latest": [],
+    "v2": [],
+    "to_v2_equals_v2": true
+   },
+   "valid": true,
+   "counts": {
+    "objects": 1,
+    "objects_v2": 1,
+    "extended_objects": 0,
+    "refined_objects": 0,
+    "observations": 3,
+    "level": "L1",
+    "registered": 1,
+    "duplicate_flagged": 1
+   }
+  },
+  {
+   "set": 6,
+   "frames": 6,
+   "duplicate_upload": false,
+   "ms_latest": 2444.9,
+   "ms_v2": 2368.0,
+   "timings_latest": {
+    "decode": 25,
+    "segmentation": 433,
+    "depth": 970,
+    "geometry": 869,
+    "registration": 142,
+    "fusion": 5,
+    "total": 2445
+   },
+   "schema_version_latest": 2,
+   "checks": {
+    "latest": [],
+    "v2": [],
+    "to_v2_equals_v2": true
+   },
+   "valid": true,
+   "counts": {
+    "objects": 7,
+    "objects_v2": 7,
+    "extended_objects": 0,
+    "refined_objects": 0,
+    "observations": 13,
+    "level": "L1",
+    "registered": 1,
+    "duplicate_flagged": 0
+   }
+  },
+  {
+   "set": 7,
+   "frames": 6,
+   "duplicate_upload": false,
+   "ms_latest": 2180.5,
+   "ms_v2": 2212.4,
+   "timings_latest": {
+    "decode": 24,
+    "segmentation": 427,
+    "depth": 940,
+    "geometry": 649,
+    "registration": 131,
+    "fusion": 8,
+    "total": 2180
+   },
+   "schema_version_latest": 2,
+   "checks": {
+    "latest": [],
+    "v2": [],
+    "to_v2_equals_v2": true
+   },
+   "valid": true,
+   "counts": {
+    "objects": 14,
+    "objects_v2": 14,
+    "extended_objects": 0,
+    "refined_objects": 0,
+    "observations": 19,
+    "level": "L1",
+    "registered": 1,
+    "duplicate_flagged": 0
+   }
+  },
+  {
+   "set": 8,
+   "frames": 6,
+   "duplicate_upload": true,
+   "ms_latest": 1861.9,
+   "ms_v2": 1806.9,
+   "timings_latest": {
+    "decode": 23,
+    "segmentation": 344,
+    "depth": 659,
+    "geometry": 691,
+    "registration": 139,
+    "fusion": 5,
+    "total": 1862
+   },
+   "schema_version_latest": 2,
+   "checks": {
+    "latest": [],
+    "v2": [],
+    "to_v2_equals_v2": true
+   },
+   "valid": true,
+   "counts": {
+    "objects": 5,
+    "objects_v2": 5,
+    "extended_objects": 0,
+    "refined_objects": 0,
+    "observations": 15,
+    "level": "L1",
+    "registered": 1,
+    "duplicate_flagged": 1
+   }
+  },
+  {
+   "set": 9,
+   "frames": 8,
+   "duplicate_upload": false,
+   "ms_latest": 3086.1,
+   "ms_v2": 2960.9,
+   "timings_latest": {
+    "decode": 31,
+    "segmentation": 622,
+    "depth": 1262,
+    "geometry": 953,
+    "registration": 208,
+    "fusion": 9,
+    "total": 3086
+   },
+   "schema_version_latest": 2,
+   "checks": {
+    "latest": [],
+    "v2": [],
+    "to_v2_equals_v2": true
+   },
+   "valid": true,
+   "counts": {
+    "objects": 14,
+    "objects_v2": 14,
+    "extended_objects": 0,
+    "refined_objects": 0,
+    "observations": 26,
+    "level": "L1",
+    "registered": 1,
+    "duplicate_flagged": 0
+   }
+  },
+  {
+   "set": 10,
+   "frames": 8,
+   "duplicate_upload": false,
+   "ms_latest": 3128.7,
+   "ms_v2": 3156.3,
+   "timings_latest": {
+    "decode": 29,
+    "segmentation": 536,
+    "depth": 1342,
+    "geometry": 991,
+    "registration": 225,
+    "fusion": 5,
+    "total": 3128
+   },
+   "schema_version_latest": 2,
+   "checks": {
+    "latest": [],
+    "v2": [],
+    "to_v2_equals_v2": true
+   },
+   "valid": true,
+   "counts": {
+    "objects": 4,
+    "objects_v2": 4,
+    "extended_objects": 0,
+    "refined_objects": 0,
+    "observations": 11,
+    "level": "L1",
+    "registered": 1,
+    "duplicate_flagged": 0
+   }
+  },
+  {
+   "set": 11,
+   "frames": 8,
+   "duplicate_upload": true,
+   "ms_latest": 2674.6,
+   "ms_v2": 2701.0,
+   "timings_latest": {
+    "decode": 35,
+    "segmentation": 466,
+    "depth": 1170,
+    "geometry": 822,
+    "registration": 175,
+    "fusion": 7,
+    "total": 2674
+   },
+   "schema_version_latest": 2,
+   "checks": {
+    "latest": [],
+    "v2": [],
+    "to_v2_equals_v2": true
+   },
+   "valid": true,
+   "counts": {
+    "objects": 8,
+    "objects_v2": 8,
+    "extended_objects": 0,
+    "refined_objects": 0,
+    "observations": 19,
+    "level": "L1",
+    "registered": 1,
+    "duplicate_flagged": 1
+   }
+  }
+ ],
+ "all_valid": true
+}
