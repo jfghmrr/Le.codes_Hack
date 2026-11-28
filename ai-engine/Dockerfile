@@ -1,7 +1,7 @@
 FROM python:3.12-slim
 COPY --from=ghcr.io/astral-sh/uv:0.11 /uv /bin/uv
 WORKDIR /app
-ENV UV_LINK_MODE=copy PYTHONDONTWRITEBYTECODE=1 HOME=/tmp MOVELOGIC_MODEL_DIR=/models
+ENV UV_LINK_MODE=copy UV_NO_CACHE=1 PYTHONDONTWRITEBYTECODE=1 HOME=/tmp MOVELOGIC_MODEL_DIR=/models
 COPY pyproject.toml uv.lock ./
 RUN uv sync --locked --no-install-project --no-dev
 # Weights are pinned (URL, size, checksum) and baked into the image: the worker never downloads during a scan.

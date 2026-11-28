@@ -3,7 +3,9 @@
 ## Studio V6.4 interface update, 2026-11-28
 
 - The current working tree uses the V6.4 mineral palette and Inter. The home page leads to the assistant and new-space modes. The account entry uses inline password sign-in, and the editor has a tablet sidebar. See [SCREENS.md](SCREENS.md) for the implementation and visual verification scope.
-- Studio V6.4 (`d9dad92`) is development checkpoint #3 in the team project `d31kfe9p`. All 85 remote files were pulled back and verified against the upload. A public release is pending. The MoveLogic HTTPS server still needs access to the target host and DNS for `api.lumnex.ru`.
+- Studio V6.4 (`d9dad92`) is development checkpoint #3 in the team project `d31kfe9p`. All 85 remote files were pulled back and verified against the upload. A public release is pending.
+- The selected API hostname is `lecodes.lumnex.ru`. Public DNS was verified against the SSH host. Docker Compose project `movelogic` has its own database and an API listener on `127.0.0.1:7318`. The server's existing Nginx terminates TLS via a stream map. A separate hostname route and loopback TLS listener were staged with a backup and rollback, subject to an administrator installing the certificate and applying the config. LeCodes project keys require the owner's explicit approval.
+- The first vision image build downloaded and checksum-verified both model weights. It was cancelled during image export at the owner's request. The next build uses pinned CPU wheels on Linux x86-64 instead of downloading CUDA dependencies. An authenticated synthetic planner request returned a route on the server, and the same request without a token returned 401. A remote photo run and public HTTPS verification are pending.
 
 Written 2026-11-27 at about 20:00 Moscow time, when the LeCodes48 contest stage starts. It is the full operating manual for the next agent (Codex, ChatGPT or Claude). Read it together with [AGENTS.md](../AGENTS.md), [contracts/README.md](../contracts/README.md), [ARCHITECTURE.md](ARCHITECTURE.md), [LOGIC.md](LOGIC.md) and [CHANGES.md](CHANGES.md).
 

@@ -7,6 +7,8 @@ dependencies = [
     "uvicorn>=0.34,<1",
     "python-multipart>=0.0.20,<1",
     "rfdetr==1.12.1",
+    "torch==2.15.0",
+    "torchvision==0.29.2",
     "pillow>=11,<13",
     "opencv-python-headless>=4.12,<5",
 ]
@@ -17,3 +19,12 @@ dev = [
     "jsonschema>=4.23,<5",
     "pytest>=8,<10",
 ]
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu", marker = "sys_platform == 'linux' and platform_machine == 'x86_64'" }
+torchvision = { index = "pytorch-cpu", marker = "sys_platform == 'linux' and platform_machine == 'x86_64'" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true

@@ -34,6 +34,7 @@ Rust API (Axum, Tokio, SQLx)  ── internal HTTP + worker key ──►  Pytho
 - **One coordinate convention everywhere** (contracts/README.md), with golden fixtures checked by each runtime.
 - **Assistant and planner.** The assistant maps text and quick actions to supported goals, generates drafts with the shared scene core and calls the Rust planner. `src/server/assistant.server.ts` can use the LeCodes model to classify a phrase. Both the project owner and the signed-in user must enable it. The planner remains the gate for all proposed routes.
 - **Pretrained models only for now.** RF-DETR Seg Nano (Apache-2.0) and Depth Anything V2 Metric Indoor Small (Apache-2.0). Weights are pinned in `ai-engine/models.json` (URL, size, checksum) and fetched before the worker starts (`fetch_models.py`), never during a scan.
+- **CPU runtime on Linux x86-64.** The worker runs inference on the CPU, and the dependency lock selects CPU builds of PyTorch and torchvision on this deployment target. The Docker image skips the uv download cache.
 
 ## CV worker modules
 
