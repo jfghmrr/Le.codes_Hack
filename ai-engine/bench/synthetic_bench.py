@@ -19,13 +19,15 @@ import numpy as np
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from movelogic_cv.geometry import Intrinsics  # noqa: E402
 from movelogic_cv.imageio import ASSUMED_FOCAL_35MM, FULL_FRAME_DIAGONAL_MM  # noqa: E402
 from movelogic_cv.models import Instance  # noqa: E402
 from movelogic_cv.pipeline import Reconstructor  # noqa: E402
 from movelogic_cv.priors import PRIORS  # noqa: E402
-from tests.synthetic import Box, Room, look_at, render, render_image  # noqa: E402
+from room_eval import evaluate_room, summarize as summarize_rooms  # noqa: E402
+from tests.synthetic import Box, Room, look_at, render, render_image, room_truth  # noqa: E402
 
 SIZE = (640, 480)
 F = ASSUMED_FOCAL_35MM * math.hypot(*SIZE) / FULL_FRAME_DIAGONAL_MM
@@ -74,7 +76,12 @@ class Scenes:
         return self.by_key[hashlib.sha256(np.asarray(image).tobytes()).hexdigest()]
 
 
-def run_room(seed: int) -> dict:
+DEPTH_MODES = ("corrupted", "bias_only", "exact")
+
+
+def run_room(seed: int, depth_mode: str = "corrupted") -> dict:
+    """One random room. `depth_mode` other than "corrupted" is an ablation: "bias_only" keeps the per-photo scale
+    bias and drops the smooth warp and speckle, "exact" returns ground-truth depth (isolates the geometry code)."""
     rng = np.random.default_rng(seed)
     room = random_room(rng)
     scenes = Scenes(room, cameras(room, rng), rng)
@@ -101,6 +108,10 @@ def run_room(seed: int) -> dict:
             # Monocular depth errors are mostly smooth: a scale bias and a low-frequency warp, plus slight speckle.
             coarse = Image.fromarray(r.normal(0, 1, (3, 4)).astype(np.float32), mode="F").resize(size, Image.Resampling.BICUBIC)
             warp = 1 + 0.03 * np.asarray(coarse, dtype=np.float64)
+            if depth_mode == "exact":
+                return depth
+            if depth_mode == "bias_only":
+                return depth * bias
             return depth * bias * warp * (1 + r.normal(0, 0.003, depth.shape))
 
     frames = [(f"f{i}", data) for i, data in enumerate(scenes.frames)]
@@ -111,7 +122,8 @@ def run_room(seed: int) -> dict:
     elapsed = (time.perf_counter() - started) * 1000
     registered = sum(f["pose"]["status"] != "unregistered" for f in proposal["frames"])
     result = {"seed": seed, "objects_truth": len(room.boxes), "objects_found": len(proposal["objects"]), "level": proposal["level"],
-              "registered": registered, "frames": len(frames), "ms": round(elapsed)}
+              "registered": registered, "frames": len(frames), "ms": round(elapsed),
+              "eval": evaluate_room(proposal, room_truth(room, f"synthetic-{seed}"))}
     polygon = proposal["room"]["floor_polygon_xz"]
     if not polygon:
         return result
@@ -187,6 +199,8 @@ def summarize(rows: list[dict]) -> dict:
         "footprint_error_m": stats(flat("footprint_errors_m")),
         "axis_yaw_error_deg": stats(flat("axis_yaw_errors_deg")),
         "runtime_ms": stats([r["ms"] for r in rows]),
+        # Room-level evaluation shared with real_bench.py (one-to-one matching, signed errors, planner checks).
+        "room_eval": summarize_rooms([r["eval"] for r in rows]),
     }
 
 

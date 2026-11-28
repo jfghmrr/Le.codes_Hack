@@ -95,3 +95,29 @@ def render_image(room: Room, world_from_camera: np.ndarray, k: Intrinsics, size:
         shade[m] = 25 * ((i % 3) - 1)
     gray = np.clip(128 + 70 * np.tanh(texture / 2) + shade, 0, 255).astype(np.uint8)
     return np.repeat(gray[..., None], 3, axis=-1), depth, masks
+
+
+def room_truth(room: Room, room_id: str, split: str = "val") -> dict:
+    """Ground truth in the real-room format (bench/real-room.schema.json), marked synthetic.
+
+    Synthetic furniture is a plain box: nothing in the image tells its front from its back, so the front is
+    marked as not identifiable and yaw is compared modulo 180 degrees.
+    """
+    return {
+        "format": "movelogic-real-room", "format_version": 1, "synthetic": True,
+        "room_id": room_id, "building_id": f"synthetic-{room_id}", "session_id": f"{room_id}-s0", "split": split,
+        "consent": {"scope": ["evaluation"], "training_allowed": False, "recorded_by": "synthetic generator"},
+        "capture": {"device": "ray-cast camera", "exif_focal_present": False, "lighting": "synthetic"},
+        "frame": {"origin": "inner corner with minimum x and z", "units": "m"},
+        "photos": [],
+        "room": {"polygon_xz": [{"x": 0.0, "z": 0.0}, {"x": room.width, "z": 0.0}, {"x": room.width, "z": room.depth},
+                                {"x": 0.0, "z": room.depth}],
+                 "height_m": room.height, "status": {"polygon": "measured", "height": "measured"},
+                 "measurement": {"method": "synthetic", "tolerance_m": 0.0}},
+        "openings": [],
+        "objects": [{"object_id": f"t{i}", "category": b.category, "width_m": b.size[0], "depth_m": b.size[2],
+                     "height_m": b.size[1], "position": {"x": b.centre[0], "z": b.centre[1]}, "yaw_deg": b.yaw_deg % 360.0,
+                     "front_identifiable": False,
+                     "status": {"dimensions": "measured", "position": "measured", "yaw": "measured"}}
+                    for i, b in enumerate(room.boxes)],
+    }
