@@ -55,20 +55,35 @@ def _focal_35mm(source: Image.Image) -> float | None:
     return f35 if 10.0 <= f35 <= 200.0 else None
 
 
+def _to_rgb(image: Image.Image) -> Image.Image:
+    """8-bit RGB. 16-bit and 32-bit grayscale (PNG "I;16", "I") is scaled, not clipped: Pillow's own conversion
+    clips every value above 255, which turns a 16-bit photo almost entirely white."""
+    if image.mode.startswith("I;16") or image.mode in ("I", "F"):
+        values = np.asarray(image, dtype=np.float64)
+        top = 65535.0 if image.mode.startswith("I;16") or float(values.max(initial=0.0)) > 255.0 else 255.0
+        gray = np.clip(np.round(values * (255.0 / top)), 0, 255).astype(np.uint8)
+        return Image.fromarray(gray).convert("RGB")
+    return image.convert("RGB")
+
+
 def decode(frame_id: str, data: bytes) -> Photo:
     kind = sniff(data)
     if kind is None:
         raise ImageRejected("unsupported media type")
     try:
-        with Image.open(io.BytesIO(data), formats=[kind]) as source:
+        with Image.open(io.BytesIO(data), formats=[kind]) as source:  # reads the header only
             if source.width * source.height > Image.MAX_IMAGE_PIXELS:
                 raise ImageRejected("image too large")
             f35 = _focal_35mm(source)
-            image = ImageOps.exif_transpose(source).convert("RGB")
-    except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as error:
+            image = _to_rgb(ImageOps.exif_transpose(source))
+    except Image.DecompressionBombError as error:  # Pillow refuses twice the budget while opening
+        raise ImageRejected("image too large") from error
+    except (UnidentifiedImageError, OSError) as error:
         raise ImageRejected("malformed image") from error
     width, height = image.size
-    if min(width, height) < 64:
+    # The shorter side must stay usable after the longest side is reduced to MAX_SIDE (very thin strips would
+    # reach the models as a few pixel rows).
+    if min(width, height) < 64 or min(width, height) * MAX_SIDE / max(width, height, MAX_SIDE) < 64:
         raise ImageRejected("image too small")
     diagonal = math.hypot(width, height)
     focal = (f35 if f35 is not None else ASSUMED_FOCAL_35MM) * diagonal / FULL_FRAME_DIAGONAL_MM

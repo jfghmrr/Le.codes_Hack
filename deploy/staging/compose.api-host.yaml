@@ -1,0 +1,10 @@
+# Staging overlay for the API host side (Rust API + PostgreSQL), used on the RTX 4090 server as compose project
+# movelogic-staging. Only differences from production: prebuilt image tags and the API's loopback port.
+#   single host:  docker compose -p movelogic-staging --env-file <secrets> --env-file <settings> \
+#                   -f compose.yaml -f deploy/compose.gpu.yaml -f deploy/staging/compose.api-host.yaml up -d
+#   remote worker: see deploy/staging/compose.api-host-remote.yaml
+services:
+  api:
+    image: movelogic-staging-api:${MOVELOGIC_STAGING_TAG:?set MOVELOGIC_STAGING_TAG}
+    ports: !override
+      - '127.0.0.1:${MOVELOGIC_API_PORT:-7418}:7318'

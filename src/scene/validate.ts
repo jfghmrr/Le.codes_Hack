@@ -1,5 +1,5 @@
 /** Domain validation shared by the app and the server functions (beyond JSON Schema: finite numbers, ids, geometry). */
-import type { PlanResult, PointXZ, ScanStatus, SceneDocument, SceneProposal } from "./types"
+import type { Category, DetectedCategory, PlanResult, PointXZ, ScanStatus, SceneDocument, SceneProposal } from "./types"
 import { Checker, DATE_TIME_PATTERN, FRAME_ID_PATTERN, ID_PATTERN, UUID_PATTERN, at, has, isObject, type JsonObject } from "./check"
 import { insideRoom, isConvexPolygon, isSimplePolygon, polygonArea } from "./geometry"
 
@@ -10,12 +10,25 @@ export function problemsOf(result: Validated<unknown>): string[] {
   return result.ok ? [] : (result as { ok: false; errors: string[] }).errors
 }
 
+/**
+ * Feature flag of the extended furniture categories (SceneProposal v3, contracts/README.md "Extended categories").
+ * Off in the shipped app: it asks for and accepts only v2. Turn it on only after the Rust API that serves v3 is
+ * deployed; turning it off again is the rollback. With it on, the app asks for v3 and still accepts v2, which an
+ * older API answers.
+ */
+export const EXTENDED_PROPOSALS_ENABLED = false
+
+/** `extended`: accept SceneProposal v3 as well as v2. Defaults to EXTENDED_PROPOSALS_ENABLED. */
+export type ProposalOptions = { extended?: boolean }
+
 /** How far (metres) an object's footprint may cross the floor outline of a stored scene. */
 export const OBJECT_OUTSIDE_TOLERANCE_M = 0.05
 
 const STATUSES = ["unknown", "prior", "estimated", "partial", "measured", "user_confirmed"] as const
 const CATEGORIES = ["sofa", "armchair", "chair", "table", "desk", "bed", "wardrobe", "dresser", "nightstand", "shelf", "unknown"] as const
 const DETECTED = ["chair", "sofa", "bed", "table"] as const
+/** SceneProposal v3 subtype: an open vocabulary of snake_case words. */
+export const SUBTYPE_PATTERN = /^[a-z][a-z0-9_]{0,31}$/
 const STAGES = ["decode", "segmentation", "depth", "geometry", "registration", "fusion"] as const
 const PLAN_STATUSES = ["found", "invalid_goal", "insufficient_data", "search_budget_exhausted", "no_path_in_model"] as const
 const LENGTH = { exclusiveMin: 0, max: 30 }
@@ -258,12 +271,25 @@ function checkFrame(c: Checker, value: unknown, path: string) {
   }
 }
 
-function checkObservation(c: Checker, value: unknown, path: string) {
-  if (!c.object(value, path, ["observation_id", "frame_id", "category", "category_confidence", "bbox", "mask", "flags", "object_id"],
-    ["depth_median_m"])) return
+/** The category fields of a v2 or v3 observation or object (v3 adds v2_category, subtype and, on objects, visual_model). */
+function checkLabels(c: Checker, value: Record<string, unknown>, path: string, version: number, object: boolean) {
+  if (version !== 3) { c.oneOf(value.category, at(path, "category"), DETECTED); return }
+  c.oneOf(value.category, at(path, "category"), CATEGORIES)
+  if (value.v2_category !== null) c.oneOf(value.v2_category, at(path, "v2_category"), DETECTED)
+  if (has(value, "subtype")) c.string(value.subtype, at(path, "subtype"), { pattern: SUBTYPE_PATTERN })
+  if (object && has(value, "visual_model")) c.id(value.visual_model, at(path, "visual_model"))
+}
+
+const labelKeys = (version: number, object: boolean) => version === 3 ? { required: ["v2_category"], optional: object ? ["subtype", "visual_model"] : ["subtype"] }
+  : { required: [], optional: [] }
+
+function checkObservation(c: Checker, value: unknown, path: string, version: number) {
+  const labels = labelKeys(version, false)
+  if (!c.object(value, path, ["observation_id", "frame_id", "category", "category_confidence", "bbox", "mask", "flags", "object_id",
+    ...labels.required], ["depth_median_m", ...labels.optional])) return
   c.id(value.observation_id, at(path, "observation_id"))
   c.string(value.frame_id, at(path, "frame_id"), { pattern: FRAME_ID_PATTERN })
-  c.oneOf(value.category, at(path, "category"), DETECTED)
+  checkLabels(c, value, path, version, false)
   c.number(value.category_confidence, at(path, "category_confidence"), UNIT)
   each(c, value.bbox, at(path, "bbox"), 4, 4, (entry, e) => c.number(entry, e, UNIT))
   const mask = value.mask, m = at(path, "mask")
@@ -291,11 +317,13 @@ function checkProposalRoom(c: Checker, value: unknown, path: string) {
   if (has(value, "uncertainty_m")) c.number(value.uncertainty_m, at(path, "uncertainty_m"), { min: 0 })
 }
 
-function checkProposalObject(c: Checker, value: unknown, path: string) {
+function checkProposalObject(c: Checker, value: unknown, path: string, version: number) {
+  const labels = labelKeys(version, true)
   if (!c.object(value, path, ["object_id", "category", "position", "yaw_deg", "yaw_ambiguous", "dimensions", "geometry_status",
-    "geometry_source", "observation_ids", "category_confidence", "uncertainty", "support", "frames_seen"])) return
+    "geometry_source", "observation_ids", "category_confidence", "uncertainty", "support", "frames_seen", ...labels.required],
+    labels.optional)) return
   c.id(value.object_id, at(path, "object_id"))
-  c.oneOf(value.category, at(path, "category"), DETECTED)
+  checkLabels(c, value, path, version, true)
   const position = value.position, p = at(path, "position")
   if (c.object(position, p, ["x", "y", "z"])) for (const key of ["x", "y", "z"]) c.number(position[key], at(p, key))
   c.number(value.yaw_deg, at(path, "yaw_deg"), { min: 0, exclusiveMax: 360 })
@@ -310,8 +338,20 @@ function checkProposalObject(c: Checker, value: unknown, path: string) {
   c.integer(value.frames_seen, at(path, "frames_seen"), 1, 8)
 }
 
+/** v3: a canonical v2 category keeps its own v2 label or none; it never becomes another v2 category. */
+function v2LabelAllowed(category: Category, label: DetectedCategory | null | undefined): boolean {
+  return label === null || label === undefined || !(DETECTED as readonly string[]).includes(category) || label === category
+}
+
 function proposalDomain(c: Checker, proposal: SceneProposal) {
   const frames = new Set<string>(), indices = new Set<number>()
+  if (proposal.schema_version === 3) {
+    const label = (item: { category: Category; v2_category?: DetectedCategory | null }, path: string) => {
+      if (!v2LabelAllowed(item.category, item.v2_category)) c.fail(at(path, "v2_category"), "ожидается сама категория или null")
+    }
+    proposal.observations.forEach((observation, i) => label(observation, at("observations", i)))
+    proposal.objects.forEach((object, i) => label(object, at("objects", i)))
+  }
   proposal.frames.forEach((frame, i) => {
     if (frames.has(frame.frame_id)) c.fail(at(at("frames", i), "frame_id"), `кадр «${frame.frame_id}» повторяется`)
     if (indices.has(frame.index)) c.fail(at(at("frames", i), "index"), `номер ${frame.index} повторяется`)
@@ -363,20 +403,25 @@ function proposalDomain(c: Checker, proposal: SceneProposal) {
   })
 }
 
-/** Client-side check of a proposal from the Rust API before it is shown (defence in depth; Rust validated it already). */
-export function validateProposal(value: unknown): Validated<SceneProposal> {
+/**
+ * Client-side check of a proposal from the Rust API before it is shown (defence in depth; Rust validated it already).
+ * v2 always; v3 only with `extended` (default EXTENDED_PROPOSALS_ENABLED), so an app that did not ask never takes v3.
+ */
+export function validateProposal(value: unknown, options: ProposalOptions = {}): Validated<SceneProposal> {
+  const extended = options.extended ?? EXTENDED_PROPOSALS_ENABLED
   const c = new Checker()
   if (c.object(value, "", ["schema_version", "kind", "level", "quality", "pipeline", "frames", "observations", "room", "objects",
     "calibration", "warnings"])) {
-    c.constant(value.schema_version, "schema_version", 2)
+    const version = extended && value.schema_version === 3 ? 3 : 2
+    if (value.schema_version !== version) c.fail("schema_version", extended ? "ожидается 2 или 3" : "ожидается 2")
     c.constant(value.kind, "kind", "scene_proposal")
     c.oneOf(value.level, "level", ["L0", "L1", "L2"])
     c.oneOf(value.quality, "quality", ["complete", "partial"])
     checkPipeline(c, value.pipeline, "pipeline")
     each(c, value.frames, "frames", 1, 8, (frame, p) => checkFrame(c, frame, p))
-    each(c, value.observations, "observations", 0, 160, (observation, p) => checkObservation(c, observation, p))
+    each(c, value.observations, "observations", 0, 160, (observation, p) => checkObservation(c, observation, p, version))
     checkProposalRoom(c, value.room, "room")
-    each(c, value.objects, "objects", 0, 40, (object, p) => checkProposalObject(c, object, p))
+    each(c, value.objects, "objects", 0, 40, (object, p) => checkProposalObject(c, object, p, version))
     const calibration = value.calibration
     if (c.object(calibration, "calibration", ["scale_method", "intrinsics_source", "reference_frame_id"], ["scale_factor"])) {
       c.oneOf(calibration.scale_method, "calibration.scale_method", ["monocular_metric_prior", "user_reference", "ar_session", "none"])
@@ -401,8 +446,11 @@ export function validateProposal(value: unknown): Validated<SceneProposal> {
 
 // ---- Rust API responses ---------------------------------------------------------------------------------------
 
-/** contracts/scan-status.schema.json, plus: a ready scan carries a valid proposal, other states none; a failed scan says why. */
-export function validateScanStatus(value: unknown): Validated<ScanStatus> {
+/**
+ * contracts/scan-status.schema.json, plus: a ready scan carries a valid proposal, other states none; a failed scan says
+ * why. `options` apply to the proposal (validateProposal).
+ */
+export function validateScanStatus(value: unknown, options: ProposalOptions = {}): Validated<ScanStatus> {
   const c = new Checker()
   if (c.object(value, "", ["schema_version", "scan_id", "state", "stage", "frames_total", "created_at", "updated_at", "poll_after_ms",
     "error", "result", "previews"], ["queue_position"])) {
@@ -432,7 +480,7 @@ export function validateScanStatus(value: unknown): Validated<ScanStatus> {
       if (value.state === "ready") {
         if (value.result === null) c.fail("result", "у готового скана нет результата")
         else {
-          for (const error of problemsOf(validateProposal(value.result))) {
+          for (const error of problemsOf(validateProposal(value.result, options))) {
             c.fail("", error.includes(": ") ? `result.${error}` : `result: ${error}`)
           }
         }

@@ -1,0 +1,36 @@
+# API host with a remote GPU worker: the local `vision` service becomes an SSH tunnel to the worker on the GPU host,
+# so the API keeps MOVELOGIC_VISION_ORIGIN=http://vision:7317. The CPU worker keeps running here as `vision-cpu`, the
+# API's fallback: an attempt goes to it when it is ready and the GPU worker is not, or the attempt is a retry.
+#   docker compose -f compose.yaml -f deploy/compose.prod.yaml -f deploy/compose.remote-worker.yaml up -d --build vision vision-cpu api
+# Rollback to the local CPU worker only: `up -d --build vision api` without this file, then remove vision-cpu
+# (the CPU image is rebuilt from ai-engine/).
+# Secrets stay outside Git: MOVELOGIC_TUNNEL_KEY_FILE is a dedicated private key whose public half is restricted on
+# the GPU host to forwarding 127.0.0.1:7317 only; MOVELOGIC_TUNNEL_KNOWN_HOSTS pins the GPU host's SSH host key.
+services:
+  vision:
+    build: !override
+      context: ./deploy/tunnel
+    image: movelogic-vision-tunnel:1
+    environment: !override
+      MOVELOGIC_TUNNEL_TARGET: ${MOVELOGIC_TUNNEL_TARGET:?set MOVELOGIC_TUNNEL_TARGET (user@gpu-host)}
+      MOVELOGIC_TUNNEL_PORT: ${MOVELOGIC_TUNNEL_PORT:-22}
+      MOVELOGIC_TUNNEL_REMOTE: ${MOVELOGIC_TUNNEL_REMOTE:-127.0.0.1:7317}
+    volumes:
+      - ${MOVELOGIC_TUNNEL_KEY_FILE:?set MOVELOGIC_TUNNEL_KEY_FILE}:/run/tunnel/key:ro
+      - ${MOVELOGIC_TUNNEL_KNOWN_HOSTS:?set MOVELOGIC_TUNNEL_KNOWN_HOSTS}:/run/tunnel/known_hosts:ro
+    restart: unless-stopped
+  # The CPU worker from compose.yaml under another name: no published port, same worker key.
+  vision-cpu:
+    build: ./ai-engine
+    environment:
+      MOVELOGIC_WORKER_KEY: ${MOVELOGIC_WORKER_KEY:?set MOVELOGIC_WORKER_KEY}
+      MOVELOGIC_TORCH_THREADS: ${MOVELOGIC_TORCH_THREADS:-4}
+    expose:
+      - '7317'
+    restart: unless-stopped
+  api:
+    environment:
+      MOVELOGIC_VISION_FALLBACK_ORIGIN: http://vision-cpu:7317
+    depends_on:
+      vision-cpu:
+        condition: service_started

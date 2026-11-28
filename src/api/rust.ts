@@ -2,7 +2,7 @@
 import type { PlanResult, PlannerRect, Pose, ScanCapture, ScanStatus } from "../scene/types"
 import type { ApiTokenGrant } from "../server/types"
 import { apiToken } from "../server/auth.server"
-import { problemsOf, validatePlanResult, validateScanStatus, type Validated } from "../scene/validate"
+import { EXTENDED_PROPOSALS_ENABLED, problemsOf, validatePlanResult, validateScanStatus, type Validated } from "../scene/validate"
 import { UUID_PATTERN, isObject } from "../scene/check"
 
 /** Typed failure of an API call; `code` follows contracts/README.md, status 0 = network. */
@@ -247,6 +247,14 @@ function scanPath(scan_id: string, suffix = ""): string {
   return `/api/v2/scans/${scan_id}${suffix}`
 }
 
+/**
+ * Query of every request answered with a ScanStatus: asks for SceneProposal v3 (extended categories) when the flag is
+ * on. An API that predates v3 ignores the parameter and answers v2, which the app still accepts.
+ */
+export function proposalQuery(extended: boolean = EXTENDED_PROPOSALS_ENABLED): string {
+  return extended ? "?proposal_version=3" : ""
+}
+
 /** Preview URLs relative to the API become absolute, so image views can load them. */
 function withPreviews(status: ScanStatus, base: string): ScanStatus {
   return {
@@ -325,7 +333,7 @@ export async function submitScan(frames: FrameUpload[], roomHint: ScanCapture["r
     return data
   }
   try {
-    const { response, base } = await send("POST", "/api/v2/scans", form, UPLOAD_TIMEOUT_MS, [200, 202])
+    const { response, base } = await send("POST", `/api/v2/scans${proposalQuery()}`, form, UPLOAD_TIMEOUT_MS, [200, 202])
     const status = readStatus(response, base)
     pendingUpload = null
     return status
@@ -337,7 +345,7 @@ export async function submitScan(frames: FrameUpload[], roomHint: ScanCapture["r
 }
 
 export async function getScan(scan_id: string): Promise<ScanStatus> {
-  const path = scanPath(scan_id)
+  const path = scanPath(scan_id) + proposalQuery()
   const { response, base } = await send("GET", path, null, REQUEST_TIMEOUT_MS, [200])
   return readStatus(response, base, scan_id)
 }
@@ -400,7 +408,7 @@ export async function waitForScan(scan_id: string, options: { onUpdate: (status:
 }
 
 export async function cancelScan(scan_id: string): Promise<ScanStatus> {
-  const path = scanPath(scan_id, "/cancel")
+  const path = scanPath(scan_id, "/cancel") + proposalQuery()
   const { response, base } = await send("POST", path, null, REQUEST_TIMEOUT_MS, [200, 202])
   return readStatus(response, base, scan_id)
 }

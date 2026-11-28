@@ -27,8 +27,18 @@ pub struct Runner {
     jobs: Jobs,
     storage: Storage,
     vision: Vision,
+    /// `MOVELOGIC_VISION_FALLBACK_ORIGIN`: used for an attempt when it is
+    /// ready and the primary is not, or the attempt is a retry ([`Self::target`]).
+    fallback: Option<Vision>,
     config: WorkerConfig,
     progress_interval: Duration,
+}
+
+/// Which worker an attempt goes to.
+enum Target<'a> {
+    Send(&'a Vision),
+    /// The primary is still loading its models and no fallback is ready.
+    Wait,
 }
 
 impl Runner {
@@ -36,6 +46,7 @@ impl Runner {
         jobs: Jobs,
         storage: Storage,
         vision: Vision,
+        fallback: Option<Vision>,
         config: WorkerConfig,
         progress_interval: Duration,
     ) -> Self {
@@ -43,9 +54,36 @@ impl Runner {
             jobs,
             storage,
             vision,
+            fallback,
             config,
             progress_interval,
         }
+    }
+
+    /// The primary when it is ready on a first attempt; otherwise a ready
+    /// fallback; otherwise the primary when it is ready, wait while it
+    /// loads, or send to it anyway so its failure is counted as a transient
+    /// attempt (bounded by MAX_ATTEMPTS). A retry (`attempt` > 1) means the
+    /// primary already failed this job transiently, typically while its
+    /// `/health` still said ready: busy with an abandoned request (429), out
+    /// of GPU memory (503), a timeout or a broken link. So a retry prefers a
+    /// ready fallback rather than the same worker again. The choice is made
+    /// before anything is sent, so one attempt never reaches two workers.
+    async fn target(&self, job: Uuid, attempt: i16) -> Target<'_> {
+        let primary = self.vision.health().await;
+        if primary == Health::Ready && attempt <= 1 {
+            return Target::Send(&self.vision);
+        }
+        if let Some(fallback) = &self.fallback
+            && fallback.health().await == Health::Ready
+        {
+            tracing::warn!(%job, attempt, primary = primary.as_str(), fallback = fallback.origin(), "using the fallback CV worker");
+            return Target::Send(fallback);
+        }
+        if primary == Health::Loading {
+            return Target::Wait;
+        }
+        Target::Send(&self.vision)
     }
 
     /// Starts `concurrency` worker tasks. They stop claiming when `shutdown`
@@ -138,11 +176,14 @@ impl Runner {
                 "the scan was interrupted too many times",
             )));
         }
-        if self.vision.health().await == Health::Loading {
-            // Models load once after start; waiting costs no attempt.
-            sleep(self.config.idle_poll).await;
-            return Some(Outcome::Release);
-        }
+        let vision = match self.target(job.id, job.attempts).await {
+            Target::Send(vision) => vision,
+            Target::Wait => {
+                // Models load once after start; waiting costs no attempt.
+                sleep(self.config.idle_poll).await;
+                return Some(Outcome::Release);
+            }
+        };
         tracing::info!(job = %job.id, attempt = job.attempts, "scan job started");
         let Some(capture) = ScanCapture::from_stored(&job.capture) else {
             return Some(Outcome::Failed(Failure::new(
@@ -156,25 +197,27 @@ impl Runner {
             Err(failure) => return Some(Outcome::Failed(failure)),
         };
         let reply = tokio::select! {
-            reply = self.vision.reconstruct(job.id, &job.capture, frames) => reply,
-            () = self.keep_alive(job.id, worker) => return None,
+            reply = vision.reconstruct(job.id, &job.capture, frames) => reply,
+            () = self.keep_alive(vision, job.id, worker) => return None,
             _ = shutdown.changed() => return Some(Outcome::Release),
         };
-        Some(self.judge(job, reply, &frame_ids))
+        Some(self.judge(vision, job, reply, &frame_ids))
     }
 
-    fn judge(&self, job: &Claimed, reply: Reply, frame_ids: &[&str]) -> Outcome {
+    fn judge(&self, vision: &Vision, job: &Claimed, reply: Reply, frame_ids: &[&str]) -> Outcome {
         match reply {
-            Reply::Proposal(body) => match proposal::validate(&body, frame_ids) {
-                Ok(result) => Outcome::Ready(result),
-                Err(error) => {
-                    tracing::error!(job = %job.id, %error, "the CV worker returned an invalid proposal");
-                    Outcome::Failed(Failure::new(
-                        FailureCode::Internal,
-                        format!("invalid proposal: {error}"),
-                    ))
+            Reply::Proposal(body) => {
+                match proposal::validate_answer(&body, frame_ids, vision.proposal_version()) {
+                    Ok(result) => Outcome::Ready(result),
+                    Err(error) => {
+                        tracing::error!(job = %job.id, %error, "the CV worker returned an invalid proposal");
+                        Outcome::Failed(Failure::new(
+                            FailureCode::Internal,
+                            format!("invalid proposal: {error}"),
+                        ))
+                    }
                 }
-            },
+            }
             Reply::Refused(failure) => {
                 tracing::warn!(job = %job.id, code = ?failure.code, message = %failure.message, "the CV worker refused a scan");
                 Outcome::Failed(failure)
@@ -213,7 +256,7 @@ impl Runner {
 
     /// Renews the lease and mirrors the worker's stage until the job stops
     /// being ours, which is the only way this returns.
-    async fn keep_alive(&self, id: Uuid, worker: &str) {
+    async fn keep_alive(&self, vision: &Vision, id: Uuid, worker: &str) {
         let mut heartbeat = interval(self.config.heartbeat);
         heartbeat.set_missed_tick_behavior(MissedTickBehavior::Delay);
         let mut progress = interval(self.progress_interval);
@@ -229,7 +272,7 @@ impl Runner {
                     }
                 }
                 _ = progress.tick() => {
-                    if let Some(Some(stage)) = self.vision.progress(id).await
+                    if let Some(Some(stage)) = vision.progress(id).await
                         && shown != Some(stage)
                         && self.jobs.set_stage(id, worker, Some(stage)).await.is_ok()
                     {

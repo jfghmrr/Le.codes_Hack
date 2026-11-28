@@ -3,7 +3,11 @@
 
 mod common;
 
-use common::{Harness, WORKER_KEY, Workers, capture, eventually, golden_proposal, jpeg, pair};
+use common::{
+    Harness, WORKER_KEY, Workers, capture, eventually, golden_proposal, golden_proposal_v3, jpeg,
+    pair,
+};
+use movelogic_backend::ProposalVersion;
 use reqwest::{Method, StatusCode};
 use serde_json::{Value, json};
 use std::time::{Duration, SystemTime};
@@ -108,6 +112,8 @@ async fn scan_reaches_ready_with_result_and_previews() {
     let calls = h.vision.calls();
     assert_eq!(calls.len(), 1);
     assert_eq!(calls[0].key.as_deref(), Some(WORKER_KEY));
+    // By default the worker is asked exactly as before the v3 extension.
+    assert_eq!(calls[0].proposal_version, None);
     assert_eq!(calls[0].job["job_id"], json!(scan_id));
     assert_eq!(calls[0].job["capture"]["room_hint"]["width_m"], 4.6);
     assert_eq!(
@@ -547,6 +553,151 @@ async fn transient_worker_errors_are_retried() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_ready_fallback_worker_takes_jobs_only_while_the_primary_is_not_ready() {
+    let Some(h) = Harness::start_with_fallback(Workers::On).await else {
+        return;
+    };
+    let fallback = h.fallback.clone().expect("fallback worker");
+    let owner = h.token("session-a", None);
+    let ready = |h: &Harness| {
+        let http = h.http.clone();
+        let url = format!("{}/ready", h.base);
+        async move {
+            http.get(url)
+                .send()
+                .await
+                .unwrap()
+                .json::<Value>()
+                .await
+                .unwrap()
+        }
+    };
+
+    // Primary ready: the fallback is not used.
+    let (body, frames) = pair(41);
+    let (_, queued) = h.submit(&owner, &body, &frames).await;
+    let done = h.wait(&owner, queued["scan_id"].as_str().unwrap()).await;
+    assert_eq!(done["state"], "ready", "{done}");
+    assert_eq!((h.vision.calls().len(), fallback.calls().len()), (1, 0));
+    let status = ready(&h).await;
+    assert_eq!(
+        (
+            status["status"].as_str(),
+            status["fallback_worker"].as_str()
+        ),
+        (Some("ready"), Some("ready"))
+    );
+
+    // Primary failed (for example the GPU host is down): one attempt, sent to the fallback only.
+    h.vision.set_health("failed");
+    let (body, frames) = pair(42);
+    let (_, queued) = h.submit(&owner, &body, &frames).await;
+    let scan_id = queued["scan_id"].as_str().unwrap().to_owned();
+    let done = h.wait(&owner, &scan_id).await;
+    assert_eq!(done["state"], "ready", "{done}");
+    assert_eq!((h.vision.calls().len(), fallback.calls().len()), (1, 1));
+    assert_eq!(h.attempts(&scan_id).await, 1);
+    assert_eq!(fallback.calls()[0].key.as_deref(), Some(WORKER_KEY));
+
+    // Both not ready: the job goes to the primary as before and its failure is a bounded, retried attempt.
+    fallback.set_health("loading");
+    h.vision.then(
+        503,
+        json!({"error": {"code": "RECOGNITION_UNAVAILABLE", "retryable": true, "message": "models failed"}}),
+    );
+    let (body, frames) = pair(43);
+    let (_, queued) = h.submit(&owner, &body, &frames).await;
+    let scan_id = queued["scan_id"].as_str().unwrap().to_owned();
+    let done = h.wait(&owner, &scan_id).await;
+    assert_eq!(done["state"], "ready", "{done}");
+    assert_eq!(h.attempts(&scan_id).await, 2);
+    assert_eq!((h.vision.calls().len(), fallback.calls().len()), (3, 1));
+    h.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_retry_goes_to_a_ready_fallback_after_the_primary_failed_the_attempt() {
+    let Some(h) = Harness::start_with_fallback(Workers::On).await else {
+        return;
+    };
+    let fallback = h.fallback.clone().expect("fallback worker");
+    let owner = h.token("session-a", None);
+    // The primary reports ready but is still busy with an earlier, abandoned request (or ran out of GPU
+    // memory): its /health stays "ready", so only its answer to the attempt shows it. The retry goes to the
+    // fallback instead of waiting for the same worker again.
+    for (seed, status, code) in [
+        (51, 429, "RATE_LIMIT"),
+        (52, 503, "RECOGNITION_UNAVAILABLE"),
+    ] {
+        let before = (h.vision.calls().len(), fallback.calls().len());
+        h.vision.then(
+            status,
+            json!({"error": {"code": code, "retryable": true, "message": "worker busy"}}),
+        );
+        let (body, frames) = pair(seed);
+        let (_, queued) = h.submit(&owner, &body, &frames).await;
+        let scan_id = queued["scan_id"].as_str().unwrap().to_owned();
+        let done = h.wait(&owner, &scan_id).await;
+        assert_eq!(done["state"], "ready", "{done}");
+        assert_eq!(h.attempts(&scan_id).await, 2);
+        assert_eq!(
+            (h.vision.calls().len(), fallback.calls().len()),
+            (before.0 + 1, before.1 + 1),
+            "{status}: one attempt on each worker"
+        );
+    }
+    // Without a ready fallback the retry stays on the primary, as before.
+    fallback.set_health("loading");
+    h.vision.then(
+        429,
+        json!({"error": {"code": "RATE_LIMIT", "retryable": true, "message": "worker busy"}}),
+    );
+    let before = (h.vision.calls().len(), fallback.calls().len());
+    let (body, frames) = pair(53);
+    let (_, queued) = h.submit(&owner, &body, &frames).await;
+    let scan_id = queued["scan_id"].as_str().unwrap().to_owned();
+    let done = h.wait(&owner, &scan_id).await;
+    assert_eq!(done["state"], "ready", "{done}");
+    assert_eq!(
+        (h.vision.calls().len(), fallback.calls().len()),
+        (before.0 + 2, before.1)
+    );
+    h.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_connection_that_breaks_mid_request_is_retried() {
+    let Some((h, dying)) = Harness::start_with_dying_primary().await else {
+        return;
+    };
+    let fallback = h.fallback.clone().expect("fallback worker");
+    let owner = h.token("session-a", None);
+    // Found on the staging stack: a GPU worker killed in the middle of a job closed the connection before
+    // answering, and the scan failed at once although the worker keeps no state and the CPU fallback was
+    // ready. The attempt now counts as transient, so the retry goes to the ready fallback.
+    let (body, frames) = pair(61);
+    let (_, queued) = h.submit(&owner, &body, &frames).await;
+    let scan_id = queued["scan_id"].as_str().unwrap().to_owned();
+    let done = h.wait(&owner, &scan_id).await;
+    assert_eq!(done["state"], "ready", "{done}");
+    assert_eq!(h.attempts(&scan_id).await, 2);
+    assert_eq!((dying.dropped(), fallback.calls().len()), (1, 1));
+    // Without a ready fallback the same worker is tried again, at most MAX_ATTEMPTS times in total, and the
+    // scan then fails with a retryable error.
+    fallback.set_health("loading");
+    let (body, frames) = pair(62);
+    let (_, queued) = h.submit(&owner, &body, &frames).await;
+    let scan_id = queued["scan_id"].as_str().unwrap().to_owned();
+    let done = h.wait(&owner, &scan_id).await;
+    assert_eq!(done["state"], "failed", "{done}");
+    assert_eq!(done["error"]["code"], "RECOGNITION_UNAVAILABLE", "{done}");
+    assert_eq!(done["error"]["retryable"], true, "{done}");
+    assert_eq!(h.attempts(&scan_id).await, 3);
+    assert_eq!((dying.dropped(), fallback.calls().len()), (4, 1));
+    h.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn permanent_and_exhausted_failures_end_the_job() {
     let Some(h) = Harness::start(Workers::On).await else {
         return;
@@ -621,6 +772,131 @@ async fn permanent_and_exhausted_failures_end_the_job() {
     assert_eq!(exhausted["error"]["code"], "RECOGNITION_UNAVAILABLE");
     assert_eq!(exhausted["error"]["retryable"], true);
     assert_eq!(h.attempts(&exhausted_id).await, 3);
+    h.finish().await;
+}
+
+fn object_ids(proposal: &Value) -> Vec<&str> {
+    proposal["objects"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|o| o["object_id"].as_str().unwrap())
+        .collect()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn extended_categories_reach_only_clients_that_ask() {
+    let Some(h) = Harness::start_with(Workers::On, vec![], ProposalVersion::V3).await else {
+        return;
+    };
+    let owner = h.token("session-a", None);
+    h.vision.then(200, golden_proposal_v3());
+    let (body, frames) = pair(70);
+    let (status, queued) = h.submit(&owner, &body, &frames).await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{queued}");
+    let scan_id = queued["scan_id"].as_str().unwrap().to_owned();
+    let path = format!("/api/v2/scans/{scan_id}");
+
+    // A client that does not ask gets v2: four categories, extended items gone.
+    let v2 = h.wait(&owner, &scan_id).await;
+    assert_eq!(v2["state"], "ready", "{v2}");
+    let result = &v2["result"];
+    assert_eq!(result["schema_version"], 2);
+    assert_eq!(object_ids(result), ["o0", "o1", "o2", "o3"]);
+    assert_eq!(result["objects"][2]["category"], "chair");
+    assert!(result["objects"][1].get("subtype").is_none());
+    assert_eq!(result["observations"].as_array().unwrap().len(), 6);
+    assert_eq!(h.vision.calls()[0].proposal_version.as_deref(), Some("3"));
+
+    let (status, explicit) = h
+        .call(
+            Method::GET,
+            &format!("{path}?proposal_version=2"),
+            Some(&owner),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(explicit["result"], *result);
+
+    // A client that asks gets v3; a later client asking for 4 gets 3 as well.
+    for asked in ["3", "4"] {
+        let (status, v3) = h
+            .call(
+                Method::GET,
+                &format!("{path}?proposal_version={asked}"),
+                Some(&owner),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{v3}");
+        assert_eq!(v3["result"]["schema_version"], 3);
+        assert_eq!(
+            object_ids(&v3["result"]),
+            ["o0", "o1", "o2", "o3", "o4", "o5"]
+        );
+        assert_eq!(v3["result"]["objects"][4]["subtype"], "refrigerator");
+        assert_eq!(v3["result"]["objects"][2]["category"], "armchair");
+    }
+    let (status, cancelled) = h
+        .call(
+            Method::POST,
+            &format!("{path}/cancel?proposal_version=3"),
+            Some(&owner),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(cancelled["state"], "ready");
+    assert_eq!(cancelled["result"]["schema_version"], 3);
+    // The same upload again answers with the existing scan in the asked version.
+    let (status, replayed) = h
+        .submit_at("/api/v2/scans?proposal_version=3", &owner, &body, &frames)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{replayed}");
+    assert_eq!(replayed["scan_id"], json!(scan_id));
+    assert_eq!(replayed["result"]["schema_version"], 3);
+    let (status, replayed) = h.submit(&owner, &body, &frames).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(replayed["result"], *result);
+
+    for bad in ["1", "abc", "3.0", ""] {
+        let (status, error) = h
+            .call(
+                Method::GET,
+                &format!("{path}?proposal_version={bad}"),
+                Some(&owner),
+            )
+            .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{bad:?}: {error}");
+        assert_eq!(error["error"]["code"], "INVALID_INPUT");
+    }
+    // Other query parameters are ignored, as before.
+    let (status, _) = h
+        .call(Method::GET, &format!("{path}?unrelated=1"), Some(&owner))
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    h.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_v3_answer_that_was_not_asked_for_fails_the_job() {
+    let Some(h) = Harness::start(Workers::On).await else {
+        return;
+    };
+    let owner = h.token("session-a", None);
+    h.vision.then(200, golden_proposal_v3());
+    let (body, frames) = pair(71);
+    let (_, queued) = h.submit(&owner, &body, &frames).await;
+    let scan_id = queued["scan_id"].as_str().unwrap().to_owned();
+    let failed = h.wait(&owner, &scan_id).await;
+    assert_eq!(failed["state"], "failed", "{failed}");
+    assert_eq!(failed["error"]["code"], "INTERNAL");
+    assert!(
+        failed["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("schema_version 3 was not asked for"),
+        "{failed}"
+    );
+    assert_eq!(h.vision.calls()[0].proposal_version, None);
     h.finish().await;
 }
 

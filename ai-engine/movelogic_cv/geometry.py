@@ -13,7 +13,7 @@ from dataclasses import dataclass
 import numpy as np
 from scipy import ndimage
 
-from .priors import PRIORS
+from .priors import size_prior
 
 
 @dataclass(frozen=True)
@@ -174,7 +174,12 @@ def fit_floor(points: np.ndarray, normals: np.ndarray, normals_ok: np.ndarray, v
     # Floor: the lowest (largest camera height) plane with real support, parallel to the strongest.
     reference = max(planes, key=lambda p: p[0])[1]
     usable = [p for p in planes if p[0] >= 0.25 * strongest and p[1] @ reference > math.cos(math.radians(8)) and p[2] > 0.3]
-    count, n, d = max(usable or planes, key=lambda p: p[2])
+    # The fallback keeps the camera-above-floor rule too: the SVD refit can move a plane that RANSAC accepted at
+    # d >= 0.25 to d <= 0 (seen on a real photo: camera_height_m -0.001, which the contract rejects).
+    usable = usable or [p for p in planes if p[2] > 0.3]
+    if not usable:
+        return None
+    count, n, d = max(usable, key=lambda p: p[2])
     if d > 3.5:
         return None
     full_tol = 0.02 + 0.015 * points[..., 2]
@@ -190,6 +195,7 @@ class WallObservation:
     count: int
     lateral: tuple[float, float]  # extent along the wall, coordinate along the next direction
     vertical: float  # visible height span
+    lateral_median: float = 0.0  # median coordinate of the wall's points along the wall
 
 
 @dataclass
@@ -253,7 +259,8 @@ def fit_manhattan(points_f: np.ndarray, normals_f: np.ndarray, camera_xz: np.nda
                 continue
             offset = float(np.median(c[member]))
             walls[k] = WallObservation(offset, int(member.sum()),
-                                       (float(np.percentile(lat[member], 3)), float(np.percentile(lat[member], 97))), span)
+                                       (float(np.percentile(lat[member], 3)), float(np.percentile(lat[member], 97))), span,
+                                       float(np.median(lat[member])))
             break
     return Manhattan(theta=theta, walls=walls, support=int(near.sum()))
 
@@ -331,7 +338,7 @@ def object_box(points_f: np.ndarray, category: str, camera_xz: np.ndarray, theta
     Extents along the viewing direction count as hidden (and may be completed from the category
     prior) only when the camera cannot see over the object's top.
     """
-    prior = PRIORS[category]
+    prior = size_prior(category)
     if len(points_f) < 40:
         return None
     xz = points_f[:, [0, 2]]
@@ -441,7 +448,7 @@ def object_box(points_f: np.ndarray, category: str, camera_xz: np.ndarray, theta
 
 def prior_box(contact_xz: np.ndarray, category: str, camera_xz: np.ndarray, theta: float | None) -> ObjectBox:
     """Object placed from the floor contact under its mask, with category-typical size."""
-    prior = PRIORS[category]
+    prior = size_prior(category)
     view = contact_xz - camera_xz
     distance = float(np.linalg.norm(view))
     view = view / max(distance, 1e-6)

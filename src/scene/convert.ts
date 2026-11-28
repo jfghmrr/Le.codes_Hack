@@ -1,7 +1,8 @@
 /** Conversions between CV proposals, stored scenes and the pre-v2 local data. */
-import type { Category, PointXZ, SceneDocument, SceneObject, SceneProposal, SceneRoom, Uncertainty } from "./types"
+import type { Category, PointXZ, ProposalObject, SceneDocument, SceneObject, SceneProposal, SceneRoom, Uncertainty } from "./types"
 import { DEFAULT_MARGIN_M, footprintFor, worldFootprint } from "./geometry"
-import { ID_PATTERN, isObject } from "./check"
+import { ID_PATTERN, has, isObject } from "./check"
+import { findCatalogItem } from "../catalog"
 import { validateSceneDocument } from "./validate"
 import { demoScene } from "./demo"
 
@@ -11,7 +12,19 @@ export const CATEGORY_NAMES: Record<Category, string> = {
   wardrobe: "Шкаф", dresser: "Комод", nightstand: "Тумбочка", shelf: "Стеллаж", unknown: "Предмет",
 }
 
-const MOVABLE = new Set<Category>(["sofa", "chair", "table", "bed"])
+/**
+ * Russian names of SceneProposal v3 subtypes. A subtype missing here (the vocabulary is open) is named by its
+ * category. A Map, so that a subtype such as "constructor" never reaches Object.prototype.
+ */
+export const SUBTYPE_NAMES: ReadonlyMap<string, string> = new Map([
+  ["coffee_table", "Журнальный стол"], ["dining_table", "Обеденный стол"], ["television", "Телевизор"],
+  ["refrigerator", "Холодильник"], ["cupboard", "Шкаф"], ["cabinet", "Шкафчик"], ["bookshelf", "Книжный шкаф"],
+  ["bookcase", "Книжный шкаф"], ["stool", "Табурет"], ["ottoman", "Пуф"], ["other_furniture", "Мебель"],
+  ["obstacle", "Препятствие"],
+])
+
+/** Detected categories a person usually moves: the v2 four and their v3 refinements (armchair, desk). */
+const MOVABLE = new Set<Category>(["sofa", "armchair", "chair", "table", "desk", "bed"])
 const DEFAULT_ROOM_NAME = "Комната"
 /** The provisional L0 floor: detected objects plus this padding, at least this long per side. */
 const PROVISIONAL_PADDING_M = 0.5, PROVISIONAL_MIN_SIDE_M = 2
@@ -67,30 +80,50 @@ function provisionalFloor(objects: SceneObject[]): PointXZ[] {
   return [{ x: x0, z: z0 }, { x: x0 + width, z: z0 }, { x: x0 + width, z: z0 + depth }, { x: x0, z: z0 + depth }]
 }
 
+/** A category the app knows; anything else (a newer server's class) is `unknown`, an obstacle. */
+const categoryOf = (value: unknown): Category =>
+  typeof value === "string" && has(CATEGORY_NAMES, value) ? value as Category : "unknown"
+
+/** Subtype name when the subtype is known, else the category name. */
+const nameOf = (object: ProposalObject, category: Category) =>
+  (typeof object.subtype === "string" ? SUBTYPE_NAMES.get(object.subtype) : undefined) ?? CATEGORY_NAMES[category]
+
+/** A suggested catalog model, kept only when it is a catalog asset of the same category (never a table for a wardrobe). */
+const assetOf = (object: ProposalObject, category: Category): { asset_id?: string } => {
+  const item = typeof object.visual_model === "string" ? findCatalogItem(object.visual_model) : null
+  return item && item.category === category ? { asset_id: item.asset_id } : {}
+}
+
 /**
- * Draft scene from a proposal: keeps every geometry_status and uncertainty, Russian names, existing physical objects,
- * footprints from dimensions. `needs_room` is true when the proposal has no floor polygon (L0) and the person must
- * enter the room size before confirming.
+ * Draft scene from a proposal (v2, or v3 when the app asked for it): keeps every geometry_status and uncertainty,
+ * Russian names, existing physical objects, footprints from dimensions. v3 objects keep their canonical category, are
+ * named by subtype when it is known and keep a matching catalog visual model as asset_id (visual only); an unknown
+ * obstacle becomes category unknown with mobility unknown. `needs_room` is true when the proposal has no floor polygon
+ * (L0) and the person must enter the room size before confirming.
  */
 export function proposalToDraft(proposal: SceneProposal, scan_id: string, room_name: string): { scene: SceneDocument; needs_room: boolean } {
-  const totals = new Map<Category, number>(), numbers = new Map<Category, number>()
-  for (const object of proposal.objects) totals.set(object.category, (totals.get(object.category) ?? 0) + 1)
-  let objects = proposal.objects.map((object): SceneObject => {
-    const number = (numbers.get(object.category) ?? 0) + 1
-    numbers.set(object.category, number)
-    const base = CATEGORY_NAMES[object.category]
+  const totals = new Map<string, number>(), numbers = new Map<string, number>()
+  const named = proposal.objects.map(object => {
+    const category = categoryOf(object.category)
+    return { object, category, base: nameOf(object, category) }
+  })
+  for (const { base } of named) totals.set(base, (totals.get(base) ?? 0) + 1)
+  let objects = named.map(({ object, category, base }): SceneObject => {
+    const number = (numbers.get(base) ?? 0) + 1
+    numbers.set(base, number)
     const dimensions = { width_m: object.dimensions.width_m, depth_m: object.dimensions.depth_m, height_m: object.dimensions.height_m }
     return {
       object_id: object.object_id,
-      category: object.category,
-      name: (totals.get(object.category) ?? 0) > 1 ? `${base} ${number}` : base,
+      category,
+      name: (totals.get(base) ?? 0) > 1 ? `${base} ${number}` : base,
       // The base of a floor-standing object is the floor; a stored base height must lie in [0, 3].
       position: { x: object.position.x, y: object.support === "floor" ? 0 : Math.min(3, Math.max(0, object.position.y)), z: object.position.z },
       yaw_deg: normalizeYaw(object.yaw_deg),
       dimensions,
       footprint_xz: footprintFor(dimensions),
-      mobility: MOVABLE.has(object.category) ? "movable" : "unknown",
+      mobility: MOVABLE.has(category) ? "movable" : "unknown",
       physical_kind: "existing",
+      ...assetOf(object, category),
       observation_ids: [...object.observation_ids],
       category_confidence: object.category_confidence,
       geometry_status: object.geometry_status,

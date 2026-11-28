@@ -1,0 +1,225 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://movelogic.app/contracts/v3/scene-proposal.schema.json",
+  "title": "MoveLogic SceneProposal v3",
+  "description": "Opt-in extension of SceneProposal v2 with SceneDocument canonical categories, semantic subtypes and visual models. Everything else is exactly v2. A client receives v3 only when it asks for it (contracts/README.md, Extended categories); otherwise the Rust API serves the v2 down-conversion. Nothing here is confirmed: the person reviews it before a SceneDocument is created.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "kind", "level", "quality", "pipeline", "frames", "observations", "room", "objects", "calibration", "warnings"],
+  "properties": {
+    "schema_version": {"const": 3},
+    "kind": {"const": "scene_proposal"},
+    "level": {"description": "L0: detections only. L1: single-frame geometry. L2: several registered frames fused.", "enum": ["L0", "L1", "L2"]},
+    "quality": {"enum": ["complete", "partial"]},
+    "pipeline": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "device", "models", "timings_ms"],
+      "properties": {
+        "version": {"type": "string", "maxLength": 64},
+        "device": {"type": "string", "maxLength": 32},
+        "models": {"type": "array", "maxItems": 6, "items": {"$ref": "#/$defs/model"}},
+        "timings_ms": {"type": "object", "additionalProperties": {"type": "number", "minimum": 0}, "maxProperties": 16}
+      }
+    },
+    "frames": {"type": "array", "minItems": 1, "maxItems": 8, "items": {"$ref": "#/$defs/frame"}},
+    "observations": {"type": "array", "maxItems": 160, "items": {"$ref": "#/$defs/observation"}},
+    "room": {"$ref": "#/$defs/room"},
+    "objects": {"type": "array", "maxItems": 40, "items": {"$ref": "#/$defs/object"}},
+    "calibration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["scale_method", "intrinsics_source", "reference_frame_id"],
+      "properties": {
+        "scale_method": {"enum": ["monocular_metric_prior", "user_reference", "ar_session", "none"]},
+        "scale_factor": {"type": "number", "exclusiveMinimum": 0, "maximum": 10},
+        "intrinsics_source": {"enum": ["exif", "assumed", "mixed"]},
+        "reference_frame_id": {"anyOf": [{"$ref": "#/$defs/frame_id"}, {"type": "null"}]}
+      }
+    },
+    "warnings": {"type": "array", "maxItems": 64, "items": {"$ref": "#/$defs/warning"}}
+  },
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$"},
+    "frame_id": {"type": "string", "pattern": "^f[0-9]{1,2}$"},
+    "unit": {"type": "number", "minimum": 0, "maximum": 1},
+    "length": {"type": "number", "exclusiveMinimum": 0, "maximum": 30},
+    "category": {"description": "Canonical category: the SceneDocument category enum. unknown is a geometric obstacle whose class is not a SceneDocument category.", "enum": ["sofa", "armchair", "chair", "table", "desk", "bed", "wardrobe", "dresser", "nightstand", "shelf", "unknown"]},
+    "v2_category": {"description": "The SceneProposal v2 category of this item, or null when v2 has no class for it and drops it. A v2 category as canonical category may only keep its own v2 label.", "anyOf": [{"enum": ["chair", "sofa", "bed", "table"]}, {"type": "null"}]},
+    "subtype": {"description": "Semantic subtype, an open vocabulary (for example cabinet, bookshelf, television, refrigerator, coffee_table, other_furniture, obstacle). A client shows an unknown subtype by its canonical category.", "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$"},
+    "legacy_consistent": {
+      "description": "A canonical v2 category keeps its own v2 label or is dropped from v2; it never becomes another v2 category.",
+      "allOf": [
+        {"if": {"properties": {"category": {"const": "chair"}}}, "then": {"properties": {"v2_category": {"enum": ["chair", null]}}}},
+        {"if": {"properties": {"category": {"const": "sofa"}}}, "then": {"properties": {"v2_category": {"enum": ["sofa", null]}}}},
+        {"if": {"properties": {"category": {"const": "bed"}}}, "then": {"properties": {"v2_category": {"enum": ["bed", null]}}}},
+        {"if": {"properties": {"category": {"const": "table"}}}, "then": {"properties": {"v2_category": {"enum": ["table", null]}}}}
+      ]
+    },
+    "point_xz": {
+      "type": "object", "additionalProperties": false, "required": ["x", "z"],
+      "properties": {"x": {"type": "number"}, "z": {"type": "number"}}
+    },
+    "model": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["role", "name", "version", "license"],
+      "properties": {
+        "role": {"enum": ["segmentation", "depth", "features"]},
+        "name": {"type": "string", "maxLength": 96},
+        "version": {"type": "string", "maxLength": 64},
+        "weights_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "license": {"type": "string", "maxLength": 32}
+      }
+    },
+    "frame": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["frame_id", "index", "width", "height", "intrinsics", "quality", "floor", "pose"],
+      "properties": {
+        "frame_id": {"$ref": "#/$defs/frame_id"},
+        "index": {"type": "integer", "minimum": 0, "maximum": 7},
+        "width": {"type": "integer", "minimum": 16, "maximum": 12000},
+        "height": {"type": "integer", "minimum": 16, "maximum": 12000},
+        "intrinsics": {
+          "type": "object", "additionalProperties": false, "required": ["fx", "fy", "cx", "cy", "source"],
+          "properties": {
+            "fx": {"type": "number", "exclusiveMinimum": 0}, "fy": {"type": "number", "exclusiveMinimum": 0},
+            "cx": {"type": "number"}, "cy": {"type": "number"},
+            "source": {"enum": ["exif", "assumed"]}
+          }
+        },
+        "quality": {
+          "type": "object", "additionalProperties": false, "required": ["sharpness", "brightness", "flags"],
+          "properties": {
+            "sharpness": {"description": "Variance of the Laplacian on the 1024 px grayscale image.", "type": "number", "minimum": 0},
+            "brightness": {"$ref": "#/$defs/unit"},
+            "flags": {"type": "array", "maxItems": 8, "uniqueItems": true, "items": {"enum": ["blurry", "dark", "overexposed", "duplicate", "low_texture", "no_floor"]}}
+          }
+        },
+        "floor": {
+          "type": "object", "additionalProperties": false, "required": ["status"],
+          "properties": {
+            "status": {"enum": ["found", "not_found"]},
+            "inlier_ratio": {"$ref": "#/$defs/unit"},
+            "camera_height_m": {"type": "number", "exclusiveMinimum": 0, "maximum": 5},
+            "pitch_deg": {"type": "number", "minimum": -90, "maximum": 90},
+            "roll_deg": {"type": "number", "minimum": -90, "maximum": 90}
+          }
+        },
+        "pose": {
+          "type": "object", "additionalProperties": false, "required": ["status"],
+          "properties": {
+            "status": {"enum": ["reference", "registered", "unregistered"]},
+            "world_from_camera": {"type": "array", "minItems": 16, "maxItems": 16, "items": {"type": "number"}},
+            "inliers": {"type": "integer", "minimum": 0},
+            "inlier_ratio": {"$ref": "#/$defs/unit"},
+            "residual_m": {"type": "number", "minimum": 0},
+            "scale_to_reference": {"type": "number", "exclusiveMinimum": 0}
+          }
+        }
+      }
+    },
+    "observation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["observation_id", "frame_id", "category", "v2_category", "category_confidence", "bbox", "mask", "flags", "object_id"],
+      "$ref": "#/$defs/legacy_consistent",
+      "properties": {
+        "observation_id": {"$ref": "#/$defs/id"},
+        "frame_id": {"$ref": "#/$defs/frame_id"},
+        "category": {"$ref": "#/$defs/category"},
+        "v2_category": {"$ref": "#/$defs/v2_category"},
+        "subtype": {"$ref": "#/$defs/subtype"},
+        "category_confidence": {"$ref": "#/$defs/unit"},
+        "bbox": {"description": "[x_min, y_min, x_max, y_max], normalized.", "type": "array", "minItems": 4, "maxItems": 4, "items": {"$ref": "#/$defs/unit"}},
+        "mask": {
+          "anyOf": [
+            {"type": "null"},
+            {
+              "type": "object", "additionalProperties": false, "required": ["format", "points", "area_fraction"],
+              "properties": {
+                "format": {"const": "polygon"},
+                "points": {"description": "Outer contour of the largest region, normalized [x, y] pairs, simplified to about 0.5% of the image diagonal.", "type": "array", "minItems": 3, "maxItems": 96, "items": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"$ref": "#/$defs/unit"}}},
+                "area_fraction": {"$ref": "#/$defs/unit"}
+              }
+            }
+          ]
+        },
+        "depth_median_m": {"type": "number", "exclusiveMinimum": 0, "maximum": 30},
+        "flags": {"type": "array", "maxItems": 8, "uniqueItems": true, "items": {"enum": ["touches_border", "small", "elevated", "no_floor_contact", "no_depth", "unplaced"]}},
+        "object_id": {"anyOf": [{"$ref": "#/$defs/id"}, {"type": "null"}]}
+      }
+    },
+    "room": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["floor_polygon_xz", "height_m", "height_source", "sides", "geometry_status"],
+      "properties": {
+        "floor_polygon_xz": {"anyOf": [{"type": "null"}, {"type": "array", "minItems": 3, "maxItems": 32, "items": {"$ref": "#/$defs/point_xz"}}]},
+        "height_m": {"type": "number", "minimum": 1.8, "maximum": 6},
+        "height_source": {"enum": ["ceiling_plane", "room_hint", "assumed"]},
+        "sides": {
+          "description": "One entry per polygon edge, edge i joins vertex i and i+1.",
+          "type": "array", "maxItems": 32,
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["status"],
+            "properties": {
+              "status": {"enum": ["observed", "bounded", "unknown"]},
+              "support": {"$ref": "#/$defs/unit"}
+            }
+          }
+        },
+        "geometry_status": {"enum": ["unknown", "estimated", "partial"]},
+        "uncertainty_m": {"type": "number", "minimum": 0}
+      }
+    },
+    "object": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["object_id", "category", "v2_category", "position", "yaw_deg", "yaw_ambiguous", "dimensions", "geometry_status", "geometry_source", "observation_ids", "category_confidence", "uncertainty", "support", "frames_seen"],
+      "$ref": "#/$defs/legacy_consistent",
+      "properties": {
+        "object_id": {"$ref": "#/$defs/id"},
+        "category": {"$ref": "#/$defs/category"},
+        "v2_category": {"$ref": "#/$defs/v2_category"},
+        "subtype": {"$ref": "#/$defs/subtype"},
+        "visual_model": {"description": "Suggested editor asset (src/catalog.ts asset_id) of the same canonical category. Visual only: it never changes dimensions or the footprint. Absent: the editor's generic shape for the category.", "$ref": "#/$defs/id"},
+        "position": {
+          "type": "object", "additionalProperties": false, "required": ["x", "y", "z"],
+          "properties": {"x": {"type": "number"}, "y": {"type": "number"}, "z": {"type": "number"}}
+        },
+        "yaw_deg": {"type": "number", "minimum": 0, "exclusiveMaximum": 360},
+        "yaw_ambiguous": {"description": "True when the front could be either of two opposite sides.", "type": "boolean"},
+        "dimensions": {
+          "type": "object", "additionalProperties": false, "required": ["width_m", "depth_m", "height_m"],
+          "properties": {"width_m": {"$ref": "#/$defs/length"}, "depth_m": {"$ref": "#/$defs/length"}, "height_m": {"$ref": "#/$defs/length"}}
+        },
+        "geometry_status": {"enum": ["prior", "estimated", "partial"]},
+        "geometry_source": {"enum": ["monocular_depth", "multi_view", "category_prior"]},
+        "observation_ids": {"type": "array", "minItems": 1, "maxItems": 8, "uniqueItems": true, "items": {"$ref": "#/$defs/id"}},
+        "category_confidence": {"$ref": "#/$defs/unit"},
+        "uncertainty": {
+          "type": "object", "additionalProperties": false, "required": ["position_m", "width_m", "depth_m", "height_m", "yaw_deg"],
+          "properties": {
+            "position_m": {"type": "number", "minimum": 0}, "width_m": {"type": "number", "minimum": 0},
+            "depth_m": {"type": "number", "minimum": 0}, "height_m": {"type": "number", "minimum": 0},
+            "yaw_deg": {"type": "number", "minimum": 0, "maximum": 180}
+          }
+        },
+        "support": {"enum": ["floor", "elevated", "unknown"]},
+        "frames_seen": {"type": "integer", "minimum": 1, "maximum": 8}
+      }
+    },
+    "warning": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code"],
+      "properties": {
+        "code": {"enum": ["no_objects", "scale_unverified", "intrinsics_assumed", "frames_unregistered", "floor_not_found", "walls_not_found", "room_partial", "duplicate_frames", "low_quality_frame", "object_outside_room", "object_from_prior", "possible_duplicate"]},
+        "frame_id": {"$ref": "#/$defs/frame_id"},
+        "object_id": {"$ref": "#/$defs/id"}
+      }
+    }
+  }
+}

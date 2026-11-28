@@ -13,7 +13,7 @@ use axum::{
 };
 use image::{RgbImage, codecs::jpeg::JpegEncoder};
 use movelogic_backend::{
-    App,
+    App, ProposalVersion as Version,
     auth::{AUDIENCE, Claims, TokenKey},
     clock::unix_now,
     config::{Config, VisionConfig, WorkerConfig},
@@ -28,21 +28,38 @@ use std::{
     collections::VecDeque,
     path::PathBuf,
     str::FromStr,
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicUsize, Ordering},
+    },
     time::Duration,
 };
-use tokio::{net::TcpListener, sync::watch, task::JoinHandle};
+use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt},
+    net::TcpListener,
+    sync::watch,
+    task::JoinHandle,
+};
 use uuid::Uuid;
 
 pub const SECRET: &[u8] = b"integration-secret-integration-secret";
 pub const WORKER_KEY: &str = "integration-worker-key";
 
 pub fn golden_proposal() -> Value {
-    let path = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../contracts/fixtures/scene-proposal.valid.json"
+    fixture("scene-proposal.valid.json")
+}
+
+/// The golden SceneProposal v3 (extended categories).
+pub fn golden_proposal_v3() -> Value {
+    fixture("scene-proposal-v3.valid.json")
+}
+
+fn fixture(name: &str) -> Value {
+    let path = format!(
+        "{}/../contracts/fixtures/{name}",
+        env!("CARGO_MANIFEST_DIR")
     );
-    serde_json::from_str(&std::fs::read_to_string(path).expect("golden proposal")).unwrap()
+    serde_json::from_str(&std::fs::read_to_string(&path).expect("contract fixture")).unwrap()
 }
 
 /// A JPEG whose content depends on `seed`.
@@ -62,6 +79,8 @@ pub fn jpeg(seed: u8) -> Vec<u8> {
 #[derive(Clone, Debug)]
 pub struct Call {
     pub key: Option<String>,
+    /// `x-movelogic-proposal-version`, when sent.
+    pub proposal_version: Option<String>,
     pub job: Value,
     /// File names and byte lengths of the `frame` parts, in order.
     pub frames: Vec<(String, usize)>,
@@ -71,9 +90,16 @@ pub struct Call {
 pub struct FakeVision {
     script: Arc<Mutex<VecDeque<(Duration, u16, Value)>>>,
     calls: Arc<Mutex<Vec<Call>>>,
+    /// `/health` status; `None` means "ready".
+    health: Arc<Mutex<Option<&'static str>>>,
 }
 
 impl FakeVision {
+    /// What `/health` reports from now on ("ready", "loading", "failed").
+    pub fn set_health(&self, status: &'static str) {
+        *self.health.lock().unwrap() = Some(status);
+    }
+
     /// Answers the next reconstruction with `status` and `body` instead of
     /// the golden proposal.
     pub fn then(&self, status: u16, body: Value) {
@@ -93,7 +119,10 @@ impl FakeVision {
         let router = Router::new()
             .route(
                 "/health",
-                get(|| async { Json(json!({"status": "ready"})) }),
+                get(|State(fake): State<FakeVision>| async move {
+                    let status = fake.health.lock().unwrap().unwrap_or("ready");
+                    Json(json!({"status": status}))
+                }),
             )
             .route("/v2/reconstruct", post(reconstruct))
             .route("/v2/progress/{job_id}", get(progress))
@@ -114,6 +143,10 @@ async fn reconstruct(
         .get("x-movelogic-worker-key")
         .and_then(|v| v.to_str().ok())
         .map(str::to_owned);
+    let proposal_version = headers
+        .get("x-movelogic-proposal-version")
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_owned);
     let mut job = Value::Null;
     let mut frames = Vec::new();
     while let Some(field) = multipart.next_field().await.unwrap() {
@@ -128,7 +161,12 @@ async fn reconstruct(
             frames.push((file_name.unwrap_or_default(), bytes.len()));
         }
     }
-    fake.calls.lock().unwrap().push(Call { key, job, frames });
+    fake.calls.lock().unwrap().push(Call {
+        key,
+        proposal_version,
+        job,
+        frames,
+    });
     let scripted = fake.script.lock().unwrap().pop_front();
     match scripted {
         Some((delay, status, body)) => {
@@ -146,12 +184,61 @@ async fn progress(Path(_job_id): Path<String>, headers: HeaderMap) -> Response {
     Json(json!({"stage": "depth"})).into_response()
 }
 
+/// A worker whose `/health` says ready but which closes the connection of
+/// every other request before answering, like a worker process killed in the
+/// middle of a job or a tunnel whose far side went away. Counts the
+/// reconstructions it dropped.
+#[derive(Clone, Default)]
+pub struct DyingVision {
+    dropped: Arc<AtomicUsize>,
+}
+
+impl DyingVision {
+    pub fn dropped(&self) -> usize {
+        self.dropped.load(Ordering::SeqCst)
+    }
+
+    async fn serve(self) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move {
+            while let Ok((mut socket, _)) = listener.accept().await {
+                let dropped = self.dropped.clone();
+                tokio::spawn(async move {
+                    let mut head = Vec::new();
+                    let mut buf = [0_u8; 4096];
+                    while !head.windows(4).any(|w| w == b"\r\n\r\n") {
+                        match socket.read(&mut buf).await {
+                            Ok(0) | Err(_) => return,
+                            Ok(n) => head.extend_from_slice(&buf[..n]),
+                        }
+                    }
+                    if head.starts_with(b"GET /health ") {
+                        let body = r#"{"status":"ready"}"#;
+                        let answer = format!(
+                            "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                            body.len()
+                        );
+                        let _ = socket.write_all(answer.as_bytes()).await;
+                    } else if head.starts_with(b"POST /v2/reconstruct ") {
+                        dropped.fetch_add(1, Ordering::SeqCst);
+                    }
+                    // Anything else, and every reconstruction, is closed without an answer.
+                });
+            }
+        });
+        origin
+    }
+}
+
 // ---- harness -------------------------------------------------------------------------------------
 
 pub struct Harness {
     pub base: String,
     pub http: reqwest::Client,
     pub vision: FakeVision,
+    /// The fallback worker, when the harness was started with one.
+    pub fallback: Option<FakeVision>,
     pub data_dir: tempfile::TempDir,
     app: App,
     key: TokenKey,
@@ -177,6 +264,40 @@ impl Harness {
         workers: Workers,
         cors_origins: Vec<reqwest::header::HeaderValue>,
     ) -> Option<Self> {
+        Self::start_with(workers, cors_origins, Version::V2).await
+    }
+
+    /// With `proposal_version` asked of the CV worker
+    /// (`MOVELOGIC_CV_PROPOSAL_VERSION`).
+    pub async fn start_with(
+        workers: Workers,
+        cors_origins: Vec<reqwest::header::HeaderValue>,
+        proposal_version: Version,
+    ) -> Option<Self> {
+        Self::start_full(workers, cors_origins, proposal_version, false, None).await
+    }
+
+    /// With a second fake worker as `MOVELOGIC_VISION_FALLBACK_ORIGIN`.
+    pub async fn start_with_fallback(workers: Workers) -> Option<Self> {
+        Self::start_full(workers, vec![], Version::V2, true, None).await
+    }
+
+    /// The primary worker is a [`DyingVision`]; the fallback, a fake worker.
+    pub async fn start_with_dying_primary() -> Option<(Self, DyingVision)> {
+        let dying = DyingVision::default();
+        let origin = dying.clone().serve().await;
+        let harness =
+            Self::start_full(Workers::On, vec![], Version::V2, true, Some(origin)).await?;
+        Some((harness, dying))
+    }
+
+    async fn start_full(
+        workers: Workers,
+        cors_origins: Vec<reqwest::header::HeaderValue>,
+        proposal_version: Version,
+        with_fallback: bool,
+        primary_origin: Option<String>,
+    ) -> Option<Self> {
         let Some(url) = std::env::var("MOVELOGIC_TEST_DATABASE_URL")
             .ok()
             .filter(|url| !url.is_empty())
@@ -196,7 +317,15 @@ impl Harness {
         connection.close().await.unwrap();
 
         let vision = FakeVision::default();
-        let origin = vision.clone().serve().await;
+        let origin = match primary_origin {
+            Some(origin) => origin,
+            None => vision.clone().serve().await,
+        };
+        let fallback = with_fallback.then(FakeVision::default);
+        let fallback_origin = match &fallback {
+            Some(fake) => Some(fake.clone().serve().await),
+            None => None,
+        };
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());
         let data_dir = tempfile::tempdir().unwrap();
@@ -213,6 +342,8 @@ impl Harness {
                 timeout_base: Duration::from_secs(10),
                 timeout_per_frame: Duration::from_secs(1),
                 progress_interval: Duration::from_millis(50),
+                proposal_version,
+                fallback_origin,
             },
             worker: WorkerConfig {
                 concurrency: 1,
@@ -231,6 +362,7 @@ impl Harness {
             base,
             http: reqwest::Client::new(),
             vision,
+            fallback,
             data_dir,
             app,
             key: TokenKey::new(SECRET),
@@ -295,6 +427,18 @@ impl Harness {
         capture: &Value,
         frames: &[(&str, Vec<u8>)],
     ) -> (StatusCode, Value) {
+        self.submit_at("/api/v2/scans", token, capture, frames)
+            .await
+    }
+
+    /// [`Harness::submit`] to `path`, which may carry a query string.
+    pub async fn submit_at(
+        &self,
+        path: &str,
+        token: &str,
+        capture: &Value,
+        frames: &[(&str, Vec<u8>)],
+    ) -> (StatusCode, Value) {
         let mut form = Form::new().part(
             "capture",
             Part::bytes(capture.to_string().into_bytes())
@@ -313,7 +457,7 @@ impl Harness {
         }
         let response = self
             .http
-            .post(format!("{}/api/v2/scans", self.base))
+            .post(format!("{}{path}", self.base))
             .bearer_auth(token)
             .multipart(form)
             .send()

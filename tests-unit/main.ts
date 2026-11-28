@@ -5,6 +5,8 @@
  */
 import { Suite } from "./suite"
 import { runSceneCases } from "./scene-cases"
+import { runProposalV3Cases } from "./proposal-v3-cases"
+import { runWorkerOutputCases } from "./worker-output-cases"
 import { runErrorCases, runTokenCases } from "./api-cases"
 import { runApiFlow } from "./api-flow"
 
@@ -16,6 +18,8 @@ const photo = signal<File | null>(null)
 async function runUnit() {
   const suite = new Suite()
   runSceneCases(suite)
+  runProposalV3Cases(suite)
+  runWorkerOutputCases(suite)
   suite.group("errors", () => runErrorCases(suite))
   await suite.groupAsync("tokens", () => runTokenCases(suite))
   unitResult.value = suite.result

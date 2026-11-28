@@ -1,0 +1,27 @@
+# Whole stack on one NVIDIA GPU host: the worker image is Dockerfile.gpu instead of the CPU image.
+#   docker compose -f compose.yaml [-f deploy/compose.prod.yaml] -f deploy/compose.gpu.yaml up -d --build
+# Needs the NVIDIA container runtime. Weights are not baked in: MOVELOGIC_MODEL_HOST_DIR holds them (fetch_models.py
+# --only <name> for each model of the profile) and is mounted read-only; the entrypoint checks their sha256.
+# MOVELOGIC_EXTENDED_CATEGORIES=1 only loads the extended detector; the Rust gate MOVELOGIC_CV_PROPOSAL_VERSION (2 by
+# default) decides whether any job asks for v3. Rollback to the CPU worker: run without this file.
+services:
+  vision:
+    build:
+      context: ./ai-engine
+      dockerfile: Dockerfile.gpu
+    image: movelogic-vision-gpu:${MOVELOGIC_VISION_TAG:?set MOVELOGIC_VISION_TAG (git short sha of the image)}
+    environment:
+      MOVELOGIC_DEVICE: ${MOVELOGIC_DEVICE:-cuda}
+      MOVELOGIC_SEG_MODEL: ${MOVELOGIC_SEG_MODEL:-rf-detr-seg-medium}
+      MOVELOGIC_EXTENDED_CATEGORIES: ${MOVELOGIC_EXTENDED_CATEGORIES:-0}
+      MOVELOGIC_TORCH_THREADS: ${MOVELOGIC_TORCH_THREADS:-8}
+    volumes:
+      - ${MOVELOGIC_MODEL_HOST_DIR:?set MOVELOGIC_MODEL_HOST_DIR}:/models:ro
+    mem_limit: 8g
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]

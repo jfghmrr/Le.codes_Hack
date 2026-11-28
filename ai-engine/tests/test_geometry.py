@@ -120,3 +120,23 @@ def test_sofa_front_faces_camera_and_contact_point():
 def test_noise_tolerance():
     *_, floor = _frame(noise=0.02, seed=3)
     assert floor is not None and abs(floor.height - 1.4) < 0.06
+
+
+def _floor_scene(height: float, size: int = 60):
+    """Camera-frame points of one horizontal plane `height` below the camera (y down), with upward normals."""
+    from movelogic_cv.geometry import fit_floor
+
+    x, z = np.meshgrid(np.linspace(-1.5, 1.5, size), np.linspace(1.0, 4.0, size))
+    points = np.stack([x, np.full_like(x, height), z], axis=-1)
+    normals = np.broadcast_to(np.array([0.0, -1.0, 0.0]), points.shape).copy()
+    ok = np.ones(x.shape, dtype=bool)
+    return fit_floor(points, normals, ok, ok, ok, np.random.default_rng(0))
+
+
+def test_floor_must_be_clearly_below_the_camera():
+    found = _floor_scene(1.4)
+    assert found is not None and abs(found.height - 1.4) < 1e-6
+    # A plane RANSAC accepts (d >= 0.25) but no usable floor (d <= 0.3) used to be returned by the fallback; its
+    # refit can even put the camera under the floor (camera_height_m -0.001 on a real photo, rejected by the contract).
+    assert _floor_scene(0.27) is None
+    assert _floor_scene(0.1) is None

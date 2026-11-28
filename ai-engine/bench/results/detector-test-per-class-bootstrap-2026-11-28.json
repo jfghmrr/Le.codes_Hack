@@ -1,0 +1,118 @@
+{
+ "note": "Paired image bootstrap (200 resamples, seed 0) of per-class mask AP, Seg Medium minus Seg Nano, both at the AP minimum score, on the COCO indoor-4 TEST split, from the stage C saved detections (test-nano.dets.json, test-medium.dets.json). No new inference: the test split was not run again. Command: coco_bench.py bootstrap <nano> <medium> --split test --category <class>.",
+ "git_sha": "62a47ad+category option",
+ "classes": {
+  "chair": {
+   "test-nano": {
+    "mask_AP_full": 0.2702,
+    "mask_AP_ci95": [
+     0.2452,
+     0.2971
+    ],
+    "diff_vs_reference_mean": 0.0,
+    "diff_ci95": [
+     0.0,
+     0.0
+    ],
+    "share_of_resamples_better": 0.0
+   },
+   "test-medium": {
+    "mask_AP_full": 0.3226,
+    "mask_AP_ci95": [
+     0.2978,
+     0.3513
+    ],
+    "diff_vs_reference_mean": 0.0531,
+    "diff_ci95": [
+     0.0388,
+     0.067
+    ],
+    "share_of_resamples_better": 1.0
+   }
+  },
+  "sofa": {
+   "test-nano": {
+    "mask_AP_full": 0.4291,
+    "mask_AP_ci95": [
+     0.3542,
+     0.5099
+    ],
+    "diff_vs_reference_mean": 0.0,
+    "diff_ci95": [
+     0.0,
+     0.0
+    ],
+    "share_of_resamples_better": 0.0
+   },
+   "test-medium": {
+    "mask_AP_full": 0.4512,
+    "mask_AP_ci95": [
+     0.3805,
+     0.5321
+    ],
+    "diff_vs_reference_mean": 0.0218,
+    "diff_ci95": [
+     -0.0038,
+     0.047
+    ],
+    "share_of_resamples_better": 0.945
+   }
+  },
+  "bed": {
+   "test-nano": {
+    "mask_AP_full": 0.4775,
+    "mask_AP_ci95": [
+     0.3903,
+     0.5704
+    ],
+    "diff_vs_reference_mean": 0.0,
+    "diff_ci95": [
+     0.0,
+     0.0
+    ],
+    "share_of_resamples_better": 0.0
+   },
+   "test-medium": {
+    "mask_AP_full": 0.4658,
+    "mask_AP_ci95": [
+     0.376,
+     0.5615
+    ],
+    "diff_vs_reference_mean": -0.0128,
+    "diff_ci95": [
+     -0.0409,
+     0.0153
+    ],
+    "share_of_resamples_better": 0.2
+   }
+  },
+  "table": {
+   "test-nano": {
+    "mask_AP_full": 0.2433,
+    "mask_AP_ci95": [
+     0.2026,
+     0.293
+    ],
+    "diff_vs_reference_mean": 0.0,
+    "diff_ci95": [
+     0.0,
+     0.0
+    ],
+    "share_of_resamples_better": 0.0
+   },
+   "test-medium": {
+    "mask_AP_full": 0.2711,
+    "mask_AP_ci95": [
+     0.2335,
+     0.3263
+    ],
+    "diff_vs_reference_mean": 0.0272,
+    "diff_ci95": [
+     0.0104,
+     0.0437
+    ],
+    "share_of_resamples_better": 0.995
+   }
+  }
+ }
+}

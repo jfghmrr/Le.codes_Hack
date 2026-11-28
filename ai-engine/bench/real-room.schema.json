@@ -1,0 +1,131 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://movelogic.local/bench/real-room.schema.json",
+  "title": "MoveLogic room ground truth v1",
+  "description": "Measured truth for one room scan, used only by bench/real_bench.py. One file per room (truth.json beside its photos, outside Git). Units: metres and degrees. Room frame as contracts/README.md: right-handed, +Y up, floor at Y = 0, origin at the stated inner corner, yaw maps local +X to world -Z at +90 degrees, front = local +Z.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "format_version", "synthetic", "room_id", "building_id", "session_id", "split", "consent", "capture", "frame", "photos", "room", "openings", "objects"],
+  "properties": {
+    "format": {"const": "movelogic-real-room"},
+    "format_version": {"const": 1},
+    "synthetic": {"description": "true only for rooms rendered by tests/synthetic.py; never mixed into real-room results.", "type": "boolean"},
+    "room_id": {"$ref": "#/$defs/id"},
+    "building_id": {"description": "Rooms of one flat or house share it; the split is assigned per building so that similar rooms never straddle val and test.", "$ref": "#/$defs/id"},
+    "session_id": {"$ref": "#/$defs/id"},
+    "split": {"description": "Written by bench/real_manifest.py from a salted hash of building_id; val tunes, test is evaluated once per final candidate.", "enum": ["val", "test"]},
+    "consent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["scope", "training_allowed", "recorded_by"],
+      "properties": {
+        "scope": {"type": "array", "minItems": 1, "uniqueItems": true, "contains": {"const": "evaluation"}, "items": {"enum": ["evaluation", "training", "publication"]}},
+        "training_allowed": {"description": "Consent to scanning or evaluation is not consent to training.", "type": "boolean"},
+        "recorded_by": {"type": "string", "minLength": 1, "maxLength": 120},
+        "date": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"}
+      }
+    },
+    "capture": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["device", "exif_focal_present", "lighting"],
+      "properties": {
+        "device": {"type": "string", "minLength": 1, "maxLength": 120},
+        "exif_focal_present": {"description": "Whether the photos carry FocalLengthIn35mmFilm (otherwise the worker assumes 26 mm).", "type": "boolean"},
+        "lighting": {"enum": ["daylight", "artificial", "low", "mixed", "synthetic"]},
+        "captured_at": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}([T ][0-9]{2}:[0-9]{2}(:[0-9]{2})?)?$"},
+        "notes": {"type": "string", "maxLength": 1000}
+      }
+    },
+    "frame": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["origin", "units"],
+      "properties": {
+        "origin": {"description": "Which inner corner is (0, 0), in words a second person can find again.", "type": "string", "minLength": 1, "maxLength": 300},
+        "x_axis": {"description": "Which wall +X runs along.", "type": "string", "maxLength": 300},
+        "units": {"const": "m"}
+      }
+    },
+    "photos": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["order", "file", "sha256"],
+        "properties": {
+          "order": {"type": "integer", "minimum": 0, "maximum": 7},
+          "file": {"description": "Path relative to the room directory in the private data root. Photos never enter Git.", "type": "string", "pattern": "^(?!/)(?!.*\\.\\.)[^\\\\]{1,200}$"},
+          "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+          "notes": {"type": "string", "maxLength": 300}
+        }
+      }
+    },
+    "room": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["polygon_xz", "height_m", "status", "measurement"],
+      "properties": {
+        "polygon_xz": {"description": "Inner floor outline, counter-clockwise in (x, z) as in contracts (positive shoelace area), no repeated closing vertex.", "type": "array", "minItems": 3, "maxItems": 64, "items": {"$ref": "#/$defs/xz"}},
+        "height_m": {"type": "number", "exclusiveMinimum": 0, "maximum": 10},
+        "status": {"type": "object", "additionalProperties": false, "required": ["polygon", "height"],
+                   "properties": {"polygon": {"$ref": "#/$defs/status"}, "height": {"$ref": "#/$defs/status"}}},
+        "measurement": {"type": "object", "additionalProperties": false, "required": ["method", "tolerance_m"],
+                        "properties": {"method": {"type": "string", "minLength": 1, "maxLength": 120},
+                                       "tolerance_m": {"type": "number", "minimum": 0, "maximum": 1}}}
+      }
+    },
+    "openings": {
+      "type": "array",
+      "maxItems": 32,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["opening_id", "kind", "wall", "offset_m", "width_m", "height_m", "status"],
+        "properties": {
+          "opening_id": {"$ref": "#/$defs/id"},
+          "kind": {"enum": ["door", "window", "passage"]},
+          "wall": {"description": "Index i of the polygon edge from vertex i to vertex i + 1.", "type": "integer", "minimum": 0},
+          "offset_m": {"description": "From vertex i along the edge to the near side of the opening.", "type": "number", "minimum": 0},
+          "width_m": {"type": "number", "exclusiveMinimum": 0, "maximum": 10},
+          "height_m": {"type": "number", "exclusiveMinimum": 0, "maximum": 10},
+          "sill_m": {"type": "number", "minimum": 0, "maximum": 3},
+          "status": {"$ref": "#/$defs/status"}
+        }
+      }
+    },
+    "objects": {
+      "type": "array",
+      "maxItems": 64,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["object_id", "category", "width_m", "depth_m", "height_m", "position", "yaw_deg", "status"],
+        "properties": {
+          "object_id": {"description": "Stable across photos and sessions of the same room.", "$ref": "#/$defs/id"},
+          "category": {"description": "Canonical SceneDocument category.", "enum": ["sofa", "armchair", "chair", "table", "desk", "bed", "wardrobe", "dresser", "nightstand", "shelf", "unknown"]},
+          "subtype": {"description": "Semantic subtype, e.g. cabinet, bookshelf, television, refrigerator.", "type": "string", "maxLength": 60},
+          "width_m": {"description": "Along local +X.", "$ref": "#/$defs/length"},
+          "depth_m": {"description": "Along local +Z, the axis the front faces.", "$ref": "#/$defs/length"},
+          "height_m": {"$ref": "#/$defs/length"},
+          "position": {"description": "Centre of the footprint at its base.", "$ref": "#/$defs/xz"},
+          "yaw_deg": {"type": "number", "minimum": 0, "exclusiveMaximum": 360},
+          "front_identifiable": {"description": "false when nothing tells the front from the back (yaw then compared modulo 180 degrees).", "type": "boolean"},
+          "tolerance_m": {"type": "number", "minimum": 0, "maximum": 1},
+          "visible_in": {"description": "Photo orders in which any part of the object is visible.", "type": "array", "uniqueItems": true, "items": {"type": "integer", "minimum": 0, "maximum": 7}},
+          "status": {"type": "object", "additionalProperties": false, "required": ["dimensions", "position", "yaw"],
+                     "properties": {"dimensions": {"$ref": "#/$defs/status"}, "position": {"$ref": "#/$defs/status"}, "yaw": {"$ref": "#/$defs/status"}}},
+          "notes": {"type": "string", "maxLength": 300}
+        }
+      }
+    }
+  },
+  "allOf": [{"if": {"properties": {"synthetic": {"const": false}}}, "then": {"properties": {"photos": {"minItems": 1}}}}],
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$"},
+    "status": {"description": "measured: tape or laser; estimated: judged by eye or derived; unknown: not recorded (skipped by the evaluation).", "enum": ["measured", "estimated", "unknown"]},
+    "length": {"type": "number", "exclusiveMinimum": 0, "maximum": 10},
+    "xz": {"type": "object", "additionalProperties": false, "required": ["x", "z"], "properties": {"x": {"type": "number"}, "z": {"type": "number"}}}
+  }
+}

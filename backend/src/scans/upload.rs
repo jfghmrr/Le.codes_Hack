@@ -12,7 +12,10 @@ use crate::{
     auth::Owner,
     error::ApiError,
     jobs::{Admission, Job, NewJob, Quota},
-    schema::capture::{MAX_CAPTURE_BYTES, MAX_TOTAL_BYTES, ScanCapture},
+    schema::{
+        capture::{MAX_CAPTURE_BYTES, MAX_TOTAL_BYTES, ScanCapture},
+        proposal::Version,
+    },
     storage::ScanFiles,
 };
 use axum::{
@@ -89,6 +92,7 @@ impl ScanApi {
         &self,
         owner: &Owner,
         mut multipart: Multipart,
+        version: Version,
     ) -> Result<(StatusCode, ScanStatus), ApiError> {
         let _slot = self
             .uploads
@@ -101,7 +105,7 @@ impl ScanApi {
         // A repeated request: compare the payload, store nothing.
         if let Some(existing) = self.jobs.by_request(&owner.sid, request_id).await? {
             let digest = self.receive(&mut multipart, &capture, None).await?;
-            return self.replay(owner, &existing, &digest).await;
+            return self.replay(owner, &existing, &digest, version).await;
         }
         if let Some(quota) = self.jobs.refusal(owner).await? {
             return Err(refused(quota));
@@ -128,10 +132,10 @@ impl ScanApi {
                 cleanup.keep();
                 self.wake.notify_one();
                 tracing::info!(scan = %job.id, frames = job.frames_total, "scan queued");
-                Ok((StatusCode::ACCEPTED, self.status(&job).await?))
+                Ok((StatusCode::ACCEPTED, self.status(&job, version).await?))
             }
             // Lost a race with the same request: its files are already stored.
-            Admission::Existing(existing) => self.replay(owner, &existing, &digest).await,
+            Admission::Existing(existing) => self.replay(owner, &existing, &digest, version).await,
             Admission::Refused(quota) => Err(refused(quota)),
         }
     }
@@ -143,6 +147,7 @@ impl ScanApi {
         owner: &Owner,
         existing: &Job,
         digest: &str,
+        version: Version,
     ) -> Result<(StatusCode, ScanStatus), ApiError> {
         if existing.payload_digest != digest
             || !owner.can_access(&existing.owner_sid, existing.owner_uid.as_deref())
@@ -151,7 +156,7 @@ impl ScanApi {
                 "request_id was already used for a different upload",
             ));
         }
-        Ok((StatusCode::OK, self.status(existing).await?))
+        Ok((StatusCode::OK, self.status(existing, version).await?))
     }
 
     /// Reads every declared frame. With `files`, stores the original and its

@@ -12,7 +12,7 @@ use crate::{
     clock::unix_now,
     error::ApiError,
     jobs::{Job, JobState, Jobs},
-    schema::is_frame_id,
+    schema::{is_frame_id, proposal::Version},
     storage::Storage,
 };
 use axum::{
@@ -81,18 +81,24 @@ impl ScanApi {
         }
     }
 
-    async fn status(&self, job: &Job) -> Result<ScanStatus, ApiError> {
+    async fn status(&self, job: &Job, version: Version) -> Result<ScanStatus, ApiError> {
         let position = match job.state {
             JobState::Queued => Some(self.jobs.queue_position(job).await?),
             _ => None,
         };
-        Ok(ScanStatus::new(
+        ScanStatus::new(
             job,
             position,
             &self.previews,
             &self.public_url,
             unix_now(),
-        ))
+            version,
+        )
+        .map_err(|error| {
+            // Stored proposals were checked in both versions when they arrived.
+            tracing::error!(scan = %job.id, %error, "could not serve a stored proposal");
+            ApiError::internal("could not serve the scan result")
+        })
     }
 
     /// The job, if it exists and `owner` may see it.
@@ -104,14 +110,24 @@ impl ScanApi {
         }
     }
 
-    async fn show(&self, owner: &Owner, scan_id: &str) -> Result<ScanStatus, ApiError> {
+    async fn show(
+        &self,
+        owner: &Owner,
+        scan_id: &str,
+        version: Version,
+    ) -> Result<ScanStatus, ApiError> {
         let job = self.owned(owner, scan_id).await?;
-        self.status(&job).await
+        self.status(&job, version).await
     }
 
     /// Queued: cancelled now. Running: the result is discarded when the
     /// worker finishes. Ended: unchanged.
-    async fn cancel(&self, owner: &Owner, scan_id: &str) -> Result<ScanStatus, ApiError> {
+    async fn cancel(
+        &self,
+        owner: &Owner,
+        scan_id: &str,
+        version: Version,
+    ) -> Result<ScanStatus, ApiError> {
         let job = self.owned(owner, scan_id).await?;
         if self.jobs.cancel(job.id).await? == Some(JobState::Cancelled) {
             self.remove_originals(job.id).await;
@@ -121,7 +137,7 @@ impl ScanApi {
             .get(job.id)
             .await?
             .ok_or_else(ApiError::not_found)?;
-        self.status(&job).await
+        self.status(&job, version).await
     }
 
     /// Deletes the job, its frames, previews and result.
@@ -192,6 +208,21 @@ pub fn routes(api: ScanApi) -> Router {
         .with_state(api)
 }
 
+/// `?proposal_version=N` on every route that answers a `ScanStatus`: the
+/// highest SceneProposal version the client reads (contracts/README.md,
+/// Extended categories). Without it the result is v2. Other query
+/// parameters are ignored, as before.
+#[derive(Deserialize)]
+struct VersionQuery {
+    proposal_version: Option<String>,
+}
+
+fn requested(query: Result<Query<VersionQuery>, QueryRejection>) -> Result<Version, ApiError> {
+    let Query(query) = query.map_err(|_| ApiError::invalid("malformed query string"))?;
+    Version::requested(query.proposal_version.as_deref())
+        .map_err(|error| ApiError::invalid(error.to_string()))
+}
+
 /// The path segment, or a 404 for one axum cannot decode.
 fn segment<T>(path: Result<Path<T>, PathRejection>) -> Result<T, ApiError> {
     path.map(|Path(value)| value)
@@ -201,11 +232,13 @@ fn segment<T>(path: Result<Path<T>, PathRejection>) -> Result<T, ApiError> {
 async fn create(
     State(api): State<ScanApi>,
     owner: Owner,
+    query: Result<Query<VersionQuery>, QueryRejection>,
     multipart: Result<Multipart, MultipartRejection>,
 ) -> Result<(StatusCode, Json<ScanStatus>), ApiError> {
+    let version = requested(query)?;
     let multipart =
         multipart.map_err(|_| ApiError::unsupported_media("expected multipart/form-data"))?;
-    let (code, status) = api.upload(&owner, multipart).await?;
+    let (code, status) = api.upload(&owner, multipart, version).await?;
     Ok((code, Json(status)))
 }
 
@@ -213,16 +246,20 @@ async fn show(
     State(api): State<ScanApi>,
     owner: Owner,
     scan_id: Result<Path<String>, PathRejection>,
+    query: Result<Query<VersionQuery>, QueryRejection>,
 ) -> Result<Json<ScanStatus>, ApiError> {
-    Ok(Json(api.show(&owner, &segment(scan_id)?).await?))
+    let scan_id = segment(scan_id)?;
+    Ok(Json(api.show(&owner, &scan_id, requested(query)?).await?))
 }
 
 async fn cancel(
     State(api): State<ScanApi>,
     owner: Owner,
     scan_id: Result<Path<String>, PathRejection>,
+    query: Result<Query<VersionQuery>, QueryRejection>,
 ) -> Result<Json<ScanStatus>, ApiError> {
-    Ok(Json(api.cancel(&owner, &segment(scan_id)?).await?))
+    let scan_id = segment(scan_id)?;
+    Ok(Json(api.cancel(&owner, &scan_id, requested(query)?).await?))
 }
 
 async fn remove(

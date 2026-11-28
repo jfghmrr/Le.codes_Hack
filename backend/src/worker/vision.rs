@@ -5,6 +5,7 @@
 use crate::{
     config::VisionConfig,
     jobs::{Failure, FailureCode, Stage},
+    schema::proposal::Version,
 };
 use reqwest::{
     Client, Response, StatusCode,
@@ -18,6 +19,9 @@ use std::{sync::Arc, time::Duration};
 use uuid::Uuid;
 
 const KEY_HEADER: &str = "x-movelogic-worker-key";
+/// The highest SceneProposal version the API accepts in the answer; sent
+/// only for v3, so a worker that predates it is asked exactly as before.
+pub const PROPOSAL_VERSION_HEADER: &str = "x-movelogic-proposal-version";
 const MAX_PROPOSAL_BYTES: usize = 4 * 1024 * 1024;
 const MAX_ERROR_BYTES: usize = 64 * 1024;
 const QUICK_TIMEOUT: Duration = Duration::from_secs(2);
@@ -29,6 +33,7 @@ pub struct Vision {
     key: HeaderValue,
     timeout_base: Duration,
     timeout_per_frame: Duration,
+    proposal_version: Version,
 }
 
 /// One original photo, sent with its file name equal to `frame_id`. Like
@@ -111,16 +116,38 @@ fn transport_failure(error: &reqwest::Error) -> Reply {
             FailureCode::RecognitionUnavailable,
             "the CV worker is unreachable",
         ))
-    } else {
+    } else if error.is_builder() || error.is_redirect() {
         Reply::Refused(Failure::new(
             FailureCode::RecognitionUnavailable,
             format!("the CV worker request failed: {error}"),
+        ))
+    } else {
+        // The connection closed or broke before the whole answer arrived: the worker was restarted or killed
+        // mid-job, or the tunnel to it went away. The worker keeps nothing between requests, so another attempt
+        // is safe (at most MAX_ATTEMPTS, and a retry goes to a ready fallback).
+        Reply::Transient(Failure::new(
+            FailureCode::RecognitionUnavailable,
+            format!("the connection to the CV worker broke: {error}"),
         ))
     }
 }
 
 impl Vision {
+    /// The primary worker (`MOVELOGIC_VISION_ORIGIN`).
     pub fn new(config: &VisionConfig) -> Result<Self, reqwest::Error> {
+        Self::at(config, &config.origin)
+    }
+
+    /// The fallback worker (`MOVELOGIC_VISION_FALLBACK_ORIGIN`), if configured.
+    pub fn fallback(config: &VisionConfig) -> Result<Option<Self>, reqwest::Error> {
+        config
+            .fallback_origin
+            .as_deref()
+            .map(|origin| Self::at(config, origin))
+            .transpose()
+    }
+
+    fn at(config: &VisionConfig, origin: &str) -> Result<Self, reqwest::Error> {
         let client = Client::builder()
             .connect_timeout(Duration::from_secs(5))
             .redirect(redirect::Policy::none())
@@ -128,11 +155,21 @@ impl Vision {
             .build()?;
         Ok(Self {
             client,
-            origin: config.origin.as_str().into(),
+            origin: origin.into(),
             key: HeaderValue::from_str(&config.worker_key).expect("validated worker key"),
             timeout_base: config.timeout_base,
             timeout_per_frame: config.timeout_per_frame,
+            proposal_version: config.proposal_version,
         })
+    }
+
+    pub fn origin(&self) -> &str {
+        &self.origin
+    }
+
+    /// The highest SceneProposal version asked of the worker.
+    pub fn proposal_version(&self) -> Version {
+        self.proposal_version
     }
 
     /// Sends a job: part `job` = `{"job_id", "capture"}`, then the frames in
@@ -155,14 +192,14 @@ impl Vision {
                 .expect("static MIME type");
             form = form.part("frame", part);
         }
-        let sent = self
+        let mut request = self
             .client
             .post(format!("{}/v2/reconstruct", self.origin))
-            .header(KEY_HEADER, self.key.clone())
-            .timeout(timeout)
-            .multipart(form)
-            .send()
-            .await;
+            .header(KEY_HEADER, self.key.clone());
+        if self.proposal_version != Version::V2 {
+            request = request.header(PROPOSAL_VERSION_HEADER, self.proposal_version.as_str());
+        }
+        let sent = request.timeout(timeout).multipart(form).send().await;
         let response = match sent {
             Ok(response) => response,
             Err(error) => return transport_failure(&error),

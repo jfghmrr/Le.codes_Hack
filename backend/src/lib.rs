@@ -15,6 +15,9 @@ mod schema;
 mod storage;
 mod worker;
 
+/// The SceneProposal version a client or the CV worker is asked for.
+pub use schema::proposal::Version as ProposalVersion;
+
 use auth::TokenKey;
 use axum::{
     Router,
@@ -64,6 +67,7 @@ impl App {
         let storage = Storage::open(&config.data_dir).await?;
         let jobs = Jobs::new(pool.clone());
         let vision = Vision::new(&config.vision)?;
+        let fallback = Vision::fallback(&config.vision)?;
         let tokens = TokenKey::new(&config.api_secret);
         let wake = Arc::new(Notify::new());
         Ok(Self {
@@ -75,11 +79,17 @@ impl App {
                 &config.public_url,
                 Arc::clone(&wake),
             ),
-            readiness: Readiness::new(jobs.clone(), storage.clone(), vision.clone()),
+            readiness: Readiness::new(
+                jobs.clone(),
+                storage.clone(),
+                vision.clone(),
+                fallback.clone(),
+            ),
             runner: Arc::new(Runner::new(
                 jobs,
                 storage,
                 vision,
+                fallback,
                 config.worker.clone(),
                 config.vision.progress_interval,
             )),

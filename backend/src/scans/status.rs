@@ -4,7 +4,10 @@ use super::preview::PreviewKey;
 use crate::{
     clock::{rfc3339, rfc3339_unix},
     jobs::{FailureCode, Job, JobState, Stage},
-    schema::capture::ScanCapture,
+    schema::{
+        capture::ScanCapture,
+        proposal::{self, ProposalError, Version},
+    },
 };
 use serde::Serialize;
 use serde_json::Value;
@@ -42,14 +45,16 @@ struct PreviewLink {
 }
 
 impl ScanStatus {
-    /// `queue_position` is only reported for queued jobs.
+    /// `queue_position` is only reported for queued jobs. The result is
+    /// served in the SceneProposal `version` the client accepts.
     pub fn new(
         job: &Job,
         queue_position: Option<i64>,
         previews: &PreviewKey,
         public_url: &str,
         now: i64,
-    ) -> Self {
+        version: Version,
+    ) -> Result<Self, ProposalError> {
         let poll_after_ms = match job.state {
             JobState::Queued => 2000,
             JobState::Running => 1500,
@@ -80,7 +85,11 @@ impl ScanStatus {
                     .collect()
             })
             .unwrap_or_default();
-        Self {
+        let result = match &job.result {
+            Some(stored) if job.state == JobState::Ready => Some(proposal::serve(stored, version)?),
+            _ => None,
+        };
+        Ok(Self {
             schema_version: 2,
             scan_id: job.id,
             state: job.state,
@@ -95,9 +104,9 @@ impl ScanStatus {
             updated_at: rfc3339(job.updated_at),
             poll_after_ms,
             error,
-            result: job.result.clone().filter(|_| job.state == JobState::Ready),
+            result,
             previews: links,
-        }
+        })
     }
 }
 
@@ -133,15 +142,61 @@ mod tests {
     }
 
     fn render(job: &Job, position: Option<i64>) -> Value {
+        render_as(job, position, Version::V2)
+    }
+
+    fn render_as(job: &Job, position: Option<i64>, version: Version) -> Value {
         let key = PreviewKey::new(&[7; 32]);
-        serde_json::to_value(ScanStatus::new(
-            job,
-            position,
-            &key,
-            "https://api.example",
-            1_795_000_010,
-        ))
+        serde_json::to_value(
+            ScanStatus::new(
+                job,
+                position,
+                &key,
+                "https://api.example",
+                1_795_000_010,
+                version,
+            )
+            .unwrap(),
+        )
         .unwrap()
+    }
+
+    fn fixture(name: &str) -> Value {
+        let path = format!(
+            "{}/../contracts/fixtures/{name}",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn a_stored_v3_result_is_served_as_v2_unless_v3_is_asked_for() {
+        let stored = proposal::validate(
+            fixture("scene-proposal-v3.valid.json")
+                .to_string()
+                .as_bytes(),
+            &["f0", "f1"],
+        )
+        .unwrap();
+        let v2 = proposal::validate(
+            fixture("scene-proposal.valid.json").to_string().as_bytes(),
+            &["f0", "f1"],
+        )
+        .unwrap();
+        let mut ready = job(JobState::Ready);
+        ready.result = Some(stored.clone());
+        assert_eq!(render_as(&ready, None, Version::V2)["result"], v2);
+        assert_eq!(render_as(&ready, None, Version::V3)["result"], stored);
+        // A stored v2 result is v2 for everyone.
+        ready.result = Some(v2.clone());
+        assert_eq!(render_as(&ready, None, Version::V3)["result"], v2);
+        // Not ready: no result in any version.
+        let mut running = job(JobState::Running);
+        running.result = Some(stored);
+        assert_eq!(
+            render_as(&running, None, Version::V3)["result"],
+            Value::Null
+        );
     }
 
     #[test]

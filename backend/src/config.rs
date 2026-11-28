@@ -1,6 +1,7 @@
 //! Settings read once at start-up. The server refuses to start on anything
 //! missing or unsafe rather than running half-configured.
 
+use crate::schema::proposal::Version;
 use axum::http::HeaderValue;
 use sqlx::postgres::PgConnectOptions;
 use std::{fmt, net::SocketAddr, path::PathBuf, str::FromStr, time::Duration};
@@ -31,6 +32,15 @@ pub struct VisionConfig {
     pub timeout_base: Duration,
     pub timeout_per_frame: Duration,
     pub progress_interval: Duration,
+    /// `MOVELOGIC_CV_PROPOSAL_VERSION` (2 by default): the SceneProposal
+    /// version asked of the worker. 3 lets it answer with extended
+    /// categories, stored as they are and down-converted for v2 clients.
+    pub proposal_version: Version,
+    /// `MOVELOGIC_VISION_FALLBACK_ORIGIN` (unset by default): a second
+    /// worker, typically the CPU one, used for an attempt when it reports
+    /// `ready` and the primary does not, or the attempt is a retry. Same
+    /// worker key and timeouts.
+    pub fallback_origin: Option<String>,
 }
 
 /// The job runner inside this process.
@@ -114,15 +124,38 @@ impl Config {
                 "MOVELOGIC_WORKER_KEY must be at least {MIN_WORKER_KEY_LEN} visible ASCII characters"
             ));
         }
+        let origin = base_url(
+            "MOVELOGIC_VISION_ORIGIN",
+            &get("MOVELOGIC_VISION_ORIGIN").unwrap_or_else(|| "http://127.0.0.1:7317".into()),
+        )?;
+        let fallback_origin = match get("MOVELOGIC_VISION_FALLBACK_ORIGIN") {
+            Some(url) => Some(base_url("MOVELOGIC_VISION_FALLBACK_ORIGIN", &url)?),
+            None => None,
+        };
+        if fallback_origin.as_deref() == Some(origin.as_str()) {
+            return Err(ConfigError(
+                "MOVELOGIC_VISION_FALLBACK_ORIGIN must differ from MOVELOGIC_VISION_ORIGIN".into(),
+            ));
+        }
         let vision = VisionConfig {
-            origin: base_url(
-                "MOVELOGIC_VISION_ORIGIN",
-                &get("MOVELOGIC_VISION_ORIGIN").unwrap_or_else(|| "http://127.0.0.1:7317".into()),
-            )?,
+            origin,
+            fallback_origin,
             worker_key,
             timeout_base: seconds(&get, "MOVELOGIC_VISION_TIMEOUT_S", 60, 1..=3600)?,
             timeout_per_frame: seconds(&get, "MOVELOGIC_VISION_TIMEOUT_PER_FRAME_S", 30, 0..=600)?,
             progress_interval: Duration::from_secs(1),
+            proposal_version: match get("MOVELOGIC_CV_PROPOSAL_VERSION")
+                .as_deref()
+                .map(str::trim)
+            {
+                None | Some("2") => Version::V2,
+                Some("3") => Version::V3,
+                Some(_) => {
+                    return Err(ConfigError(
+                        "MOVELOGIC_CV_PROPOSAL_VERSION must be 2 or 3".into(),
+                    ));
+                }
+            },
         };
         let worker = WorkerConfig {
             concurrency: number(&get, "MOVELOGIC_WORKER_CONCURRENCY", 1, 1..=8)? as usize,
@@ -238,6 +271,49 @@ mod tests {
         assert_eq!(config.vision.timeout_per_frame, Duration::from_secs(30));
         assert_eq!(config.worker.concurrency, 1);
         assert!(config.cors_origins.is_empty());
+        assert_eq!(config.vision.proposal_version, Version::V2);
+    }
+
+    #[test]
+    fn proposal_version_asked_of_the_worker() {
+        let mut vars = base();
+        vars.insert("MOVELOGIC_CV_PROPOSAL_VERSION", "3".into());
+        assert_eq!(load(&vars).unwrap().vision.proposal_version, Version::V3);
+        vars.insert("MOVELOGIC_CV_PROPOSAL_VERSION", "2".into());
+        assert_eq!(load(&vars).unwrap().vision.proposal_version, Version::V2);
+        // Empty counts as unset, like every other setting.
+        vars.insert("MOVELOGIC_CV_PROPOSAL_VERSION", " ".into());
+        assert_eq!(load(&vars).unwrap().vision.proposal_version, Version::V2);
+        for bad in ["4", "v3", "1"] {
+            vars.insert("MOVELOGIC_CV_PROPOSAL_VERSION", bad.into());
+            assert!(load(&vars).is_err(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn fallback_worker_origin_is_optional_and_distinct() {
+        let mut vars = base();
+        assert_eq!(load(&vars).unwrap().vision.fallback_origin, None);
+        vars.insert("MOVELOGIC_VISION_FALLBACK_ORIGIN", " ".into());
+        assert_eq!(load(&vars).unwrap().vision.fallback_origin, None);
+        vars.insert(
+            "MOVELOGIC_VISION_FALLBACK_ORIGIN",
+            "http://vision-cpu:7317/".into(),
+        );
+        assert_eq!(
+            load(&vars).unwrap().vision.fallback_origin.as_deref(),
+            Some("http://vision-cpu:7317")
+        );
+        vars.insert(
+            "MOVELOGIC_VISION_FALLBACK_ORIGIN",
+            "http://127.0.0.1:7317".into(),
+        );
+        assert!(load(&vars).is_err(), "same origin as the primary");
+        vars.insert(
+            "MOVELOGIC_VISION_FALLBACK_ORIGIN",
+            "ftp://vision-cpu".into(),
+        );
+        assert!(load(&vars).is_err());
     }
 
     #[test]

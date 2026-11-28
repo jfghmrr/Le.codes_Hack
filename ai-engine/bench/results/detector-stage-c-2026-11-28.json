@@ -1,0 +1,2428 @@
+{
+ "stage": "C",
+ "date": "2026-11-28",
+ "benchmark": "coco-indoor4-v1",
+ "scope": "COCO val2017/test-half single-image detection and segmentation for chair/sofa/bed/table on the RTX 4090 server. Not room-level accuracy, not geometry, not MoveLogic scans.",
+ "primary_metric": "macro mask AP over the 4 classes on val (fixed before the challengers ran)",
+ "threshold_rule": "on a 0.01 grid from 0.20 to 0.60, the highest micro F1 among thresholds where every class keeps recall within 3 points of E00 (Nano @0.35) and FP per image is not above E00's; ties go to the lower threshold (coco_bench.choose_threshold). Written after the coarse val sweeps of all four sizes, before the fine grid; the 3-point floor was set by the task in advance",
+ "cold_start_cuda_medium_fp16": {
+  "repeats": 3,
+  "process_start_to_first_result_s": 4.861,
+  "imports_s": 2.902,
+  "model_load_s": 1.128,
+  "first_image_s": 0.746,
+  "warm_same_image_p50_ms": 11.96,
+  "peak_rss_mib": 2569.7,
+  "vram_mib": {
+   "max_allocated": 142.6,
+   "max_reserved": 168.0
+  }
+ },
+ "test_split_views": {
+  "before_stage_c": 1,
+  "stage_c_runs": 2,
+  "configs_seen_on_test": [
+   "rf-detr-seg-nano @0.35 fp32 (E00, twice)",
+   "rf-detr-seg-medium @0.35 fp32"
+  ]
+ },
+ "models": {
+  "rf-detr-seg-nano": {
+   "package": "rfdetr==1.12.1",
+   "checkpoint_url": "https://repo.roboflow.com/rfdetr/rf-detr-seg-n-ft.pth",
+   "weights_bytes": 134545398,
+   "weights_sha256": "a44613a4ecd6b5ba61a62002c600b0b6cb7a9da2936a45317ec4b62c635fb99b",
+   "license": "Apache-2.0",
+   "license_source": "rfdetr 1.12.1 package README (PyPI METADATA of the pinned wheel, licence table and segmentation table, read 2026-11-28): every RF-DETR-Seg size 'Nano through 2XLarge' is Apache 2.0; https://github.com/roboflow/rf-detr/blob/develop/README.md#license (same wording, develop branch, read 2026-11-28); https://github.com/roboflow/rf-detr/blob/develop/docs/faq.md says 'Nano to Large are Apache 2.0' without separating detection and segmentation; checkpoint URL and md5 from rfdetr 1.12.1 rfdetr/assets/model_weights.py; input resolution from rfdetr 1.12.1 rfdetr/config.py",
+   "input_resolution": 312,
+   "registry_threshold": 0.35,
+   "rule_threshold": "0.36",
+   "val": {
+    "mask_AP": 0.3916,
+    "mask_AP50": 0.6163,
+    "mask_AP75": 0.3916,
+    "bbox_AP": 0.4842,
+    "mask_AP_per_class": {
+     "chair": 0.2648,
+     "sofa": 0.5447,
+     "bed": 0.5036,
+     "table": 0.2534
+    },
+    "mask_AP_ci95": [
+     0.3606,
+     0.4253
+    ],
+    "mask_AP_diff_vs_nano_ci95": [
+     0.0,
+     0.0
+    ],
+    "at_threshold": {
+     "precision": 0.6827,
+     "recall": 0.5064,
+     "f1": 0.5815,
+     "macro_f1": 0.627,
+     "fp_per_image": 0.631,
+     "fn_per_image": 1.3231,
+     "tp": 710,
+     "fp": 330,
+     "fn": 692,
+     "recall_per_class": {
+      "chair": 0.4931,
+      "sofa": 0.6917,
+      "bed": 0.6585,
+      "table": 0.4367
+     },
+     "precision_per_class": {
+      "chair": 0.7254,
+      "sofa": 0.7981,
+      "bed": 0.75,
+      "table": 0.5292
+     },
+     "matched_mask_iou": 0.795,
+     "fp_wrong_class": 7,
+     "fp_duplicate_same_class": 9,
+     "fp_duplicate_cross_class": 0,
+     "fp_background": 314,
+     "fn_missed": 685,
+     "fn_misclassified": 7,
+     "confusion_det_vs_gt": {
+      "chair": {
+       "chair": 0,
+       "sofa": 4,
+       "bed": 0,
+       "table": 0
+      },
+      "sofa": {
+       "chair": 1,
+       "sofa": 0,
+       "bed": 0,
+       "table": 0
+      },
+      "bed": {
+       "chair": 0,
+       "sofa": 2,
+       "bed": 0,
+       "table": 0
+      },
+      "table": {
+       "chair": 0,
+       "sofa": 0,
+       "bed": 0,
+       "table": 0
+      }
+     }
+    },
+    "images": 523,
+    "failed_images": 0
+   },
+   "gpu_latency_at_threshold": {
+    "p50_ms": 10.51,
+    "p95_ms": 13.87,
+    "max_ms": 27.32,
+    "images": 523,
+    "device": "cuda",
+    "batch": 1,
+    "vram_mib": {
+     "max_allocated": 190.6,
+     "max_reserved": 324.0
+    },
+    "peak_rss_mib": 2363.1,
+    "threshold": 0.35,
+    "git_sha": "844fcea"
+   },
+   "cold_start_cuda": {
+    "repeats": 3,
+    "process_start_to_first_result_s": 4.682,
+    "imports_s": 2.906,
+    "model_load_s": 0.99,
+    "first_image_s": 0.713,
+    "warm_same_image_p50_ms": 12.5,
+    "peak_rss_mib": 2213.4,
+    "vram_mib": {
+     "max_allocated": 156.7,
+     "max_reserved": 202.0
+    }
+   },
+   "git_sha": "f05f524"
+  },
+  "rf-detr-seg-small": {
+   "package": "rfdetr==1.12.1",
+   "checkpoint_url": "https://repo.roboflow.com/rfdetr/rf-detr-seg-s-ft.pth",
+   "weights_bytes": 135042342,
+   "weights_sha256": "6de3da31b2572cac214a1c76cce4a92a13966d56390ac2b3a3de9a8dc2b2bca3",
+   "license": "Apache-2.0",
+   "license_source": "rfdetr 1.12.1 package README (PyPI METADATA of the pinned wheel, licence table and segmentation table, read 2026-11-28): every RF-DETR-Seg size 'Nano through 2XLarge' is Apache 2.0; https://github.com/roboflow/rf-detr/blob/develop/README.md#license (same wording, develop branch, read 2026-11-28); https://github.com/roboflow/rf-detr/blob/develop/docs/faq.md says 'Nano to Large are Apache 2.0' without separating detection and segmentation; checkpoint URL and md5 from rfdetr 1.12.1 rfdetr/assets/model_weights.py; input resolution from rfdetr 1.12.1 rfdetr/config.py",
+   "input_resolution": 384,
+   "registry_threshold": 0.36,
+   "rule_threshold": "0.36",
+   "val": {
+    "mask_AP": 0.4065,
+    "mask_AP50": 0.6409,
+    "mask_AP75": 0.413,
+    "bbox_AP": 0.5,
+    "mask_AP_per_class": {
+     "chair": 0.291,
+     "sofa": 0.5478,
+     "bed": 0.5203,
+     "table": 0.2667
+    },
+    "mask_AP_ci95": [
+     0.3786,
+     0.4403
+    ],
+    "mask_AP_diff_vs_nano_ci95": [
+     0.0059,
+     0.0232
+    ],
+    "at_threshold": {
+     "precision": 0.7075,
+     "recall": 0.535,
+     "f1": 0.6093,
+     "macro_f1": 0.645,
+     "fp_per_image": 0.5927,
+     "fn_per_image": 1.2467,
+     "tp": 750,
+     "fp": 310,
+     "fn": 652,
+     "recall_per_class": {
+      "chair": 0.5311,
+      "sofa": 0.6917,
+      "bed": 0.6463,
+      "table": 0.4608
+     },
+     "precision_per_class": {
+      "chair": 0.7341,
+      "sofa": 0.783,
+      "bed": 0.791,
+      "table": 0.5907
+     },
+     "matched_mask_iou": 0.7988,
+     "fp_wrong_class": 10,
+     "fp_duplicate_same_class": 3,
+     "fp_duplicate_cross_class": 0,
+     "fp_background": 297,
+     "fn_missed": 642,
+     "fn_misclassified": 10,
+     "confusion_det_vs_gt": {
+      "chair": {
+       "chair": 0,
+       "sofa": 3,
+       "bed": 0,
+       "table": 1
+      },
+      "sofa": {
+       "chair": 4,
+       "sofa": 0,
+       "bed": 2,
+       "table": 0
+      },
+      "bed": {
+       "chair": 0,
+       "sofa": 0,
+       "bed": 0,
+       "table": 0
+      },
+      "table": {
+       "chair": 0,
+       "sofa": 0,
+       "bed": 0,
+       "table": 0
+      }
+     }
+    },
+    "images": 523,
+    "failed_images": 0,
+    "mask_AP_diff_vs_medium_ci95": [
+     -0.025,
+     -0.0064
+    ]
+   },
+   "gpu_latency_at_threshold": {
+    "p50_ms": 10.86,
+    "p95_ms": 15.03,
+    "max_ms": 34.38,
+    "images": 523,
+    "device": "cuda",
+    "batch": 1,
+    "vram_mib": {
+     "max_allocated": 192.8,
+     "max_reserved": 370.0
+    },
+    "peak_rss_mib": 2357.4,
+    "threshold": 0.36,
+    "git_sha": "844fcea"
+   },
+   "cold_start_cuda": null,
+   "git_sha": "f05f524"
+  },
+  "rf-detr-seg-medium": {
+   "package": "rfdetr==1.12.1",
+   "checkpoint_url": "https://repo.roboflow.com/rfdetr/rf-detr-seg-m-ft.pth",
+   "weights_bytes": 143024058,
+   "weights_sha256": "3ad325094735f431aee9962a8d204d68eb5bfc393d53e7e836e70998fef5ea58",
+   "license": "Apache-2.0",
+   "license_source": "rfdetr 1.12.1 package README (PyPI METADATA of the pinned wheel, licence table and segmentation table, read 2026-11-28): every RF-DETR-Seg size 'Nano through 2XLarge' is Apache 2.0; https://github.com/roboflow/rf-detr/blob/develop/README.md#license (same wording, develop branch, read 2026-11-28); https://github.com/roboflow/rf-detr/blob/develop/docs/faq.md says 'Nano to Large are Apache 2.0' without separating detection and segmentation; checkpoint URL and md5 from rfdetr 1.12.1 rfdetr/assets/model_weights.py; input resolution from rfdetr 1.12.1 rfdetr/config.py",
+   "input_resolution": 432,
+   "registry_threshold": 0.35,
+   "rule_threshold": "0.35",
+   "val": {
+    "mask_AP": 0.4218,
+    "mask_AP50": 0.6537,
+    "mask_AP75": 0.4355,
+    "bbox_AP": 0.5176,
+    "mask_AP_per_class": {
+     "chair": 0.3167,
+     "sofa": 0.5638,
+     "bed": 0.535,
+     "table": 0.2718
+    },
+    "mask_AP_ci95": [
+     0.3947,
+     0.4529
+    ],
+    "mask_AP_diff_vs_nano_ci95": [
+     0.0208,
+     0.0389
+    ],
+    "at_threshold": {
+     "precision": 0.7085,
+     "recall": 0.5514,
+     "f1": 0.6201,
+     "macro_f1": 0.658,
+     "fp_per_image": 0.608,
+     "fn_per_image": 1.2027,
+     "tp": 773,
+     "fp": 318,
+     "fn": 629,
+     "recall_per_class": {
+      "chair": 0.5449,
+      "sofa": 0.725,
+      "bed": 0.6707,
+      "table": 0.4759
+     },
+     "precision_per_class": {
+      "chair": 0.7472,
+      "sofa": 0.8131,
+      "bed": 0.7746,
+      "table": 0.5643
+     },
+     "matched_mask_iou": 0.8017,
+     "fp_wrong_class": 8,
+     "fp_duplicate_same_class": 8,
+     "fp_duplicate_cross_class": 0,
+     "fp_background": 302,
+     "fn_missed": 621,
+     "fn_misclassified": 8,
+     "confusion_det_vs_gt": {
+      "chair": {
+       "chair": 0,
+       "sofa": 3,
+       "bed": 1,
+       "table": 0
+      },
+      "sofa": {
+       "chair": 2,
+       "sofa": 0,
+       "bed": 1,
+       "table": 0
+      },
+      "bed": {
+       "chair": 0,
+       "sofa": 1,
+       "bed": 0,
+       "table": 0
+      },
+      "table": {
+       "chair": 0,
+       "sofa": 0,
+       "bed": 0,
+       "table": 0
+      }
+     }
+    },
+    "images": 523,
+    "failed_images": 0
+   },
+   "gpu_latency_at_threshold": {
+    "p50_ms": 11.81,
+    "p95_ms": 15.07,
+    "max_ms": 34.87,
+    "images": 523,
+    "device": "cuda",
+    "batch": 1,
+    "vram_mib": {
+     "max_allocated": 209.0,
+     "max_reserved": 374.0
+    },
+    "peak_rss_mib": 2356.7,
+    "threshold": 0.35,
+    "git_sha": "844fcea"
+   },
+   "cold_start_cuda": {
+    "repeats": 3,
+    "process_start_to_first_result_s": 4.629,
+    "imports_s": 2.835,
+    "model_load_s": 1.034,
+    "first_image_s": 0.692,
+    "warm_same_image_p50_ms": 13.89,
+    "peak_rss_mib": 2213.2,
+    "vram_mib": {
+     "max_allocated": 187.9,
+     "max_reserved": 232.0
+    }
+   },
+   "git_sha": "f05f524"
+  },
+  "rf-detr-seg-large": {
+   "package": "rfdetr==1.12.1",
+   "checkpoint_url": "https://repo.roboflow.com/rfdetr/rf-detr-seg-l-ft.pth",
+   "weights_bytes": 145055866,
+   "weights_sha256": "ca7b7c630ba22496067cc4f034c4e70c8e47fd7adcea04c3a49aa8c1755cbe6b",
+   "license": "Apache-2.0",
+   "license_source": "rfdetr 1.12.1 package README (PyPI METADATA of the pinned wheel, licence table and segmentation table, read 2026-11-28): every RF-DETR-Seg size 'Nano through 2XLarge' is Apache 2.0; https://github.com/roboflow/rf-detr/blob/develop/README.md#license (same wording, develop branch, read 2026-11-28); https://github.com/roboflow/rf-detr/blob/develop/docs/faq.md says 'Nano to Large are Apache 2.0' without separating detection and segmentation; checkpoint URL and md5 from rfdetr 1.12.1 rfdetr/assets/model_weights.py; input resolution from rfdetr 1.12.1 rfdetr/config.py",
+   "input_resolution": 504,
+   "registry_threshold": 0.33,
+   "rule_threshold": "0.33",
+   "val": {
+    "mask_AP": 0.4276,
+    "mask_AP50": 0.6597,
+    "mask_AP75": 0.441,
+    "bbox_AP": 0.5226,
+    "mask_AP_per_class": {
+     "chair": 0.3287,
+     "sofa": 0.5566,
+     "bed": 0.5509,
+     "table": 0.2743
+    },
+    "mask_AP_ci95": [
+     0.4005,
+     0.4614
+    ],
+    "mask_AP_diff_vs_nano_ci95": [
+     0.0256,
+     0.047
+    ],
+    "at_threshold": {
+     "precision": 0.7082,
+     "recall": 0.5471,
+     "f1": 0.6173,
+     "macro_f1": 0.6442,
+     "fp_per_image": 0.6042,
+     "fn_per_image": 1.2141,
+     "tp": 767,
+     "fp": 316,
+     "fn": 635,
+     "recall_per_class": {
+      "chair": 0.5576,
+      "sofa": 0.6667,
+      "bed": 0.6707,
+      "table": 0.4458
+     },
+     "precision_per_class": {
+      "chair": 0.7504,
+      "sofa": 0.7767,
+      "bed": 0.7857,
+      "table": 0.5585
+     },
+     "matched_mask_iou": 0.8092,
+     "fp_wrong_class": 13,
+     "fp_duplicate_same_class": 5,
+     "fp_duplicate_cross_class": 0,
+     "fp_background": 298,
+     "fn_missed": 623,
+     "fn_misclassified": 12,
+     "confusion_det_vs_gt": {
+      "chair": {
+       "chair": 0,
+       "sofa": 3,
+       "bed": 1,
+       "table": 1
+      },
+      "sofa": {
+       "chair": 4,
+       "sofa": 0,
+       "bed": 1,
+       "table": 0
+      },
+      "bed": {
+       "chair": 0,
+       "sofa": 2,
+       "bed": 0,
+       "table": 0
+      },
+      "table": {
+       "chair": 1,
+       "sofa": 0,
+       "bed": 0,
+       "table": 0
+      }
+     }
+    },
+    "images": 523,
+    "failed_images": 0,
+    "mask_AP_diff_vs_medium_ci95": [
+     -0.0029,
+     0.015
+    ]
+   },
+   "gpu_latency_at_threshold": {
+    "p50_ms": 12.25,
+    "p95_ms": 16.38,
+    "max_ms": 41.64,
+    "images": 523,
+    "device": "cuda",
+    "batch": 1,
+    "vram_mib": {
+     "max_allocated": 214.7,
+     "max_reserved": 458.0
+    },
+    "peak_rss_mib": 2355.3,
+    "threshold": 0.33,
+    "git_sha": "844fcea"
+   },
+   "cold_start_cuda": null,
+   "git_sha": "f05f524"
+  }
+ },
+ "cpu_latency_at_threshold_first_100_val": {
+  "rf-detr-seg-nano": {
+   "p50_ms": 69.5,
+   "p95_ms": 75.12,
+   "max_ms": 88.25,
+   "images": 100,
+   "device": "cpu",
+   "batch": 1,
+   "vram_mib": null,
+   "peak_rss_mib": 1349.4,
+   "threshold": 0.35,
+   "git_sha": "844fcea"
+  },
+  "rf-detr-seg-medium": {
+   "p50_ms": 110.92,
+   "p95_ms": 117.57,
+   "max_ms": 128.49,
+   "images": 100,
+   "device": "cpu",
+   "batch": 1,
+   "vram_mib": null,
+   "peak_rss_mib": 1362.2,
+   "threshold": 0.35,
+   "git_sha": "844fcea"
+  }
+ },
+ "e01_postprocessing_and_inputs": [
+  {
+   "run": "nano-r1",
+   "what": "production: suppression 0.6, no antialias",
+   "model": "rf-detr-seg-nano",
+   "mask_AP": 0.3916,
+   "mask_AP50": 0.6163,
+   "mask_AP75": 0.3916,
+   "bbox_AP": 0.4842,
+   "mask_AP_per_class": {
+    "chair": 0.2648,
+    "sofa": 0.5447,
+    "bed": 0.5036,
+    "table": 0.2534
+   },
+   "at_0.35": {
+    "precision": 0.6827,
+    "recall": 0.5064,
+    "f1": 0.5815,
+    "macro_f1": 0.627,
+    "fp_per_image": 0.631,
+    "fn_per_image": 1.3231,
+    "tp": 710,
+    "fp": 330,
+    "fn": 692,
+    "recall_per_class": {
+     "chair": 0.4931,
+     "sofa": 0.6917,
+     "bed": 0.6585,
+     "table": 0.4367
+    },
+    "precision_per_class": {
+     "chair": 0.7254,
+     "sofa": 0.7981,
+     "bed": 0.75,
+     "table": 0.5292
+    },
+    "matched_mask_iou": 0.795,
+    "fp_wrong_class": 7,
+    "fp_duplicate_same_class": 9,
+    "fp_duplicate_cross_class": 0,
+    "fp_background": 314,
+    "fn_missed": 685,
+    "fn_misclassified": 7,
+    "confusion_det_vs_gt": {
+     "chair": {
+      "chair": 0,
+      "sofa": 4,
+      "bed": 0,
+      "table": 0
+     },
+     "sofa": {
+      "chair": 1,
+      "sofa": 0,
+      "bed": 0,
+      "table": 0
+     },
+     "bed": {
+      "chair": 0,
+      "sofa": 2,
+      "bed": 0,
+      "table": 0
+     },
+     "table": {
+      "chair": 0,
+      "sofa": 0,
+      "bed": 0,
+      "table": 0
+     }
+    }
+   },
+   "git_sha": "f05f524"
+  },
+  {
+   "run": "nano-r2",
+   "what": "same, second run (determinism)",
+   "model": "rf-detr-seg-nano",
+   "mask_AP": 0.3916,
+   "mask_AP50": 0.6163,
+   "mask_AP75": 0.3916,
+   "bbox_AP": 0.4842,
+   "mask_AP_per_class": {
+    "chair": 0.2648,
+    "sofa": 0.5447,
+    "bed": 0.5036,
+    "table": 0.2534
+   },
+   "at_0.35": {
+    "precision": 0.6827,
+    "recall": 0.5064,
+    "f1": 0.5815,
+    "macro_f1": 0.627,
+    "fp_per_image": 0.631,
+    "fn_per_image": 1.3231,
+    "tp": 710,
+    "fp": 330,
+    "fn": 692,
+    "recall_per_class": {
+     "chair": 0.4931,
+     "sofa": 0.6917,
+     "bed": 0.6585,
+     "table": 0.4367
+    },
+    "precision_per_class": {
+     "chair": 0.7254,
+     "sofa": 0.7981,
+     "bed": 0.75,
+     "table": 0.5292
+    },
+    "matched_mask_iou": 0.795,
+    "fp_wrong_class": 7,
+    "fp_duplicate_same_class": 9,
+    "fp_duplicate_cross_class": 0,
+    "fp_background": 314,
+    "fn_missed": 685,
+    "fn_misclassified": 7,
+    "confusion_det_vs_gt": {
+     "chair": {
+      "chair": 0,
+      "sofa": 4,
+      "bed": 0,
+      "table": 0
+     },
+     "sofa": {
+      "chair": 1,
+      "sofa": 0,
+      "bed": 0,
+      "table": 0
+     },
+     "bed": {
+      "chair": 0,
+      "sofa": 2,
+      "bed": 0,
+      "table": 0
+     },
+     "table": {
+      "chair": 0,
+      "sofa": 0,
+      "bed": 0,
+      "table": 0
+     }
+    }
+   },
+   "git_sha": "f05f524"
+  },
+  {
+   "run": "nano-dedup-off",
+   "what": "suppression off",
+   "model": "rf-detr-seg-nano",
+   "mask_AP": 0.4046,
+   "mask_AP50": 0.6123,
+   "mask_AP75": 0.4162,
+   "bbox_AP": 0.5045,
+   "mask_AP_per_class": {
+    "chair": 0.2693,
+    "sofa": 0.5844,
+    "bed": 0.5144,
+    "table": 0.2502
+   },
+   "at_0.35": {
+    "precision": 0.645,
+    "recall": 0.5107,
+    "f1": 0.5701,
+    "macro_f1": 0.6019,
+    "fp_per_image": 0.7533,
+    "fn_per_image": 1.3117,
+    "tp": 716,
+    "fp": 394,
+    "fn": 686,
+    "recall_per_class": {
+     "chair": 0.4942,
+     "sofa": 0.725,
+     "bed": 0.6585,
+     "table": 0.4398
+    },
+    "precision_per_class": {
+     "chair": 0.7044,
+     "sofa": 0.6744,
+     "bed": 0.6585,
+     "table": 0.5034
+    },
+    "matched_mask_iou": 0.7979,
+    "fp_wrong_class": 7,
+    "fp_duplicate_same_class": 48,
+    "fp_duplicate_cross_class": 15,
+    "fp_background": 324,
+    "fn_missed": 679,
+    "fn_misclassified": 7,
+    "confusion_det_vs_gt": {
+     "chair": {
+      "chair": 0,
+      "sofa": 2,
+      "bed": 0,
+      "table": 0
+     },
+     "sofa": {
+      "chair": 3,
+      "sofa": 0,
+      "bed": 0,
+      "table": 0
+     },
+     "bed": {
+      "chair": 0,
+      "sofa": 2,
+      "bed": 0,
+      "table": 0
+     },
+     "table": {
+      "chair": 0,
+      "sofa": 0,
+      "bed": 0,
+      "table": 0
+     }
+    }
+   },
+   "git_sha": "f05f524"
+  },
+  {
+   "run": "nano-dedup-0.5",
+   "what": "suppression at mask IoU 0.5",
+   "model": "rf-detr-seg-nano",
+   "mask_AP": 0.3866,
+   "mask_AP50": 0.6144,
+   "mask_AP75": 0.385,
+   "bbox_AP": 0.4832,
+   "mask_AP_per_class": {
+    "chair": 0.2622,
+    "sofa": 0.5399,
+    "bed": 0.4952,
+    "table": 0.2493
+   },
+   "at_0.35": {
+    "precision": 0.694,
+    "recall": 0.5064,
+    "f1": 0.5856,
+    "macro_f1": 0.6334,
+    "fp_per_image": 0.5985,
+    "fn_per_image": 1.3231,
+    "tp": 710,
+    "fp": 313,
+    "fn": 692,
+    "recall_per_class": {
+     "chair": 0.4931,
+     "sofa": 0.6917,
+     "bed": 0.6585,
+     "table": 0.4367
+    },
+    "precision_per_class": {
+     "chair": 0.7354,
+     "sofa": 0.8218,
+     "bed": 0.7714,
+     "table": 0.537
+    },
+    "matched_mask_iou": 0.7936,
+    "fp_wrong_class": 7,
+    "fp_duplicate_same_class": 1,
+    "fp_duplicate_cross_class": 0,
+    "fp_background": 305,
+    "fn_missed": 685,
+    "fn_misclassified": 7,
+    "confusion_det_vs_gt": {
+     "chair": {
+      "chair": 0,
+      "sofa": 4,
+      "bed": 0,
+      "table": 0
+     },
+     "sofa": {
+      "chair": 1,
+      "sofa": 0,
+      "bed": 0,
+      "table": 0
+     },
+     "bed": {
+      "chair": 0,
+      "sofa": 2,
+      "bed": 0,
+      "table": 0
+     },
+     "table": {
+      "chair": 0,
+      "sofa": 0,
+      "bed": 0,
+      "table": 0
+     }
+    }
+   },
+   "git_sha": "f05f524"
+  },
+  {
+   "run": "nano-dedup-0.8",
+   "what": "suppression at mask IoU 0.8",
+   "model": "rf-detr-seg-nano",
+   "mask_AP": 0.3975,
+   "mask_AP50": 0.6103,
+   "mask_AP75": 0.4082,
+   "bbox_AP": 0.4921,
+   "mask_AP_per_class": {
+    "chair": 0.2676,
+    "sofa": 0.5501,
+    "bed": 0.518,
+    "table": 0.2541
+   },
+   "at_0.35": {
+    "precision": 0.6654,
+    "recall": 0.5078,
+    "f1": 0.5761,
+    "macro_f1": 0.6147,
+    "fp_per_image": 0.6845,
+    "fn_per_image": 1.3193,
+    "tp": 712,
+    "fp": 358,
+    "fn": 690,
+    "recall_per_class": {
+     "chair": 0.4942,
+     "sofa": 0.6917,
+     "bed": 0.6585,
+     "table": 0.4398
+    },
+    "precision_per_class": {
+     "chair": 0.7126,
+     "sofa": 0.7685,
+     "bed": 0.6835,
+     "table": 0.5196
+    },
+    "matched_mask_iou": 0.797,
+    "fp_wrong_class": 7,
+    "fp_duplicate_same_class": 34,
+    "fp_duplicate_cross_class": 0,
+    "fp_background": 317,
+    "fn_missed": 683,
+    "fn_misclassified": 7,
+    "confusion_det_vs_gt": {
+     "chair": {
+      "chair": 0,
+      "sofa": 4,
+      "bed": 0,
+      "table": 0
+     },
+     "sofa": {
+      "chair": 1,
+      "sofa": 0,
+      "bed": 0,
+      "table": 0
+     },
+     "bed": {
+      "chair": 0,
+      "sofa": 2,
+      "bed": 0,
+      "table": 0
+     },
+     "table": {
+      "chair": 0,
+      "sofa": 0,
+      "bed": 0,
+      "table": 0
+     }
+    }
+   },
+   "git_sha": "f05f524"
+  },
+  {
+   "run": "nano-aa",
+   "what": "antialiased resize",
+   "model": "rf-detr-seg-nano",
+   "mask_AP": 0.3847,
+   "mask_AP50": 0.6089,
+   "mask_AP75": 0.3869,
+   "bbox_AP": 0.4818,
+   "mask_AP_per_class": {
+    "chair": 0.2631,
+    "sofa": 0.5292,
+    "bed": 0.4924,
+    "table": 0.2543
+   },
+   "at_0.35": {
+    "precision": 0.6928,
+    "recall": 0.51,
+    "f1": 0.5875,
+    "macro_f1": 0.6232,
+    "fp_per_image": 0.6061,
+    "fn_per_image": 1.3136,
+    "tp": 715,
+    "fp": 317,
+    "fn": 687,
+    "recall_per_class": {
+     "chair": 0.5069,
+     "sofa": 0.6917,
+     "bed": 0.6098,
+     "table": 0.4277
+    },
+    "precision_per_class": {
+     "chair": 0.7432,
+     "sofa": 0.8137,
+     "bed": 0.7463,
+     "table": 0.524
+    },
+    "matched_mask_iou": 0.7955,
+    "fp_wrong_class": 12,
+    "fp_duplicate_same_class": 9,
+    "fp_duplicate_cross_class": 0,
+    "fp_background": 296,
+    "fn_missed": 676,
+    "fn_misclassified": 11,
+    "confusion_det_vs_gt": {
+     "chair": {
+      "chair": 0,
+      "sofa": 4,
+      "bed": 1,
+      "table": 0
+     },
+     "sofa": {
+      "chair": 2,
+      "sofa": 0,
+      "bed": 2,
+      "table": 0
+     },
+     "bed": {
+      "chair": 0,
+      "sofa": 3,
+      "bed": 0,
+      "table": 0
+     },
+     "table": {
+      "chair": 0,
+      "sofa": 0,
+      "bed": 0,
+      "table": 0
+     }
+    }
+   },
+   "git_sha": "f05f524"
+  },
+  {
+   "run": "small-aa",
+   "what": "Small, antialiased resize",
+   "model": "rf-detr-seg-small",
+   "mask_AP": 0.4056,
+   "mask_AP50": 0.634,
+   "mask_AP75": 0.4141,
+   "bbox_AP": 0.5004,
+   "mask_AP_per_class": {
+    "chair": 0.2949,
+    "sofa": 0.5418,
+    "bed": 0.5134,
+    "table": 0.2722
+   },
+   "at_0.35": {
+    "precision": 0.7024,
+    "recall": 0.5471,
+    "f1": 0.6151,
+    "macro_f1": 0.6388,
+    "fp_per_image": 0.6214,
+    "fn_per_image": 1.2141,
+    "tp": 767,
+    "fp": 325,
+    "fn": 635,
+    "recall_per_class": {
+     "chair": 0.5565,
+     "sofa": 0.6917,
+     "bed": 0.6341,
+     "table": 0.4488
+    },
+    "precision_per_class": {
+     "chair": 0.7385,
+     "sofa": 0.8058,
+     "bed": 0.7222,
+     "table": 0.5665
+    },
+    "matched_mask_iou": 0.7973,
+    "fp_wrong_class": 9,
+    "fp_duplicate_same_class": 4,
+    "fp_duplicate_cross_class": 0,
+    "fp_background": 312,
+    "fn_missed": 626,
+    "fn_misclassified": 9,
+    "confusion_det_vs_gt": {
+     "chair": {
+      "chair": 0,
+      "sofa": 4,
+      "bed": 0,
+      "table": 1
+     },
+     "sofa": {
+      "chair": 2,
+      "sofa": 0,
+      "bed": 1,
+      "table": 0
+     },
+     "bed": {
+      "chair": 0,
+      "sofa": 1,
+      "bed": 0,
+      "table": 0
+     },
+     "table": {
+      "chair": 0,
+      "sofa": 0,
+      "bed": 0,
+      "table": 0
+     }
+    }
+   },
+   "git_sha": "f05f524"
+  },
+  {
+   "run": "medium-aa",
+   "what": "Medium, antialiased resize",
+   "model": "rf-detr-seg-medium",
+   "mask_AP": 0.4193,
+   "mask_AP50": 0.6528,
+   "mask_AP75": 0.4258,
+   "bbox_AP": 0.5265,
+   "mask_AP_per_class": {
+    "chair": 0.3142,
+    "sofa": 0.5669,
+    "bed": 0.5243,
+    "table": 0.2718
+   },
+   "at_0.35": {
+    "precision": 0.7119,
+    "recall": 0.5571,
+    "f1": 0.6251,
+    "macro_f1": 0.6601,
+    "fp_per_image": 0.6042,
+    "fn_per_image": 1.1874,
+    "tp": 781,
+    "fp": 316,
+    "fn": 621,
+    "recall_per_class": {
+     "chair": 0.5565,
+     "sofa": 0.7167,
+     "bed": 0.6707,
+     "table": 0.4729
+    },
+    "precision_per_class": {
+     "chair": 0.75,
+     "sofa": 0.8269,
+     "bed": 0.7746,
+     "table": 0.5647
+    },
+    "matched_mask_iou": 0.7989,
+    "fp_wrong_class": 10,
+    "fp_duplicate_same_class": 4,
+    "fp_duplicate_cross_class": 0,
+    "fp_background": 302,
+    "fn_missed": 612,
+    "fn_misclassified": 9,
+    "confusion_det_vs_gt": {
+     "chair": {
+      "chair": 0,
+      "sofa": 3,
+      "bed": 1,
+      "table": 0
+     },
+     "sofa": {
+      "chair": 2,
+      "sofa": 0,
+      "bed": 1,
+      "table": 0
+     },
+     "bed": {
+      "chair": 0,
+      "sofa": 2,
+      "bed": 0,
+      "table": 0
+     },
+     "table": {
+      "chair": 1,
+      "sofa": 0,
+      "bed": 0,
+      "table": 0
+     }
+    }
+   },
+   "git_sha": "f05f524"
+  },
+  {
+   "run": "large-aa",
+   "what": "Large, antialiased resize",
+   "model": "rf-detr-seg-large",
+   "mask_AP": 0.4273,
+   "mask_AP50": 0.6587,
+   "mask_AP75": 0.4385,
+   "bbox_AP": 0.5279,
+   "mask_AP_per_class": {
+    "chair": 0.3283,
+    "sofa": 0.5605,
+    "bed": 0.547,
+    "table": 0.2733
+   },
+   "at_0.35": {
+    "precision": 0.7343,
+    "recall": 0.5164,
+    "f1": 0.6064,
+    "macro_f1": 0.6421,
+    "fp_per_image": 0.501,
+    "fn_per_image": 1.2964,
+    "tp": 724,
+    "fp": 262,
+    "fn": 678,
+    "recall_per_class": {
+     "chair": 0.5242,
+     "sofa": 0.6667,
+     "bed": 0.6585,
+     "table": 0.4066
+    },
+    "precision_per_class": {
+     "chair": 0.7818,
+     "sofa": 0.8333,
+     "bed": 0.8182,
+     "table": 0.5579
+    },
+    "matched_mask_iou": 0.8108,
+    "fp_wrong_class": 9,
+    "fp_duplicate_same_class": 5,
+    "fp_duplicate_cross_class": 0,
+    "fp_background": 248,
+    "fn_missed": 670,
+    "fn_misclassified": 8,
+    "confusion_det_vs_gt": {
+     "chair": {
+      "chair": 0,
+      "sofa": 3,
+      "bed": 1,
+      "table": 0
+     },
+     "sofa": {
+      "chair": 2,
+      "sofa": 0,
+      "bed": 0,
+      "table": 0
+     },
+     "bed": {
+      "chair": 0,
+      "sofa": 2,
+      "bed": 0,
+      "table": 0
+     },
+     "table": {
+      "chair": 1,
+      "sofa": 0,
+      "bed": 0,
+      "table": 0
+     }
+    }
+   },
+   "git_sha": "f05f524"
+  },
+  {
+   "run": "medium-r504",
+   "what": "Medium at input 504 instead of 432",
+   "model": "rf-detr-seg-medium",
+   "mask_AP": 0.429,
+   "mask_AP50": 0.6612,
+   "mask_AP75": 0.4386,
+   "bbox_AP": 0.5217,
+   "mask_AP_per_class": {
+    "chair": 0.3248,
+    "sofa": 0.5679,
+    "bed": 0.5485,
+    "table": 0.2747
+   },
+   "at_0.35": {
+    "precision": 0.6986,
+    "recall": 0.5521,
+    "f1": 0.6167,
+    "macro_f1": 0.6525,
+    "fp_per_image": 0.6386,
+    "fn_per_image": 1.2008,
+    "tp": 774,
+    "fp": 334,
+    "fn": 628,
+    "recall_per_class": {
+     "chair": 0.5565,
+     "sofa": 0.7083,
+     "bed": 0.6829,
+     "table": 0.4518
+    },
+    "precision_per_class": {
+     "chair": 0.7352,
+     "sofa": 0.8173,
+     "bed": 0.7671,
+     "table": 0.5474
+    },
+    "matched_mask_iou": 0.8062,
+    "fp_wrong_class": 10,
+    "fp_duplicate_same_class": 7,
+    "fp_duplicate_cross_class": 0,
+    "fp_background": 317,
+    "fn_missed": 618,
+    "fn_misclassified": 10,
+    "confusion_det_vs_gt": {
+     "chair": {
+      "chair": 0,
+      "sofa": 3,
+      "bed": 1,
+      "table": 1
+     },
+     "sofa": {
+      "chair": 2,
+      "sofa": 0,
+      "bed": 1,
+      "table": 0
+     },
+     "bed": {
+      "chair": 0,
+      "sofa": 1,
+      "bed": 0,
+      "table": 0
+     },
+     "table": {
+      "chair": 1,
+      "sofa": 0,
+      "bed": 0,
+      "table": 0
+     }
+    }
+   },
+   "git_sha": "e6ad19a"
+  },
+  {
+   "run": "medium-tta",
+   "what": "Medium with horizontal-flip TTA (commit 090e2e6, reverted)",
+   "model": "rf-detr-seg-medium",
+   "mask_AP": 0.4173,
+   "mask_AP50": 0.6456,
+   "mask_AP75": 0.4251,
+   "bbox_AP": 0.5158,
+   "mask_AP_per_class": {
+    "chair": 0.3148,
+    "sofa": 0.5562,
+    "bed": 0.528,
+    "table": 0.2701
+   },
+   "at_0.35": {
+    "precision": 0.7481,
+    "recall": 0.4936,
+    "f1": 0.5948,
+    "macro_f1": 0.6321,
+    "fp_per_image": 0.4455,
+    "fn_per_image": 1.3576,
+    "tp": 692,
+    "fp": 233,
+    "fn": 710,
+    "recall_per_class": {
+     "chair": 0.4919,
+     "sofa": 0.675,
+     "bed": 0.5732,
+     "table": 0.4127
+    },
+    "precision_per_class": {
+     "chair": 0.7806,
+     "sofa": 0.8526,
+     "bed": 0.8393,
+     "table": 0.6035
+    },
+    "matched_mask_iou": 0.8101,
+    "fp_wrong_class": 11,
+    "fp_duplicate_same_class": 3,
+    "fp_duplicate_cross_class": 0,
+    "fp_background": 219,
+    "fn_missed": 700,
+    "fn_misclassified": 10,
+    "confusion_det_vs_gt": {
+     "chair": {
+      "chair": 0,
+      "sofa": 4,
+      "bed": 1,
+      "table": 0
+     },
+     "sofa": {
+      "chair": 4,
+      "sofa": 0,
+      "bed": 2,
+      "table": 0
+     },
+     "bed": {
+      "chair": 0,
+      "sofa": 0,
+      "bed": 0,
+      "table": 0
+     },
+     "table": {
+      "chair": 0,
+      "sofa": 0,
+      "bed": 0,
+      "table": 0
+     }
+    }
+   },
+   "git_sha": "wip-tta"
+  }
+ ],
+ "tta_threshold_rule_result": {
+  "chosen": null
+ },
+ "medium_r504": {
+  "rule_threshold": "0.36",
+  "at_rule_threshold": {
+   "precision": 0.7137,
+   "recall": 0.5335,
+   "f1": 0.6106,
+   "macro_f1": 0.6447,
+   "fp_per_image": 0.5736,
+   "fn_per_image": 1.2505,
+   "tp": 748,
+   "fp": 300,
+   "fn": 654,
+   "recall_per_class": {
+    "chair": 0.5426,
+    "sofa": 0.6833,
+    "bed": 0.6585,
+    "table": 0.4247
+   },
+   "precision_per_class": {
+    "chair": 0.7476,
+    "sofa": 0.82,
+    "bed": 0.7941,
+    "table": 0.564
+   },
+   "matched_mask_iou": 0.8082,
+   "fp_wrong_class": 9,
+   "fp_duplicate_same_class": 5,
+   "fp_duplicate_cross_class": 0,
+   "fp_background": 286,
+   "fn_missed": 645,
+   "fn_misclassified": 9,
+   "confusion_det_vs_gt": {
+    "chair": {
+     "chair": 0,
+     "sofa": 3,
+     "bed": 1,
+     "table": 1
+    },
+    "sofa": {
+     "chair": 2,
+     "sofa": 0,
+     "bed": 1,
+     "table": 0
+    },
+    "bed": {
+     "chair": 0,
+     "sofa": 0,
+     "bed": 0,
+     "table": 0
+    },
+    "table": {
+     "chair": 1,
+     "sofa": 0,
+     "bed": 0,
+     "table": 0
+    }
+   }
+  },
+  "mask_AP_diff_vs_medium_ci95": [
+   -0.003,
+   0.0153
+  ]
+ },
+ "numeric_noise_medium_tf32_off_vs_on": {
+  "mask_AP_diff_ci95": [
+   -0.0099,
+   -0.0001
+  ],
+  "note": "TF32 on/off is a pure numeric change; its AP shift (-0.5 points) sits at the edge of the image bootstrap interval, so the bootstrap does not cover numeric noise and differences under about 0.5 points are not treated as real"
+ },
+ "gpu_precision_and_batching_medium": [
+  {
+   "run": "medium-tf32off",
+   "what": "fp32, TF32 off (true fp32)",
+   "precision": "fp32",
+   "tf32": {
+    "float32_matmul_precision": "highest",
+    "matmul_allow_tf32": false,
+    "cudnn_allow_tf32": false
+   },
+   "batch": 1,
+   "mask_AP": 0.4171,
+   "mask_AP50": 0.6471,
+   "mask_AP75": 0.4291,
+   "bbox_AP": 0.5188,
+   "mask_AP_per_class": {
+    "chair": 0.3165,
+    "sofa": 0.5581,
+    "bed": 0.522,
+    "table": 0.272
+   },
+   "at_0.35": {
+    "precision": 0.7099,
+    "recall": 0.5549,
+    "f1": 0.6229,
+    "macro_f1": 0.659,
+    "fp_per_image": 0.608,
+    "fn_per_image": 1.1931,
+    "tp": 778,
+    "fp": 318,
+    "fn": 624,
+    "recall_per_class": {
+     "chair": 0.5472,
+     "sofa": 0.725,
+     "bed": 0.6829,
+     "table": 0.4819
+    },
+    "precision_per_class": {
+     "chair": 0.754,
+     "sofa": 0.7982,
+     "bed": 0.7671,
+     "table": 0.5634
+    },
+    "matched_mask_iou": 0.8019,
+    "fp_wrong_class": 9,
+    "fp_duplicate_same_class": 7,
+    "fp_duplicate_cross_class": 0,
+    "fp_background": 302,
+    "fn_missed": 615,
+    "fn_misclassified": 9
+   },
+   "parity_vs_worker_default": {
+    "images_with_equal_count": 470,
+    "matched_pairs": 1085,
+    "unmatched_detections": 53,
+    "mean_mask_iou": 0.9902,
+    "min_mask_iou": 0.2053,
+    "mean_box_iou": 0.9915,
+    "median_score_abs_diff": 0.00373,
+    "p95_score_abs_diff": 0.04066,
+    "max_score_abs_diff": 0.16793
+   },
+   "parity_vs_true_fp32": null,
+   "latency_at_0.35": {
+    "p50_ms": 12.07,
+    "p95_ms": 15.39,
+    "max_ms": 33.57,
+    "images": 523,
+    "device": "cuda",
+    "batch": 1,
+    "vram_mib": {
+     "max_allocated": 208.2,
+     "max_reserved": 406.0
+    },
+    "peak_rss_mib": 2413.2,
+    "threshold": 0.35,
+    "git_sha": "844fcea"
+   },
+   "vram_mib_at_0.05": {
+    "max_allocated": 287.2,
+    "max_reserved": 668.0
+   }
+  },
+  {
+   "run": "medium",
+   "what": "fp32 weights, TF32 matmul (worker default)",
+   "precision": "fp32",
+   "tf32": {
+    "float32_matmul_precision": "high",
+    "matmul_allow_tf32": true,
+    "cudnn_allow_tf32": true
+   },
+   "batch": 1,
+   "mask_AP": 0.4218,
+   "mask_AP50": 0.6537,
+   "mask_AP75": 0.4355,
+   "bbox_AP": 0.5176,
+   "mask_AP_per_class": {
+    "chair": 0.3167,
+    "sofa": 0.5638,
+    "bed": 0.535,
+    "table": 0.2718
+   },
+   "at_0.35": {
+    "precision": 0.7085,
+    "recall": 0.5514,
+    "f1": 0.6201,
+    "macro_f1": 0.658,
+    "fp_per_image": 0.608,
+    "fn_per_image": 1.2027,
+    "tp": 773,
+    "fp": 318,
+    "fn": 629,
+    "recall_per_class": {
+     "chair": 0.5449,
+     "sofa": 0.725,
+     "bed": 0.6707,
+     "table": 0.4759
+    },
+    "precision_per_class": {
+     "chair": 0.7472,
+     "sofa": 0.8131,
+     "bed": 0.7746,
+     "table": 0.5643
+    },
+    "matched_mask_iou": 0.8017,
+    "fp_wrong_class": 8,
+    "fp_duplicate_same_class": 8,
+    "fp_duplicate_cross_class": 0,
+    "fp_background": 302,
+    "fn_missed": 621,
+    "fn_misclassified": 8
+   },
+   "parity_vs_worker_default": null,
+   "parity_vs_true_fp32": {
+    "images_with_equal_count": 470,
+    "matched_pairs": 1085,
+    "unmatched_detections": 53,
+    "mean_mask_iou": 0.9902,
+    "min_mask_iou": 0.2053,
+    "mean_box_iou": 0.9915,
+    "median_score_abs_diff": 0.00373,
+    "p95_score_abs_diff": 0.04066,
+    "max_score_abs_diff": 0.16793
+   },
+   "latency_at_0.35": {
+    "p50_ms": 11.81,
+    "p95_ms": 15.07,
+    "max_ms": 34.87,
+    "images": 523,
+    "device": "cuda",
+    "batch": 1,
+    "vram_mib": {
+     "max_allocated": 209.0,
+     "max_reserved": 374.0
+    },
+    "peak_rss_mib": 2356.7,
+    "threshold": 0.35,
+    "git_sha": "844fcea"
+   },
+   "vram_mib_at_0.05": {
+    "max_allocated": 287.2,
+    "max_reserved": 712.0
+   }
+  },
+  {
+   "run": "medium-fp16",
+   "what": "fp16 snapshot (rfdetr inference(dtype=float16))",
+   "precision": "fp16",
+   "tf32": {
+    "float32_matmul_precision": "high",
+    "matmul_allow_tf32": true,
+    "cudnn_allow_tf32": true
+   },
+   "batch": 1,
+   "mask_AP": 0.4205,
+   "mask_AP50": 0.6528,
+   "mask_AP75": 0.4308,
+   "bbox_AP": 0.5161,
+   "mask_AP_per_class": {
+    "chair": 0.3175,
+    "sofa": 0.5607,
+    "bed": 0.5241,
+    "table": 0.2798
+   },
+   "at_0.35": {
+    "precision": 0.713,
+    "recall": 0.5599,
+    "f1": 0.6272,
+    "macro_f1": 0.6603,
+    "fp_per_image": 0.6042,
+    "fn_per_image": 1.1797,
+    "tp": 785,
+    "fp": 316,
+    "fn": 617,
+    "recall_per_class": {
+     "chair": 0.5438,
+     "sofa": 0.7333,
+     "bed": 0.6585,
+     "table": 0.5151
+    },
+    "precision_per_class": {
+     "chair": 0.7601,
+     "sofa": 0.8148,
+     "bed": 0.7297,
+     "table": 0.5738
+    },
+    "matched_mask_iou": 0.8004,
+    "fp_wrong_class": 9,
+    "fp_duplicate_same_class": 6,
+    "fp_duplicate_cross_class": 0,
+    "fp_background": 301,
+    "fn_missed": 608,
+    "fn_misclassified": 9
+   },
+   "parity_vs_worker_default": {
+    "images_with_equal_count": 455,
+    "matched_pairs": 1079,
+    "unmatched_detections": 70,
+    "mean_mask_iou": 0.9876,
+    "min_mask_iou": 0.1957,
+    "mean_box_iou": 0.9849,
+    "median_score_abs_diff": 0.0067,
+    "p95_score_abs_diff": 0.05247,
+    "max_score_abs_diff": 0.19198
+   },
+   "parity_vs_true_fp32": {
+    "images_with_equal_count": 451,
+    "matched_pairs": 1079,
+    "unmatched_detections": 75,
+    "mean_mask_iou": 0.9876,
+    "min_mask_iou": 0.5916,
+    "mean_box_iou": 0.9845,
+    "median_score_abs_diff": 0.00681,
+    "p95_score_abs_diff": 0.05099,
+    "max_score_abs_diff": 0.19498
+   },
+   "latency_at_0.35": {
+    "p50_ms": 10.02,
+    "p95_ms": 13.34,
+    "max_ms": 30.04,
+    "images": 523,
+    "device": "cuda",
+    "batch": 1,
+    "vram_mib": {
+     "max_allocated": 112.6,
+     "max_reserved": 192.0
+    },
+    "peak_rss_mib": 2698.5,
+    "threshold": 0.35,
+    "git_sha": "844fcea"
+   },
+   "vram_mib_at_0.05": {
+    "max_allocated": 185.1,
+    "max_reserved": 536.0
+   }
+  },
+  {
+   "run": "medium-bf16",
+   "what": "bf16 snapshot",
+   "precision": "bf16",
+   "tf32": {
+    "float32_matmul_precision": "high",
+    "matmul_allow_tf32": true,
+    "cudnn_allow_tf32": true
+   },
+   "batch": 1,
+   "mask_AP": 0.4221,
+   "mask_AP50": 0.6545,
+   "mask_AP75": 0.4303,
+   "bbox_AP": 0.5167,
+   "mask_AP_per_class": {
+    "chair": 0.3149,
+    "sofa": 0.5651,
+    "bed": 0.5344,
+    "table": 0.2739
+   },
+   "at_0.35": {
+    "precision": 0.705,
+    "recall": 0.5592,
+    "f1": 0.6237,
+    "macro_f1": 0.6541,
+    "fp_per_image": 0.6272,
+    "fn_per_image": 1.1816,
+    "tp": 784,
+    "fp": 328,
+    "fn": 618,
+    "recall_per_class": {
+     "chair": 0.553,
+     "sofa": 0.7167,
+     "bed": 0.6829,
+     "table": 0.488
+    },
+    "precision_per_class": {
+     "chair": 0.75,
+     "sofa": 0.789,
+     "bed": 0.7273,
+     "table": 0.5664
+    },
+    "matched_mask_iou": 0.8012,
+    "fp_wrong_class": 12,
+    "fp_duplicate_same_class": 8,
+    "fp_duplicate_cross_class": 0,
+    "fp_background": 308,
+    "fn_missed": 607,
+    "fn_misclassified": 11
+   },
+   "parity_vs_worker_default": {
+    "images_with_equal_count": 422,
+    "matched_pairs": 1059,
+    "unmatched_detections": 121,
+    "mean_mask_iou": 0.9773,
+    "min_mask_iou": 0.0647,
+    "mean_box_iou": 0.9492,
+    "median_score_abs_diff": 0.01134,
+    "p95_score_abs_diff": 0.07429,
+    "max_score_abs_diff": 0.18013
+   },
+   "parity_vs_true_fp32": {
+    "images_with_equal_count": 417,
+    "matched_pairs": 1057,
+    "unmatched_detections": 130,
+    "mean_mask_iou": 0.978,
+    "min_mask_iou": 0.0651,
+    "mean_box_iou": 0.9504,
+    "median_score_abs_diff": 0.01211,
+    "p95_score_abs_diff": 0.07358,
+    "max_score_abs_diff": 0.18953
+   },
+   "latency_at_0.35": null,
+   "vram_mib_at_0.05": {
+    "max_allocated": 185.1,
+    "max_reserved": 536.0
+   }
+  },
+  {
+   "run": "medium-amp-fp16",
+   "what": "fp32 weights under autocast fp16",
+   "precision": "amp-fp16",
+   "tf32": {
+    "float32_matmul_precision": "high",
+    "matmul_allow_tf32": true,
+    "cudnn_allow_tf32": true
+   },
+   "batch": 1,
+   "mask_AP": 0.4203,
+   "mask_AP50": 0.6559,
+   "mask_AP75": 0.4276,
+   "bbox_AP": 0.5169,
+   "mask_AP_per_class": {
+    "chair": 0.3167,
+    "sofa": 0.5596,
+    "bed": 0.5289,
+    "table": 0.2758
+   },
+   "at_0.35": {
+    "precision": 0.7135,
+    "recall": 0.5542,
+    "f1": 0.6238,
+    "macro_f1": 0.6627,
+    "fp_per_image": 0.5966,
+    "fn_per_image": 1.195,
+    "tp": 777,
+    "fp": 312,
+    "fn": 625,
+    "recall_per_class": {
+     "chair": 0.5449,
+     "sofa": 0.7333,
+     "bed": 0.6829,
+     "table": 0.4819
+    },
+    "precision_per_class": {
+     "chair": 0.7508,
+     "sofa": 0.8148,
+     "bed": 0.7671,
+     "table": 0.5755
+    },
+    "matched_mask_iou": 0.8013,
+    "fp_wrong_class": 8,
+    "fp_duplicate_same_class": 6,
+    "fp_duplicate_cross_class": 0,
+    "fp_background": 298,
+    "fn_missed": 618,
+    "fn_misclassified": 7
+   },
+   "parity_vs_worker_default": {
+    "images_with_equal_count": 469,
+    "matched_pairs": 1079,
+    "unmatched_detections": 59,
+    "mean_mask_iou": 0.9882,
+    "min_mask_iou": 0.1935,
+    "mean_box_iou": 0.9873,
+    "median_score_abs_diff": 0.00554,
+    "p95_score_abs_diff": 0.05092,
+    "max_score_abs_diff": 0.23286
+   },
+   "parity_vs_true_fp32": {
+    "images_with_equal_count": 460,
+    "matched_pairs": 1076,
+    "unmatched_detections": 70,
+    "mean_mask_iou": 0.9873,
+    "min_mask_iou": 0.2049,
+    "mean_box_iou": 0.9862,
+    "median_score_abs_diff": 0.0057,
+    "p95_score_abs_diff": 0.0455,
+    "max_score_abs_diff": 0.24227
+   },
+   "latency_at_0.35": {
+    "p50_ms": 14.33,
+    "p95_ms": 17.69,
+    "max_ms": 38.7,
+    "images": 523,
+    "device": "cuda",
+    "batch": 1,
+    "vram_mib": {
+     "max_allocated": 212.0,
+     "max_reserved": 374.0
+    },
+    "peak_rss_mib": 2557.2,
+    "threshold": 0.35,
+    "git_sha": "844fcea"
+   },
+   "vram_mib_at_0.05": {
+    "max_allocated": 287.0,
+    "max_reserved": 692.0
+   }
+  },
+  {
+   "run": "medium-amp-bf16",
+   "what": "fp32 weights under autocast bf16",
+   "precision": "amp-bf16",
+   "tf32": {
+    "float32_matmul_precision": "high",
+    "matmul_allow_tf32": true,
+    "cudnn_allow_tf32": true
+   },
+   "batch": 1,
+   "mask_AP": 0.4179,
+   "mask_AP50": 0.6475,
+   "mask_AP75": 0.4264,
+   "bbox_AP": 0.5201,
+   "mask_AP_per_class": {
+    "chair": 0.3164,
+    "sofa": 0.5566,
+    "bed": 0.5264,
+    "table": 0.2721
+   },
+   "at_0.35": {
+    "precision": 0.7055,
+    "recall": 0.5535,
+    "f1": 0.6203,
+    "macro_f1": 0.6535,
+    "fp_per_image": 0.6195,
+    "fn_per_image": 1.1969,
+    "tp": 776,
+    "fp": 324,
+    "fn": 626,
+    "recall_per_class": {
+     "chair": 0.5495,
+     "sofa": 0.725,
+     "bed": 0.6585,
+     "table": 0.4759
+    },
+    "precision_per_class": {
+     "chair": 0.7512,
+     "sofa": 0.8131,
+     "bed": 0.75,
+     "table": 0.5524
+    },
+    "matched_mask_iou": 0.8012,
+    "fp_wrong_class": 10,
+    "fp_duplicate_same_class": 5,
+    "fp_duplicate_cross_class": 0,
+    "fp_background": 309,
+    "fn_missed": 617,
+    "fn_misclassified": 9
+   },
+   "parity_vs_worker_default": {
+    "images_with_equal_count": 431,
+    "matched_pairs": 1061,
+    "unmatched_detections": 106,
+    "mean_mask_iou": 0.9799,
+    "min_mask_iou": 0.1765,
+    "mean_box_iou": 0.9788,
+    "median_score_abs_diff": 0.01027,
+    "p95_score_abs_diff": 0.06603,
+    "max_score_abs_diff": 0.25198
+   },
+   "parity_vs_true_fp32": {
+    "images_with_equal_count": 429,
+    "matched_pairs": 1063,
+    "unmatched_detections": 107,
+    "mean_mask_iou": 0.9803,
+    "min_mask_iou": 0.1773,
+    "mean_box_iou": 0.9795,
+    "median_score_abs_diff": 0.00975,
+    "p95_score_abs_diff": 0.0678,
+    "max_score_abs_diff": 0.2374
+   },
+   "latency_at_0.35": null,
+   "vram_mib_at_0.05": {
+    "max_allocated": 287.0,
+    "max_reserved": 692.0
+   }
+  },
+  {
+   "run": "medium-b2",
+   "what": "fp32/TF32, 2 images per forward",
+   "precision": "fp32",
+   "tf32": {
+    "float32_matmul_precision": "high",
+    "matmul_allow_tf32": true,
+    "cudnn_allow_tf32": true
+   },
+   "batch": 2,
+   "mask_AP": 0.4217,
+   "mask_AP50": 0.6536,
+   "mask_AP75": 0.4355,
+   "bbox_AP": 0.5175,
+   "mask_AP_per_class": {
+    "chair": 0.3163,
+    "sofa": 0.5638,
+    "bed": 0.5349,
+    "table": 0.2718
+   },
+   "at_0.35": {
+    "precision": 0.7085,
+    "recall": 0.5514,
+    "f1": 0.6201,
+    "macro_f1": 0.658,
+    "fp_per_image": 0.608,
+    "fn_per_image": 1.2027,
+    "tp": 773,
+    "fp": 318,
+    "fn": 629,
+    "recall_per_class": {
+     "chair": 0.5449,
+     "sofa": 0.725,
+     "bed": 0.6707,
+     "table": 0.4759
+    },
+    "precision_per_class": {
+     "chair": 0.7472,
+     "sofa": 0.8131,
+     "bed": 0.7746,
+     "table": 0.5643
+    },
+    "matched_mask_iou": 0.8017,
+    "fp_wrong_class": 8,
+    "fp_duplicate_same_class": 8,
+    "fp_duplicate_cross_class": 0,
+    "fp_background": 302,
+    "fn_missed": 621,
+    "fn_misclassified": 8
+   },
+   "parity_vs_worker_default": {
+    "images_with_equal_count": 519,
+    "matched_pairs": 1109,
+    "unmatched_detections": 0,
+    "mean_mask_iou": 0.9998,
+    "min_mask_iou": 0.9942,
+    "mean_box_iou": 0.9998,
+    "median_score_abs_diff": 9e-05,
+    "p95_score_abs_diff": 0.0006,
+    "max_score_abs_diff": 0.02556
+   },
+   "parity_vs_true_fp32": {
+    "images_with_equal_count": 470,
+    "matched_pairs": 1085,
+    "unmatched_detections": 53,
+    "mean_mask_iou": 0.9902,
+    "min_mask_iou": 0.2053,
+    "mean_box_iou": 0.9915,
+    "median_score_abs_diff": 0.00371,
+    "p95_score_abs_diff": 0.04056,
+    "max_score_abs_diff": 0.16813
+   },
+   "latency_at_0.35": {
+    "p50_ms": 7.8,
+    "p95_ms": 11.42,
+    "max_ms": 21.39,
+    "images": 262,
+    "device": "cuda",
+    "batch": 2,
+    "vram_mib": {
+     "max_allocated": 240.0,
+     "max_reserved": 462.0
+    },
+    "peak_rss_mib": 2401.5,
+    "threshold": 0.35,
+    "git_sha": "844fcea"
+   },
+   "vram_mib_at_0.05": {
+    "max_allocated": 357.7,
+    "max_reserved": 812.0
+   }
+  },
+  {
+   "run": "medium-b4",
+   "what": "fp32/TF32, 4 images per forward",
+   "precision": "fp32",
+   "tf32": {
+    "float32_matmul_precision": "high",
+    "matmul_allow_tf32": true,
+    "cudnn_allow_tf32": true
+   },
+   "batch": 4,
+   "mask_AP": 0.4173,
+   "mask_AP50": 0.6515,
+   "mask_AP75": 0.4306,
+   "bbox_AP": 0.5165,
+   "mask_AP_per_class": {
+    "chair": 0.316,
+    "sofa": 0.562,
+    "bed": 0.5204,
+    "table": 0.2707
+   },
+   "at_0.35": {
+    "precision": 0.7121,
+    "recall": 0.5556,
+    "f1": 0.6242,
+    "macro_f1": 0.6592,
+    "fp_per_image": 0.6023,
+    "fn_per_image": 1.1912,
+    "tp": 779,
+    "fp": 315,
+    "fn": 623,
+    "recall_per_class": {
+     "chair": 0.5472,
+     "sofa": 0.7333,
+     "bed": 0.6707,
+     "table": 0.4849
+    },
+    "precision_per_class": {
+     "chair": 0.754,
+     "sofa": 0.8073,
+     "bed": 0.7534,
+     "table": 0.5709
+    },
+    "matched_mask_iou": 0.8007,
+    "fp_wrong_class": 7,
+    "fp_duplicate_same_class": 8,
+    "fp_duplicate_cross_class": 0,
+    "fp_background": 300,
+    "fn_missed": 616,
+    "fn_misclassified": 7
+   },
+   "parity_vs_worker_default": {
+    "images_with_equal_count": 470,
+    "matched_pairs": 1083,
+    "unmatched_detections": 55,
+    "mean_mask_iou": 0.9914,
+    "min_mask_iou": 0.5926,
+    "mean_box_iou": 0.9912,
+    "median_score_abs_diff": 0.00437,
+    "p95_score_abs_diff": 0.03593,
+    "max_score_abs_diff": 0.17992
+   },
+   "parity_vs_true_fp32": {
+    "images_with_equal_count": 475,
+    "matched_pairs": 1089,
+    "unmatched_detections": 48,
+    "mean_mask_iou": 0.9921,
+    "min_mask_iou": 0.206,
+    "mean_box_iou": 0.9923,
+    "median_score_abs_diff": 0.00375,
+    "p95_score_abs_diff": 0.03605,
+    "max_score_abs_diff": 0.09944
+   },
+   "latency_at_0.35": {
+    "p50_ms": 5.95,
+    "p95_ms": 8.72,
+    "max_ms": 13.53,
+    "images": 131,
+    "device": "cuda",
+    "batch": 4,
+    "vram_mib": {
+     "max_allocated": 334.7,
+     "max_reserved": 594.0
+    },
+    "peak_rss_mib": 2481.8,
+    "threshold": 0.35,
+    "git_sha": "844fcea"
+   },
+   "vram_mib_at_0.05": {
+    "max_allocated": 476.0,
+    "max_reserved": 1160.0
+   }
+  }
+ ],
+ "depth_precision": {
+  "benchmark": "depth precision parity",
+  "model": "depth-anything-v2-metric-indoor-small",
+  "revision": "8078d68a9c75a972131914f6afd0c1723be0da7f",
+  "images": 60,
+  "split": "coco-indoor4-v1 val (first images)",
+  "reference": "fp32-tf32-off",
+  "git_sha": "844fcea",
+  "peak_rss_mib": 2748.2,
+  "environment": {
+   "torch": "2.15.0+cu134",
+   "torch_cuda": "13.4",
+   "gpu": "NVIDIA GeForce RTX 4090"
+  },
+  "scope": "numerical parity of depth maps between precisions; not depth accuracy (no ground truth)",
+  "modes": {
+   "fp32-tf32-off": {
+    "precision": "fp32",
+    "tf32": {
+     "float32_matmul_precision": "highest",
+     "matmul_allow_tf32": false,
+     "cudnn_allow_tf32": false
+    },
+    "rel_diff_vs_fp32": {
+     "median_of_image_medians": 0.0,
+     "max_of_image_medians": 0.0,
+     "median_of_image_p95": 0.0,
+     "max_pixel": 0.0,
+     "nonfinite_pixels": 0
+    },
+    "latency_ms_per_image": {
+     "n": 60,
+     "mean": 14.54,
+     "p50": 13.31,
+     "p95": 25.43,
+     "max": 36.14
+    },
+    "vram_mib": {
+     "max_allocated": 321.3,
+     "max_reserved": 604.0
+    }
+   },
+   "fp32-tf32-on": {
+    "precision": "fp32",
+    "tf32": {
+     "float32_matmul_precision": "high",
+     "matmul_allow_tf32": true,
+     "cudnn_allow_tf32": true
+    },
+    "rel_diff_vs_fp32": {
+     "median_of_image_medians": 0.00017,
+     "max_of_image_medians": 0.000824,
+     "median_of_image_p95": 0.000484,
+     "max_pixel": 0.020495,
+     "nonfinite_pixels": 0
+    },
+    "latency_ms_per_image": {
+     "n": 60,
+     "mean": 9.96,
+     "p50": 9.88,
+     "p95": 11.8,
+     "max": 40.53
+    },
+    "vram_mib": {
+     "max_allocated": 266.5,
+     "max_reserved": 528.0
+    }
+   },
+   "fp16": {
+    "precision": "fp16",
+    "tf32": {
+     "float32_matmul_precision": "high",
+     "matmul_allow_tf32": true,
+     "cudnn_allow_tf32": true
+    },
+    "rel_diff_vs_fp32": {
+     "median_of_image_medians": 0.000527,
+     "max_of_image_medians": 0.001388,
+     "median_of_image_p95": 0.001489,
+     "max_pixel": 0.021417,
+     "nonfinite_pixels": 0
+    },
+    "latency_ms_per_image": {
+     "n": 60,
+     "mean": 8.29,
+     "p50": 7.93,
+     "p95": 10.34,
+     "max": 18.45
+    },
+    "vram_mib": {
+     "max_allocated": 172.4,
+     "max_reserved": 248.0
+    }
+   },
+   "bf16": {
+    "precision": "bf16",
+    "tf32": {
+     "float32_matmul_precision": "high",
+     "matmul_allow_tf32": true,
+     "cudnn_allow_tf32": true
+    },
+    "rel_diff_vs_fp32": {
+     "median_of_image_medians": 0.005024,
+     "max_of_image_medians": 0.013155,
+     "median_of_image_p95": 0.0156,
+     "max_pixel": 0.187529,
+     "nonfinite_pixels": 0
+    },
+    "latency_ms_per_image": {
+     "n": 60,
+     "mean": 8.12,
+     "p50": 7.78,
+     "p95": 10.62,
+     "max": 14.43
+    },
+    "vram_mib": {
+     "max_allocated": 172.4,
+     "max_reserved": 248.0
+    }
+   },
+   "amp-fp16": {
+    "precision": "amp-fp16",
+    "tf32": {
+     "float32_matmul_precision": "high",
+     "matmul_allow_tf32": true,
+     "cudnn_allow_tf32": true
+    },
+    "rel_diff_vs_fp32": {
+     "median_of_image_medians": 0.00049,
+     "max_of_image_medians": 0.00118,
+     "median_of_image_p95": 0.001502,
+     "max_pixel": 0.015542,
+     "nonfinite_pixels": 0
+    },
+    "latency_ms_per_image": {
+     "n": 60,
+     "mean": 8.86,
+     "p50": 8.95,
+     "p95": 9.57,
+     "max": 10.07
+    },
+    "vram_mib": {
+     "max_allocated": 272.1,
+     "max_reserved": 356.0
+    }
+   },
+   "amp-bf16": {
+    "precision": "amp-bf16",
+    "tf32": {
+     "float32_matmul_precision": "high",
+     "matmul_allow_tf32": true,
+     "cudnn_allow_tf32": true
+    },
+    "rel_diff_vs_fp32": {
+     "median_of_image_medians": 0.004595,
+     "max_of_image_medians": 0.011226,
+     "median_of_image_p95": 0.014207,
+     "max_pixel": 0.210297,
+     "nonfinite_pixels": 0
+    },
+    "latency_ms_per_image": {
+     "n": 60,
+     "mean": 9.15,
+     "p50": 9.23,
+     "p95": 10.06,
+     "max": 10.82
+    },
+    "vram_mib": {
+     "max_allocated": 272.1,
+     "max_reserved": 356.0
+    }
+   }
+  }
+ },
+ "cpu_vs_cuda_parity_medium_50_val": {
+  "devices": [
+   "cpu",
+   "cuda"
+  ],
+  "threshold": 0.35,
+  "images": 50,
+  "images_with_equal_count": 45,
+  "matched_pairs": 123,
+  "unmatched_detections": 5,
+  "mean_mask_iou": 0.9928,
+  "min_mask_iou": 0.7675,
+  "mean_box_iou": 0.9922,
+  "median_score_abs_diff": 0.0058,
+  "p95_score_abs_diff": 0.05377,
+  "max_score_abs_diff": 0.10431
+ },
+ "determinism_nano_two_runs": {
+  "devices": [
+   "cuda",
+   "cuda"
+  ],
+  "threshold": 0.35,
+  "images": 520,
+  "images_with_equal_count": 520,
+  "matched_pairs": 1057,
+  "unmatched_detections": 0,
+  "mean_mask_iou": 1.0,
+  "min_mask_iou": 1.0,
+  "mean_box_iou": 1.0,
+  "median_score_abs_diff": 0.0,
+  "p95_score_abs_diff": 0.0,
+  "max_score_abs_diff": 0.0
+ },
+ "test": {
+  "test-nano": {
+   "model": "rf-detr-seg-nano",
+   "threshold": 0.35,
+   "mask_AP": 0.355,
+   "mask_AP50": 0.592,
+   "mask_AP75": 0.3468,
+   "bbox_AP": 0.4545,
+   "mask_AP_per_class": {
+    "chair": 0.2702,
+    "sofa": 0.4291,
+    "bed": 0.4775,
+    "table": 0.2433
+   },
+   "at_0.35": {
+    "precision": 0.677,
+    "recall": 0.5114,
+    "f1": 0.5827,
+    "macro_f1": 0.611,
+    "fp_per_image": 0.6914,
+    "fn_per_image": 1.3848,
+    "tp": 761,
+    "fp": 363,
+    "fn": 727,
+    "recall_per_class": {
+     "chair": 0.5238,
+     "sofa": 0.5887,
+     "bed": 0.6543,
+     "table": 0.4187
+    },
+    "precision_per_class": {
+     "chair": 0.7178,
+     "sofa": 0.7615,
+     "bed": 0.7681,
+     "table": 0.5296
+    },
+    "matched_mask_iou": 0.7864,
+    "fp_wrong_class": 16,
+    "fp_duplicate_same_class": 16,
+    "fp_duplicate_cross_class": 0,
+    "fp_background": 331,
+    "fn_missed": 711,
+    "fn_misclassified": 16,
+    "confusion_det_vs_gt": {
+     "chair": {
+      "chair": 0,
+      "sofa": 3,
+      "bed": 0,
+      "table": 0
+     },
+     "sofa": {
+      "chair": 9,
+      "sofa": 0,
+      "bed": 0,
+      "table": 0
+     },
+     "bed": {
+      "chair": 1,
+      "sofa": 2,
+      "bed": 0,
+      "table": 0
+     },
+     "table": {
+      "chair": 1,
+      "sofa": 0,
+      "bed": 0,
+      "table": 0
+     }
+    }
+   },
+   "images": 525,
+   "git_sha": "8b05ed1"
+  },
+  "test-medium": {
+   "model": "rf-detr-seg-medium",
+   "threshold": 0.35,
+   "mask_AP": 0.3777,
+   "mask_AP50": 0.6335,
+   "mask_AP75": 0.3664,
+   "bbox_AP": 0.491,
+   "mask_AP_per_class": {
+    "chair": 0.3226,
+    "sofa": 0.4512,
+    "bed": 0.4658,
+    "table": 0.2711
+   },
+   "at_0.35": {
+    "precision": 0.7254,
+    "recall": 0.5699,
+    "f1": 0.6383,
+    "macro_f1": 0.6534,
+    "fp_per_image": 0.6114,
+    "fn_per_image": 1.219,
+    "tp": 848,
+    "fp": 321,
+    "fn": 640,
+    "recall_per_class": {
+     "chair": 0.5936,
+     "sofa": 0.6241,
+     "bed": 0.7037,
+     "table": 0.4601
+    },
+    "precision_per_class": {
+     "chair": 0.7701,
+     "sofa": 0.7788,
+     "bed": 0.7703,
+     "table": 0.5839
+    },
+    "matched_mask_iou": 0.7894,
+    "fp_wrong_class": 12,
+    "fp_duplicate_same_class": 13,
+    "fp_duplicate_cross_class": 0,
+    "fp_background": 296,
+    "fn_missed": 628,
+    "fn_misclassified": 12,
+    "confusion_det_vs_gt": {
+     "chair": {
+      "chair": 0,
+      "sofa": 3,
+      "bed": 0,
+      "table": 0
+     },
+     "sofa": {
+      "chair": 7,
+      "sofa": 0,
+      "bed": 0,
+      "table": 0
+     },
+     "bed": {
+      "chair": 0,
+      "sofa": 2,
+      "bed": 0,
+      "table": 0
+     },
+     "table": {
+      "chair": 0,
+      "sofa": 0,
+      "bed": 0,
+      "table": 0
+     }
+    }
+   },
+   "images": 525,
+   "git_sha": "8b05ed1"
+  },
+  "mask_AP_diff_medium_minus_nano_ci95": [
+   0.0107,
+   0.0354
+  ]
+ }
+}

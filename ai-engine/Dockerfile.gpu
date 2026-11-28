@@ -1,0 +1,33 @@
+# CV worker for an NVIDIA GPU (built and run on the RTX 4090 server; needs the NVIDIA container runtime).
+# Differences from the CPU Dockerfile: CUDA torch wheels (gpu/requirements-cuda134.txt, hashed), the GPU profile as
+# defaults, and weights mounted read-only at /models instead of baked in (checked by sha256 before start).
+#   docker build -f Dockerfile.gpu -t movelogic-vision-gpu:<git short sha> .
+FROM python:3.12-slim
+COPY --from=ghcr.io/astral-sh/uv:0.11.29 /uv /bin/uv
+WORKDIR /app
+ENV UV_LINK_MODE=copy UV_NO_CACHE=1 PYTHONDONTWRITEBYTECODE=1 HOME=/tmp MOVELOGIC_MODEL_DIR=/models \
+    MOVELOGIC_DEVICE=cuda MOVELOGIC_SEG_MODEL=rf-detr-seg-medium MOVELOGIC_EXTENDED_CATEGORIES=0 \
+    MOVELOGIC_TORCH_THREADS=8 OMP_NUM_THREADS=8 MKL_NUM_THREADS=8 TOKENIZERS_PARALLELISM=false
+COPY pyproject.toml uv.lock ./
+COPY gpu/requirements-cuda134.txt gpu/
+# Every file is pinned by hash: the CUDA torch stack from the requirements file, everything else from uv.lock.
+RUN uv export --locked --no-dev --no-emit-project --no-emit-package torch --no-emit-package torchvision \
+      --quiet -o /tmp/locked.txt \
+ && uv venv --quiet --python /usr/local/bin/python3.12 .venv \
+ && uv pip install --quiet --python .venv/bin/python --require-hashes --no-deps -r gpu/requirements-cuda134.txt \
+      --index-url https://pypi.org/simple --extra-index-url https://download.pytorch.org/whl/cu134 \
+      --index-strategy unsafe-best-match \
+ && uv pip install --quiet --python .venv/bin/python --require-hashes --no-deps -r /tmp/locked.txt \
+ && rm /tmp/locked.txt \
+ && .venv/bin/python -I -c "import torch, torchvision; assert torch.__version__ == '2.15.0+cu134', torch.__version__; assert torch.version.cuda == '13.4'"
+COPY models.json fetch_models.py worker.py ./
+COPY gpu/entrypoint.sh gpu/
+COPY movelogic_cv ./movelogic_cv
+RUN chmod a+r /app/worker.py /app/models.json /app/fetch_models.py && chmod a+rx /app/gpu/entrypoint.sh \
+ && chmod -R a+rX /app/movelogic_cv /app/gpu
+USER 65534:65534
+EXPOSE 7317
+# "ready" only after the models are loaded and one warm-up scan ran (movelogic_cv/api.py).
+HEALTHCHECK --interval=10s --timeout=3s --start-period=180s --retries=12 \
+  CMD .venv/bin/python -I -c "import json,urllib.request,sys; sys.exit(json.load(urllib.request.urlopen('http://127.0.0.1:7317/health'))['status']!='ready')"
+ENTRYPOINT ["/app/gpu/entrypoint.sh"]

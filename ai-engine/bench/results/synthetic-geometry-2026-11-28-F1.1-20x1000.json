@@ -1,0 +1,4639 @@
+{
+ "benchmark": "synthetic-geometry-v1",
+ "run": {
+  "commit": "739b626",
+  "uncommitted_changes": true,
+  "machine": "arm64",
+  "processor": "arm",
+  "system": "macOS-27.2.1-arm64-arm-64bit",
+  "python": "3.12.13"
+ },
+ "seeds": [
+  1000,
+  1019
+ ],
+ "conditions": {
+  "photos_per_room": 3,
+  "depth_scale_bias": "U(0.9, 1.1) per photo",
+  "depth_noise": "3 % smooth warp (bicubic 4x3 field) + 0.3 % speckle",
+  "masks": "ground truth",
+  "image": [
+   640,
+   480
+  ],
+  "true_focal_over_assumed": 1.1
+ },
+ "summary": {
+  "rooms": 20,
+  "frames_registered_rate": 0.983,
+  "l2_rate": 1.0,
+  "object_recall": 0.982,
+  "extra_objects": 8,
+  "room_axis_error_m": {
+   "n": 19,
+   "median": 0.283,
+   "p90": 0.496,
+   "max": 1.04
+  },
+  "position_error_m": {
+   "n": 54,
+   "median": 0.252,
+   "p90": 0.73,
+   "max": 0.887
+  },
+  "layout_error_m": {
+   "n": 54,
+   "median": 0.103,
+   "p90": 0.357,
+   "max": 0.588
+  },
+  "footprint_error_m": {
+   "n": 54,
+   "median": 0.158,
+   "p90": 0.257,
+   "max": 0.488
+  },
+  "axis_yaw_error_deg": {
+   "n": 54,
+   "median": 0.0,
+   "p90": 90.0,
+   "max": 90.0
+  },
+  "runtime_ms": {
+   "n": 20,
+   "median": 1209.0,
+   "p90": 1672.0,
+   "max": 1781.0
+  },
+  "room_eval": {
+   "rooms": 20,
+   "truth_objects": 55,
+   "predicted_objects": 62,
+   "matched": 54,
+   "recall": 0.982,
+   "precision": 0.871,
+   "missed": 1,
+   "merged": 0,
+   "duplicates": 2,
+   "split_truth": 2,
+   "false_positives": 6,
+   "category_confusions": 0,
+   "registered_fraction": 0.983,
+   "centre_error_m": {
+    "n": 54,
+    "median": 0.241,
+    "mean": 0.308,
+    "p90": 0.584,
+    "max": 0.887
+   },
+   "wall_distance_error_m": {
+    "n": 54,
+    "median": 0.129,
+    "mean": 0.18,
+    "p90": 0.337,
+    "max": 0.817
+   },
+   "layout_error_m": {
+    "n": 54,
+    "median": 0.103,
+    "mean": 0.115,
+    "p90": 0.199,
+    "max": 0.451
+   },
+   "width_error_m": {
+    "n": 54,
+    "median": 0.107,
+    "mean": 0.108,
+    "p90": 0.221,
+    "max": 0.31
+   },
+   "depth_error_m": {
+    "n": 54,
+    "median": 0.113,
+    "mean": 0.128,
+    "p90": 0.234,
+    "max": 0.488
+   },
+   "height_error_m": {
+    "n": 54,
+    "median": 0.107,
+    "mean": 0.108,
+    "p90": 0.191,
+    "max": 0.266
+   },
+   "long_side_error_m": {
+    "n": 54,
+    "median": 0.109,
+    "mean": 0.115,
+    "p90": 0.233,
+    "max": 0.301
+   },
+   "short_side_error_m": {
+    "n": 54,
+    "median": 0.106,
+    "mean": 0.118,
+    "p90": 0.226,
+    "max": 0.488
+   },
+   "signed_long_side_error_m": {
+    "n": 54,
+    "median": 0.106,
+    "mean": 0.086,
+    "p90": 0.231,
+    "max": 0.301
+   },
+   "signed_short_side_error_m": {
+    "n": 54,
+    "median": 0.092,
+    "mean": 0.1,
+    "p90": 0.226,
+    "max": 0.488
+   },
+   "signed_height_error_m": {
+    "n": 54,
+    "median": 0.103,
+    "mean": 0.091,
+    "p90": 0.176,
+    "max": 0.266
+   },
+   "footprint_iou": {
+    "n": 54,
+    "median": 0.471,
+    "mean": 0.463,
+    "p90": 0.766,
+    "max": 0.842
+   },
+   "yaw_error_deg": {
+    "n": 54,
+    "median": 0.0,
+    "mean": 21.667,
+    "p90": 90.0,
+    "max": 90.0
+   },
+   "axis_error_elongated_deg": {
+    "n": 23,
+    "median": 0.0,
+    "mean": 3.913,
+    "p90": 0.0,
+    "max": 90.0
+   },
+   "room_size_error_m": {
+    "n": 40,
+    "median": 0.287,
+    "mean": 0.335,
+    "p90": 0.62,
+    "max": 1.04
+   },
+   "room_size_error_observed_m": {
+    "n": 19,
+    "median": 0.358,
+    "mean": 0.406,
+    "p90": 0.571,
+    "max": 1.04
+   },
+   "uncertainty_coverage": {
+    "position_m": {
+     "covered": 45,
+     "n": 54,
+     "rate": 0.833
+    },
+    "width_m": {
+     "covered": 42,
+     "n": 54,
+     "rate": 0.778
+    },
+    "depth_m": {
+     "covered": 36,
+     "n": 54,
+     "rate": 0.667
+    },
+    "height_m": {
+     "covered": 30,
+     "n": 54,
+     "rate": 0.556
+    },
+    "yaw_deg": {
+     "covered": 53,
+     "n": 54,
+     "rate": 0.981
+    }
+   },
+   "planner": {
+    "overlapping_pairs": 8,
+    "objects_outside_room": 0,
+    "objects_too_uncertain": 62
+   },
+   "bootstrap_ci95_over_rooms": {
+    "recall": [
+     0.944,
+     1.0
+    ],
+    "precision": [
+     0.785,
+     0.949
+    ],
+    "centre_error_median_m": [
+     0.203,
+     0.353
+    ],
+    "footprint_iou_median": [
+     0.377,
+     0.567
+    ]
+   }
+  }
+ },
+ "rooms": [
+  {
+   "seed": 1000,
+   "objects_truth": 3,
+   "objects_found": 3,
+   "level": "L2",
+   "registered": 3,
+   "frames": 3,
+   "ms": 1666,
+   "eval": {
+    "frame_rotation_deg": 0,
+    "truth_objects": 3,
+    "truth_objects_out_of_contract": 0,
+    "predicted_objects": 3,
+    "matched": 3,
+    "recall": 1.0,
+    "precision": 1.0,
+    "missed": [],
+    "merged": [],
+    "duplicates": [],
+    "split_truth": 0,
+    "false_positives": [],
+    "detections_on_other_furniture": 0,
+    "category_confusions": 0,
+    "objects": [
+     {
+      "truth_id": "t0",
+      "object_id": "o0",
+      "category": "bed",
+      "estimated_as": "bed",
+      "geometry_status": "estimated",
+      "frames_seen": 3,
+      "centre_error_m": 0.234,
+      "declared_position_m": 0.625,
+      "wall_distance_error_m": 0.419,
+      "long_side_error_m": 0.115,
+      "short_side_error_m": 0.296,
+      "height_error_m": 0.128,
+      "width_error_m": 0.296,
+      "depth_error_m": 0.115,
+      "footprint_iou": 0.683,
+      "yaw_error_deg": 0.0,
+      "axis_error_deg": 0.0,
+      "elongated": true,
+      "yaw_ambiguous": false,
+      "layout_error_m": 0.123
+     },
+     {
+      "truth_id": "t1",
+      "object_id": "o2",
+      "category": "chair",
+      "estimated_as": "chair",
+      "geometry_status": "estimated",
+      "frames_seen": 3,
+      "centre_error_m": 0.203,
+      "declared_position_m": 0.555,
+      "wall_distance_error_m": 0.143,
+      "long_side_error_m": 0.141,
+      "short_side_error_m": -0.021,
+      "height_error_m": 0.011,
+      "width_error_m": -0.021,
+      "depth_error_m": 0.141,
+      "footprint_iou": 0.398,
+      "yaw_error_deg": 90.0,
+      "axis_error_deg": 90.0,
+      "elongated": true,
+      "yaw_ambiguous": true,
+      "layout_error_m": 0.062
+     },
+     {
+      "truth_id": "t2",
+      "object_id": "o1",
+      "category": "chair",
+      "estimated_as": "chair",
+      "geometry_status": "estimated",
+      "frames_seen": 2,
+      "centre_error_m": 0.125,
+      "declared_position_m": 0.603,
+      "wall_distance_error_m": 0.107,
+      "long_side_error_m": 0.004,
+      "short_side_error_m": 0.051,
+      "height_error_m": 0.003,
+      "width_error_m": 0.069,
+      "depth_error_m": -0.014,
+      "footprint_iou": 0.59,
+      "yaw_error_deg": 0.0,
+      "axis_error_deg": 0.0,
+      "elongated": false,
+      "yaw_ambiguous": true,
+      "layout_error_m": 0.086
+     }
+    ],
+    "planner": {
+     "overlapping_pairs": [],
+     "outside_room": [],
+     "too_uncertain": [
+      "o0",
+      "o1",
+      "o2"
+     ],
+     "bounds": {
+      "position_m": 0.25,
+      "width_m": 0.25,
+      "depth_m": 0.25,
+      "yaw_deg": 30.0
+     }
+    },
+    "uncertainty_coverage": {
+     "position_m": 1.0,
+     "width_m": 0.667,
+     "depth_m": 1.0,
+     "height_m": 0.667,
+     "yaw_deg": 0.667
+    },
+    "coverage_counts": {
+     "position_m": [
+      3,
+      3
+     ],
+     "width_m": [
+      2,
+      3
+     ],
+     "depth_m": [
+      3,
+      3
+     ],
+     "height_m": [
+      2,
+      3
+     ],
+     "yaw_deg": [
+      2,
+      3
+     ]
+    },
+    "registered_fraction": 1.0,
+    "room": {
+     "x": {
+      "truth_m": 4.921,
+      "estimated_m": 5.333,
+      "error_m": 0.412,
+      "observed": true
+     },
+     "z": {
+      "truth_m": 4.51,
+      "estimated_m": 4.769,
+      "error_m": 0.259,
+      "observed": false
+     }
+    }
+   },
+   "room_axis_errors_m": [
+    0.412
+   ],
+   "objects_matched": 3,
+   "unmatched": [],
+   "position_errors_m": [
+    0.234,
+    0.125,
+    0.203
+   ],
+   "pairs": [
+    {
+     "category": "bed",
+     "estimated_as": "bed",
+     "dims_truth": [
+      1.45,
+      2.21
+     ],
+     "dims_est": [
+      1.748,
+      2.321
+     ],
+     "axis_yaw_error": 0.0,
+     "status": "estimated",
+     "frames_seen": 3
+    },
+    {
+     "category": "chair",
+     "estimated_as": "chair",
+     "dims_truth": [
+      0.58,
+      0.64
+     ],
+     "dims_est": [
+      0.644,
+      0.626
+     ],
+     "axis_yaw_error": 0.0,
+     "status": "estimated",
+     "frames_seen": 2
+    },
+    {
+     "category": "chair",
+     "estimated_as": "chair",
+     "dims_truth": [
+      0.51,
+      0.64
+     ],
+     "dims_est": [
+      0.782,
+      0.487
+     ],
+     "axis_yaw_error": 90.0,
+     "status": "estimated",
+     "frames_seen": 3
+    }
+   ],
+   "footprint_errors_m": [
+    0.296,
+    0.051,
+    0.141
+   ],
+   "layout_errors_m": [
+    0.123,
+    0.086,
+    0.062
+   ],
+   "axis_yaw_errors_deg": [
+    0.0,
+    0.0,
+    90.0
+   ]
+  },
+  {
+   "seed": 1001,
+   "objects_truth": 2,
+   "objects_found": 2,
+   "level": "L2",
+   "registered": 3,
+   "frames": 3,
+   "ms": 1214,
+   "eval": {
+    "frame_rotation_deg": 270,
+    "truth_objects": 2,
+    "truth_objects_out_of_contract": 0,
+    "predicted_objects": 2,
+    "matched": 2,
+    "recall": 1.0,
+    "precision": 1.0,
+    "missed": [],
+    "merged": [],
+    "duplicates": [],
+    "split_truth": 0,
+    "false_positives": [],
+    "detections_on_other_furniture": 0,
+    "category_confusions": 0,
+    "objects": [
+     {
+      "truth_id": "t0",
+      "object_id": "o0",
+      "category": "table",
+      "estimated_as": "table",
+      "geometry_status": "estimated",
+      "frames_seen": 3,
+      "centre_error_m": 0.342,
+      "declared_position_m": 0.566,
+      "wall_distance_error_m": 0.008,
+      "long_side_error_m": 0.025,
+      "short_side_error_m": 0.019,
+      "height_error_m": -0.025,
+      "width_error_m": 0.025,
+      "depth_error_m": 0.019,
+      "footprint_iou": 0.516,
+      "yaw_error_deg": 0.0,
+      "axis_error_deg": 0.0,
+      "elongated": true,
+      "yaw_ambiguous": true,
+      "layout_error_m": 0.131
+     },
+     {
+      "truth_id": "t1",
+      "object_id": "o1",
+      "category": "chair",
+      "estimated_as": "chair",
+      "geometry_status": "estimated",
+      "frames_seen": 3,
+      "centre_error_m": 0.084,
+      "declared_position_m": 0.553,
+      "wall_distance_error_m": 0.026,
+      "long_side_error_m": 0.116,
+      "short_side_error_m": 0.065,
+      "height_error_m": 0.116,
+      "width_error_m": 0.065,
+      "depth_error_m": 0.116,
+      "footprint_iou": 0.696,
+      "yaw_error_deg": 90.0,
+      "axis_error_deg": 90.0,
+      "elongated": false,
+      "yaw_ambiguous": false,
+      "layout_error_m": 0.131
+     }
+    ],
+    "planner": {
+     "overlapping_pairs": [],
+     "outside_room": [],
+     "too_uncertain": [
+      "o0",
+      "o1"
+     ],
+     "bounds": {
+      "position_m": 0.25,
+      "width_m": 0.25,
+      "depth_m": 0.25,
+      "yaw_deg": 30.0
+     }
+    },
+    "uncertainty_coverage": {
+     "position_m": 1.0,
+     "width_m": 1.0,
+     "depth_m": 1.0,
+     "height_m": 0.5,
+     "yaw_deg": 1.0
+    },
+    "coverage_counts": {
+     "position_m": [
+      2,
+      2
+     ],
+     "width_m": [
+      2,
+      2
+     ],
+     "depth_m": [
+      2,
+      2
+     ],
+     "height_m": [
+      1,
+      2
+     ],
+     "yaw_deg": [
+      2,
+      2
+     ]
+    },
+    "registered_fraction": 1.0,
+    "room": {
+     "x": {
+      "truth_m": 5.222,
+      "estimated_m": 5.504,
+      "error_m": 0.282,
+      "observed": true
+     },
+     "z": {
+      "truth_m": 3.039,
+      "estimated_m": 3.09,
+      "error_m": 0.051,
+      "observed": false
+     }
+    }
+   },
+   "room_axis_errors_m": [
+    0.282
+   ],
+   "objects_matched": 2,
+   "unmatched": [],
+   "position_errors_m": [
+    0.342,
+    0.084
+   ],
+   "pairs": [
+    {
+     "category": "table",
+     "estimated_as": "table",
+     "dims_truth": [
+      1.09,
+      0.7
+     ],
+     "dims_est": [
+      1.117,
+      0.723
+     ],
+     "axis_yaw_error": 0.0,
+     "status": "estimated",
+     "frames_seen": 3
+    },
+    {
+     "category": "chair",
+     "estimated_as": "chair",
+     "dims_truth": [
+      0.49,
+      0.6
+     ],
+     "dims_est": [
+      0.721,
+      0.554
+     ],
+     "axis_yaw_error": 90.0,
+     "status": "estimated",
+     "frames_seen": 3
+    }
+   ],
+   "footprint_errors_m": [
+    0.025,
+    0.116
+   ],
+   "layout_errors_m": [
+    0.131,
+    0.131
+   ],
+   "axis_yaw_errors_deg": [
+    0.0,
+    90.0
+   ]
+  },
+  {
+   "seed": 1002,
+   "objects_truth": 4,
+   "objects_found": 4,
+   "level": "L2",
+   "registered": 3,
+   "frames": 3,
+   "ms": 1313,
+   "eval": {
+    "frame_rotation_deg": 0,
+    "truth_objects": 4,
+    "truth_objects_out_of_contract": 0,
+    "predicted_objects": 4,
+    "matched": 4,
+    "recall": 1.0,
+    "precision": 1.0,
+    "missed": [],
+    "merged": [],
+    "duplicates": [],
+    "split_truth": 0,
+    "false_positives": [],
+    "detections_on_other_furniture": 0,
+    "category_confusions": 0,
+    "objects": [
+     {
+      "truth_id": "t0",
+      "object_id": "o1",
+      "category": "table",
+      "estimated_as": "table",
+      "geometry_status": "estimated",
+      "frames_seen": 3,
+      "centre_error_m": 0.15,
+      "declared_position_m": 0.511,
+      "wall_distance_error_m": 0.388,
+      "long_side_error_m": -0.022,
+      "short_side_error_m": 0.187,
+      "height_error_m": 0.103,
+      "width_error_m": -0.022,
+      "depth_error_m": 0.187,
+      "footprint_iou": 0.632,
+      "yaw_error_deg": 0.0,
+      "axis_error_deg": 0.0,
+      "elongated": true,
+      "yaw_ambiguous": true,
+      "layout_error_m": 0.126
+     },
+     {
+      "truth_id": "t1",
+      "object_id": "o0",
+      "category": "sofa",
+      "estimated_as": "sofa",
+      "geometry_status": "estimated",
+      "frames_seen": 3,
+      "centre_error_m": 0.259,
+      "declared_position_m": 0.522,
+      "wall_distance_error_m": 0.119,
+      "long_side_error_m": -0.05,
+      "short_side_error_m": 0.197,
+      "height_error_m": 0.266,
+      "width_error_m": -0.05,
+      "depth_error_m": 0.197,
+      "footprint_iou": 0.651,
+      "yaw_error_deg": 0.0,
+      "axis_error_deg": 0.0,
+      "elongated": true,
+      "yaw_ambiguous": false,
+      "layout_error_m": 0.105
+     },
+     {
+      "truth_id": "t2",
+      "object_id": "o2",
+      "category": "chair",
+      "estimated_as": "chair",
+      "geometry_status": "estimated",
+      "frames_seen": 3,
+      "centre_error_m": 0.194,
+      "declared_position_m": 0.5,
+      "wall_distance_error_m": 0.183,
+      "long_side_error_m": 0.029,
+      "short_side_error_m": 0.009,
+      "height_error_m": 0.196,
+      "width_error_m": 0.061,
+      "depth_error_m": -0.023,
+      "footprint_iou": 0.375,
+      "yaw_error_deg": 0.0,
+      "axis_error_deg": 0.0,
+      "elongated": false,
+      "yaw_ambiguous": true,
+      "layout_error_m": 0.064
+     },
+     {
+      "truth_id": "t3",
+      "object_id": "o3",
+      "category": "chair",
+      "estimated_as": "chair",
+      "geometry_status": "estimated",
+      "frames_seen": 3,
+      "centre_error_m": 0.097,
+      "declared_position_m": 0.499,
+      "wall_distance_error_m": -0.034,
+      "long_side_error_m": 0.045,
+      "short_side_error_m": 0.104,
+      "height_error_m": 0.141,
+      "width_error_m": 0.045,
+      "depth_error_m": 0.104,
+      "footprint_iou": 0.654,
+      "yaw_error_deg": 0.0,
+      "axis_error_deg": 0.0,
+      "elongated": false,
+      "yaw_ambiguous": true,
+      "layout_error_m": 0.064
+     }
+    ],
+    "planner": {
+     "overlapping_pairs": [
+      {
+       "objects": [
+        "o0",
+        "o1"
+       ],
+       "area_m2": 0.045
+      }
+     ],
+     "outside_room": [],
+     "too_uncertain": [
+      "o0",
+      "o1",
+      "o2",
+      "o3"
+     ],
+     "bounds": {
+      "position_m": 0.25,
+      "width_m": 0.25,
+      "depth_m": 0.25,
+      "yaw_deg": 30.0
+     }
+    },
+    "uncertainty_coverage": {
+     "position_m": 1.0,
+     "width_m": 1.0,
+     "depth_m": 0.5,
+     "height_m": 0.25,
+     "yaw_deg": 1.0
+    },
+    "coverage_counts": {
+     "position_m": [
+      4,
+      4
+     ],
+     "width_m": [
+      4,
+      4
+     ],
+     "depth_m": [
+      2,
+      4
+     ],
+     "height_m": [
+      1,
+      4
+     ],
+     "yaw_deg": [
+      4,
+      4
+     ]
+    },
+    "registered_fraction": 1.0,
+    "room": {
+     "x": {
+      "truth_m": 4.457,
+      "estimated_m": 4.859,
+      "error_m": 0.402,
+      "observed": true
+     },
+     "z": {
+      "truth_m": 3.893,
+      "estimated_m": 3.909,
+      "error_m": 0.016,
+      "observed": false
+     }
+    }
+   },
+   "room_axis_errors_m": [
+    0.402
+   ],
+   "objects_matched": 4,
+   "unmatched": [],
+   "position_errors_m": [
+    0.259,
+    0.15,
+    0.194,
+    0.097
+   ],
+   "pairs": [
+    {
+     "category": "sofa",
+     "estimated_as": "sofa",
+     "dims_truth": [
+      2.26,
+      0.88
+     ],
+     "dims_est": [
+      2.207,
+      1.08
+     ],
+     "axis_yaw_error": 0.0,
+     "status": "estimated",
+     "frames_seen": 3
+    },
+    {
+     "category": "table",
+     "estimated_as": "table",
+     "dims_truth": [
+      1.22,
+      0.71
+     ],
+     "dims_est": [
+      1.198,
+      0.896
+     ],
+     "axis_yaw_error": 0.0,
+     "status": "estimated",
+     "frames_seen": 3
+    },
+    {
+     "category": "chair",
+     "estimated_as": "chair",
+     "dims_truth": [
+      0.47,
+      0.5
+     ],
+     "dims_est": [
+      0.529,
+      0.477
+     ],
+     "axis_yaw_error": 0.0,
+     "status": "estimated",
+     "frames_seen": 3
+    },
+    {
+     "category": "chair",
+     "estimated_as": "chair",
+     "dims_truth": [
+      0.62,
+      0.54
+     ],
+     "dims_est": [
+      0.665,
+      0.648
+     ],
+     "axis_yaw_error": 0.0,
+     "status": "estimated",
+     "frames_seen": 3
+    }
+   ],
+   "footprint_errors_m": [
+    0.197,
+    0.187,
+    0.029,
+    0.104
+   ],
+   "layout_errors_m": [
+    0.105,
+    0.126,
+    0.064,
+    0.064
+   ],
+   "axis_yaw_errors_deg": [
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "seed": 1003,
+   "objects_truth": 3,
+   "objects_found": 5,
+   "level": "L2",
+   "registered": 3,
+   "frames": 3,
+   "ms": 1076,
+   "eval": {
+    "frame_rotation_deg": 0,
+    "truth_objects": 3,
+    "truth_objects_out_of_contract": 0,
+    "predicted_objects": 5,
+    "matched": 3,
+    "recall": 1.0,
+    "precision": 0.6,
+    "missed": [],
+    "merged": [],
+    "duplicates": [
+     "o3"
+    ],
+    "split_truth": 1,
+    "false_positives": [
+     "o4"
+    ],
+    "detections_on_other_furniture": 0,
+    "category_confusions": 0,
+    "objects": [
+     {
+      "truth_id": "t0",
+      "object_id": "o0",
+      "category": "bed",
+      "estimated_as": "bed",
+      "geometry_status": "estimated",
+      "frames_seen": 3,
+      "centre_error_m": 0.074,
+      "declared_position_m": 0.548,
+      "wall_distance_error_m": 0.302,
+      "long_side_error_m": -0.093,
+      "short_side_error_m": 0.29,
+      "height_error_m": 0.212,
+      "width_error_m": 0.31,
+      "depth_error_m": -0.113,
+      "footprint_iou": 0.807,
+      "yaw_error_deg": 0.0,
+      "axis_error_deg": 0.0,
+      "elongated": false,
+      "yaw_ambiguous": true,
+      "layout_error_m": 0.19
+     },
+     {
+      "truth_id": "t1",
+      "object_id": "o1",
+      "category": "chair",
+      "estimated_as": "chair",
+      "geometry_status": "estimated",
+      "frames_seen": 1,
+      "centre_error_m": 0.61,
+      "declared_position_m": 0.516,
+      "wall_distance_error_m": 0.284,
+      "long_side_error_m": 0.17,
+      "short_side_error_m": 0.161,
+      "height_error_m": 0.155,
+      "width_error_m": 0.161,
+      "depth_error_m": 0.17,
+      "footprint_iou": 0.055,
+      "yaw_error_deg": 90.0,
+      "axis_error_deg": 90.0,
+      "elongated": false,
+      "yaw_ambiguous": true,
+      "layout_error_m": 0.451
+     },
+     {
+      "truth_id": "t2",
+      "object_id": "o2",
+      "category": "chair",
+      "estimated_as": "chair",
+      "geometry_status": "partial",
+      "frames_seen": 1,
+      "centre_error_m": 0.255,
+      "declared_position_m": 0.578,
+      "wall_distance_error_m": 0.061,
+      "long_side_error_m": -0.046,
+      "short_side_error_m": -0.138,
+      "height_error_m": 0.261,
+      "width_error_m": -0.138,
+      "depth_error_m": -0.046,
+      "footprint_iou": 0.258,
+      "yaw_error_deg": 90.0,
+      "axis_error_deg": 90.0,
+      "elongated": false,
+      "yaw_ambiguous": true,
+      "layout_error_m": 0.287
+     }
+    ],
+    "planner": {
+     "overlapping_pairs": [
+      {
+       "objects": [
+        "o0",
+        "o4"
+       ],
+       "area_m2": 0.073
+      },
+      {
+       "objects": [
+        "o3",
+        "o4"
+       ],
+       "area_m2": 0.019
+      }
+     ],
+     "outside_room": [],
+     "too_uncertain": [
+      "o0",
+      "o1",
+      "o2",
+      "o3",
+      "o4"
+     ],
+     "bounds": {
+      "position_m": 0.25,
+      "width_m": 0.25,
+      "depth_m": 0.25,
+      "yaw_deg": 30.0
+     }
+    },
+    "uncertainty_coverage": {
+     "position_m": 0.667,
+     "width_m": 0.667,
+     "depth_m": 1.0,
+     "height_m": 0.0,
+     "yaw_deg": 1.0
+    },
+    "coverage_counts": {
+     "position_m": [
+      2,
+      3
+     ],
+     "width_m": [
+      2,
+      3
+     ],
+     "depth_m": [
+      3,
+      3
+     ],
+     "height_m": [
+      0,
+      3
+     ],
+     "yaw_deg": [
+      3,
+      3
+     ]
+    },
+    "registered_fraction": 1.0,
+    "room": {
+     "x": {
+      "truth_m": 3.82,
+      "estimated_m": 4.178,
+      "error_m": 0.358,
+      "observed": true
+     },
+     "z": {
+      "truth_m": 3.642,
+      "estimated_m": 3.628,
+      "error_m": -0.014,
+      "observed": false
+     }
+    }
+   },
+   "room_axis_errors_m": [
+    0.358
+   ],
+   "objects_matched": 3,
+   "unmatched": [
+    {
+     "category": "chair",
+     "frames_seen": 3,
+     "status": "estimated",
+     "dims": [
+      0.765,
+      0.672
+     ]
+    },
+    {
+     "category": "chair",
+     "frames_seen": 1,
+     "status": "partial",
+     "dims": [
+      0.532,
+      0.542
+     ]
+    }
+   ],
+   "position_errors_m": [
+    0.074,
+    0.61,
+    0.255
+   ],
+   "pairs": [
+    {
+     "category": "bed",
+     "estimated_as": "bed",
+     "dims_truth": [
+      1.71,
+      2.11
+     ],
+     "dims_est": [
+      2.017,
+      1.997
+     ],
+     "axis_yaw_error": 0.0,
+     "status": "estimated",
+     "frames_seen": 3
+    },
+    {
+     "category": "chair",
+     "estimated_as": "chair",
+     "dims_truth": [
+      0.5,
+      0.59
+     ],
+     "dims_est": [
+      0.765,
+      0.664
+     ],
+     "axis_yaw_error": 90.0,
+     "status": "estimated",
+     "frames_seen": 1
+    },
+    {
+     "category": "chair",
+     "estimated_as": "chair",
+     "dims_truth": [
+      0.55,
+      0.56
+     ],
+     "dims_est": [
+      0.515,
+      0.408
+     ],
+     "axis_yaw_error": 90.0,
+     "status": "partial",
+     "frames_seen": 1
+    }
+   ],
+   "footprint_errors_m": [
+    0.29,
+    0.17,
+    0.138
+   ],
+   "layout_errors_m": [
+    0.19,
+    0.451,
+    0.287
+   ],
+   "axis_yaw_errors_deg": [
+    0.0,
+    90.0,
+    90.0
+   ]
+  },
+  {
+   "seed": 1004,
+   "objects_truth": 2,
+   "objects_found": 2,
+   "level": "L2",
+   "registered": 2,
+   "frames": 3,
+   "ms": 437,
+   "eval": {
+    "frame_rotation_deg": 0,
+    "truth_objects": 2,
+    "truth_objects_out_of_contract": 0,
+    "predicted_objects": 2,
+    "matched": 2,
+    "recall": 1.0,
+    "precision": 1.0,
+    "missed": [],
+    "merged": [],
+    "duplicates": [],
+    "split_truth": 0,
+    "false_positives": [],
+    "detections_on_other_furniture": 0,
+    "category_confusions": 0,
+    "objects": [
+     {
+      "truth_id": "t0",
+      "object_id": "o1",
+      "category": "table",
+      "estimated_as": "table",
+      "geometry_status": "estimated",
+      "frames_seen": 2,
+      "centre_error_m": 0.409,
+      "declared_position_m": 0.436,
+      "wall_distance_error_m": 0.333,
+      "long_side_error_m": 0.233,
+      "short_side_error_m": 0.105,
+      "height_error_m": 0.111,
+      "width_error_m": 0.233,
+      "depth_error_m": 0.105,
+      "footprint_iou": 0.384,
+      "yaw_error_deg": 0.0,
+      "axis_error_deg": 0.0,
+      "elongated": true,
+      "yaw_ambiguous": true,
+      "layout_error_m": 0.045
+     },
+     {
+      "truth_id": "t1",
+      "object_id": "o0",
+      "category": "sofa",
+      "estimated_as": "sofa",
+      "geometry_status": "estimated",
+      "frames_seen": 2,
+      "centre_error_m": 0.411,
+      "declared_position_m": 0.452,
+      "wall_distance_error_m": 0.339,
+      "long_side_error_m": 0.053,
+      "short_side_error_m": 0.225,
+      "height_error_m": 0.151,
+      "width_error_m": 0.053,
+      "depth_error_m": 0.225,
+      "footprint_iou": 0.45,
+      "yaw_error_deg": 0.0,
+      "axis_error_deg": 0.0,
+      "elongated": true,
+      "yaw_ambiguous": true,
+      "layout_error_m": 0.045
+     }
+    ],
+    "planner": {
+     "overlapping_pairs": [
+      {
+       "objects": [
+        "o0",
+        "o1"
+       ],
+       "area_m2": 0.03
+      }
+     ],
+     "outside_room": [],
+     "too_uncertain": [
+      "o0",
+      "o1"
+     ],
+     "bounds": {
+      "position_m": 0.25,
+      "width_m": 0.25,
+      "depth_m": 0.25,
+      "yaw_deg": 30.0
+     }
+    },
+    "uncertainty_coverage": {
+     "position_m": 1.0,
+     "width_m": 0.5,
+     "depth_m": 0.5,
+     "height_m": 0.0,
+     "yaw_deg": 1.0
+    },
+    "coverage_counts": {
+     "position_m": [
+      2,
+      2
+     ],
+     "width_m": [
+      1,
+      2
+     ],
+     "depth_m": [
+      1,
+      2
+     ],
+     "height_m": [
+      0,
+      2
+     ],
+     "yaw_deg": [
+      2,
+      2
+     ]
+    },
+    "registered_fraction": 0.667,
+    "room": {
+     "x": {
+      "truth_m": 3.203,
+      "estimated_m": 3.816,
+      "error_m": 0.613,
+      "observed": true
+     },
+     "z": {
+      "truth_m": 3.325,
+      "estimated_m": 3.639,
+      "error_m": 0.314,
+      "observed": false
+     }
+    }
+   },
+   "room_axis_errors_m": [
+    0.491
+   ],
+   "objects_matched": 2,
+   "unmatched": [],
+   "position_errors_m": [
+    0.411,
+    0.409
+   ],
+   "pairs": [
+    {
+     "category": "sofa",
+     "estimated_as": "sofa",
+     "dims_truth": [
+      2.07,
+      0.9
+     ],
+     "dims_est": [
+      2.118,
+      1.121
+     ],
+     "axis_yaw_error": 0.0,
+     "status": "estimated",
+     "frames_seen": 2
+    },
+    {
+     "category": "table",
+     "estimated_as": "table",
+     "dims_truth": [
+      1.32,
+      0.81
+     ],
+     "dims_est": [
+      1.554,
+      0.92
+     ],
+     "axis_yaw_error": 0.0,
+     "status": "estimated",
+     "frames_seen": 2
+    }
+   ],
+   "footprint_errors_m": [
+    0.225,
+    0.233
+   ],
+   "layout_errors_m": [
+    0.045,
+    0.045
+   ],
+   "axis_yaw_errors_deg": [
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "seed": 1005,
+   "objects_truth": 2,
+   "objects_found": 2,
+   "level": "L2",
+   "registered": 3,
+   "frames": 3,
+   "ms": 1781,
+   "eval": {
+    "frame_rotation_deg": 0,
+    "truth_objects": 2,
+    "truth_objects_out_of_contract": 0,
+    "predicted_objects": 2,
+    "matched": 2,
+    "recall": 1.0,
+    "precision": 1.0,
+    "missed": [],
+    "merged": [],
+    "duplicates": [],
+    "split_truth": 0,
+    "false_positives": [],
+    "detections_on_other_furniture": 0,
+    "category_confusions": 0,
+    "objects": [
+     {
+      "truth_id": "t0",
+      "object_id": "o1",
+      "category": "table",
+      "estimated_as": "table",
+      "geometry_status": "estimated",
+      "frames_seen": 3,
+      "centre_error_m": 0.298,
+      "declared_position_m": 0.594,
+      "wall_distance_error_m": 0.115,
+      "long_side_error_m": 0.048,
+      "short_side_error_m": 0.2,
+      "height_error_m": 0.121,
+      "width_error_m": 0.048,
+      "depth_error_m": 0.2,
+      "footprint_iou": 0.491,
+      "yaw_error_deg": 0.0,
+      "axis_error_deg": 0.0,
+      "elongated": true,
+      "yaw_ambiguous": true,
+      "layout_error_m": 0.027
+     },
+     {
+      "truth_id": "t1",
+      "object_id": "o0",
+      "category": "bed",
+      "estimated_as": "bed",
+      "geometry_status": "estimated",
+      "frames_seen": 3,
+      "centre_error_m": 0.263,
+      "declared_position_m": 0.582,
+      "wall_distance_error_m": 0.224,
+      "long_side_error_m": 0.288,
+      "short_side_error_m": 0.028,
+      "height_error_m": 0.059,
+      "width_error_m": 0.028,
+      "depth_error_m": 0.288,
+      "footprint_iou": 0.653,
+      "yaw_error_deg": 0.0,
+      "axis_error_deg": 0.0,
+      "elongated": true,
+      "yaw_ambiguous": false,
+      "layout_error_m": 0.027
+     }
+    ],
+    "planner": {
+     "overlapping_pairs": [],
+     "outside_room": [],
+     "too_uncertain": [
+      "o0",
+      "o1"
+     ],
+     "bounds": {
+      "position_m": 0.25,
+      "width_m": 0.25,
+      "depth_m": 0.25,
+      "yaw_deg": 30.0
+     }
+    },
+    "uncertainty_coverage": {
+     "position_m": 1.0,
+     "width_m": 1.0,
+     "depth_m": 0.0,
+     "height_m": 0.5,
+     "yaw_deg": 1.0
+    },
+    "coverage_counts": {
+     "position_m": [
+      2,
+      2
+     ],
+     "width_m": [
+      2,
+      2
+     ],
+     "depth_m": [
+      0,
+      2
+     ],
+     "height_m": [
+      1,
+      2
+     ],
+     "yaw_deg": [
+      2,
+      2
+     ]
+    },
+    "registered_fraction": 1.0,
+    "room": {
+     "x": {
+      "truth_m": 3.471,
+      "estimated_m": 3.763,
+      "error_m": 0.292,
+      "observed": true
+     },
+     "z": {
+      "truth_m": 5.326,
+      "estimated_m": 5.592,
+      "error_m": 0.266,
+      "observed": false
+     }
+    }
+   },
+   "room_axis_errors_m": [
+    0.292
+   ],
+   "objects_matched": 2,
+   "unmatched": [],
+   "position_errors_m": [
+    0.263,
+    0.298
+   ],
+   "pairs": [
+    {
+     "category": "bed",
+     "estimated_as": "bed",
+     "dims_truth": [
+      1.44,
+      2.05
+     ],
+     "dims_est": [
+      1.47,
+      2.336
+     ],
+     "axis_yaw_error": 0.0,
+     "status": "estimated",
+     "frames_seen": 3
+    },
+    {
+     "category": "table",
+     "estimated_as": "table",
+     "dims_truth": [
+      1.08,
+      0.85
+     ],
+     "dims_est": [
+      1.126,
+      1.052
+     ],
+     "axis_yaw_error": 0.0,
+     "status": "estimated",
+     "frames_seen": 3
+    }
+   ],
+   "footprint_errors_m": [
+    0.288,
+    0.2
+   ],
+   "layout_errors_m": [
+    0.027,
+    0.027
+   ],
+   "axis_yaw_errors_deg": [
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "seed": 1006,
+   "objects_truth": 3,
+   "objects_found": 3,
+   "level": "L2",
+   "registered": 3,
+   "frames": 3,
+   "ms": 1200,
+   "eval": {
+    "frame_rotation_deg": 270,
+    "truth_objects": 3,
+    "truth_objects_out_of_contract": 0,
+    "predicted_objects": 3,
+    "matched": 3,
+    "recall": 1.0,
+    "precision": 1.0,
+    "missed": [],
+    "merged": [],
+    "duplicates": [],
+    "split_truth": 0,
+    "false_positives": [],
+    "detections_on_other_furniture": 0,
+    "category_confusions": 0,
+    "objects": [
+     {
+      "truth_id": "t0",
+      "object_id": "o2",
+      "category": "chair",
+      "estimated_as": "chair",
+      "geometry_status": "estimated",
+      "frames_seen": 3,
+      "centre_error_m": 0.101,
+      "declared_position_m": 0.492,
+      "wall_distance_error_m": 0.156,
+      "long_side_error_m": 0.069,
+      "short_side_error_m": 0.01,
+      "height_error_m": 0.07,
+      "width_error_m": 0.01,
+      "depth_error_m": 0.069,
+      "footprint_iou": 0.658,
+      "yaw_error_deg": 90.0,
+      "axis_error_deg": 90.0,
+      "elongated": false,
+      "yaw_ambiguous": true,
+      "layout_error_m": 0.021
+     },
+     {
+      "truth_id": "t1",
+      "object_id": "o0",
+      "category": "bed",
+      "estimated_as": "bed",
+      "geometry_status": "estimated",
+      "frames_seen": 3,
+      "centre_error_m": 0.214,
+      "declared_position_m": 0.557,
+      "wall_distance_error_m": 0.193,
+      "long_side_error_m": 0.11,
+      "short_side_error_m": -0.13,
+      "height_error_m": 0.12,
+      "width_error_m": -0.13,
+      "depth_error_m": 0.11,
+      "footprint_iou": 0.736,
+      "yaw_error_deg": 0.0,
+      "axis_error_deg": 0.0,
+      "elongated": false,
+      "yaw_ambiguous": true,
+      "layout_error_m": 0.131
+     },
+     {
+      "truth_id": "t2",
+      "object_id": "o1",
+      "category": "table",
+      "estimated_as": "table",
+      "geometry_status": "estimated",
+      "frames_seen": 3,
+      "centre_error_m": 0.114,
+      "declared_position_m": 0.534,
+      "wall_distance_error_m": 0.31,
+      "long_side_error_m": -0.171,
+      "short_side_error_m": -0.007,
+      "height_error_m": 0.064,
+      "width_error_m": -0.171,
+      "depth_error_m": -0.007,
+      "footprint_iou": 0.815,
+      "yaw_error_deg": 0.0,
+      "axis_error_deg": 0.0,
+      "elongated": true,
+      "yaw_ambiguous": true,
+      "layout_error_m": 0.145
+     }
+    ],
+    "planner": {
+     "overlapping_pairs": [],
+     "outside_room": [],
+     "too_uncertain": [
+      "o0",
+      "o1",
+      "o2"
+     ],
+     "bounds": {
+      "position_m": 0.25,
+      "width_m": 0.25,
+      "depth_m": 0.25,
+      "yaw_deg": 30.0
+     }
+    },
+    "uncertainty_coverage": {
+     "position_m": 1.0,
+     "width_m": 1.0,
+     "depth_m": 1.0,
+     "height_m": 0.667,
+     "yaw_deg": 1.0
+    },
+    "coverage_counts": {
+     "position_m": [
+      3,
+      3
+     ],
+     "width_m": [
+      3,
+      3
+     ],
+     "depth_m": [
+      3,
+      3
+     ],
+     "height_m": [
+      2,
+      3
+     ],
+     "yaw_deg": [
+      3,
+      3
+     ]
+    },
+    "registered_fraction": 1.0,
+    "room": {
+     "x": {
+      "truth_m": 4.312,
+      "estimated_m": 4.631,
+      "error_m": 0.319,
+      "observed": true
+     },
+     "z": {
+      "truth_m": 4.502,
+      "estimated_m": 4.428,
+      "error_m": -0.074,
+      "observed": false
+     }
+    }
+   },
+   "room_axis_errors_m": [
+    0.129
+   ],
+   "objects_matched": 3,
+   "unmatched": [],
+   "position_errors_m": [
+    0.214,
+    0.114,
+    0.101
+   ],
+   "pairs": [
+    {
+     "category": "bed",
+     "estimated_as": "bed",
+     "dims_truth": [
+      1.77,
+      1.79
+     ],
+     "dims_est": [
+      1.644,
+      1.904
+     ],
+     "axis_yaw_error": 0.0,
+     "status": "estimated",
+     "frames_seen": 3
+    },
+    {
+     "category": "table",
+     "estimated_as": "table",
+     "dims_truth": [
+      1.33,
+      0.8
+     ],
+     "dims_est": [
+      1.162,
+      0.793
+     ],
+     "axis_yaw_error": 0.0,
+     "status": "estimated",
+     "frames_seen": 3
+    },
+    {
+     "category": "chair",
+     "estimated_as": "chair",
+     "dims_truth": [
+      0.52,
+      0.54
+     ],
+     "dims_est": [
+      0.605,
+      0.533
+     ],
+     "axis_yaw_error": 90.0,
+     "status": "estimated",
+     "frames_seen": 3
+    }
+   ],
+   "footprint_errors_m": [
+    0.13,
+    0.171,
+    0.069
+   ],
+   "layout_errors_m": [
+    0.131,
+    0.145,
+    0.021
+   ],
+   "axis_yaw_errors_deg": [
+    0.0,
+    0.0,
+    90.0
+   ]
+  },
+  {
+   "seed": 1007,
+   "objects_truth": 2,
+   "objects_found": 2,
+   "level": "L2",
+   "registered": 3,
+   "frames": 3,
+   "ms": 918,
+   "eval": {
+    "frame_rotation_deg": 0,
+    "truth_objects": 2,
+    "truth_objects_out_of_contract": 0,
+    "predicted_objects": 2,
+    "matched": 2,
+    "recall": 1.0,
+    "precision": 1.0,
+    "missed": [],
+    "merged": [],
+    "duplicates": [],
+    "split_truth": 0,
+    "false_positives": [],
+    "detections_on_other_furniture": 0,
+    "category_confusions": 0,
+    "objects": [
+     {
+      "truth_id": "t0",
+      "object_id": "o0",
+      "category": "bed",
+      "estimated_as": "bed",
+      "geometry_status": "estimated",
+      "frames_seen": 3,
+      "centre_error_m": 0.16,
+      "declared_position_m": 0.581,
+      "wall_distance_error_m": 0.102,
+      "long_side_error_m": 0.235,
+      "short_side_error_m": 0.048,
+      "height_error_m": 0.099,
+      "width_error_m": 0.048,
+      "depth_error_m": 0.235,
+      "footprint_iou": 0.77,
+      "yaw_error_deg": 0.0,
+      "axis_error_deg": 0.0,
+      "elongated": false,
+      "yaw_ambiguous": false,
+      "layout_error_m": 0.035
+     },
+     {
+      "truth_id": "t1",
+      "object_id": "o1",
+      "category": "chair",
+      "estimated_as": "chair",
+      "geometry_status": "estimated",
+      "frames_seen": 3,
+      "centre_error_m": 0.23,
+      "declared_position_m": 0.556,
+      "wall_distance_error_m": 0.092,
+      "long_side_error_m": 0.086,
+      "short_side_error_m": 0.093,
+      "height_error_m": 0.101,
+      "width_error_m": 0.108,
+      "depth_error_m": 0.071,
+      "footprint_iou": 0.362,
+      "yaw_error_deg": 0.0,
+      "axis_error_deg": 0.0,
+      "elongated": false,
+      "yaw_ambiguous": true,
+      "layout_error_m": 0.035
+     }
+    ],
+    "planner": {
+     "overlapping_pairs": [],
+     "outside_room": [],
+     "too_uncertain": [
+      "o0",
+      "o1"
+     ],
+     "bounds": {
+      "position_m": 0.25,
+      "width_m": 0.25,
+      "depth_m": 0.25,
+      "yaw_deg": 30.0
+     }
+    },
+    "uncertainty_coverage": {
+     "position_m": 1.0,
+     "width_m": 1.0,
+     "depth_m": 0.5,
+     "height_m": 1.0,
+     "yaw_deg": 1.0
+    },
+    "coverage_counts": {
+     "position_m": [
+      2,
+      2
+     ],
+     "width_m": [
+      2,
+      2
+     ],
+     "depth_m": [
+      1,
+      2
+     ],
+     "height_m": [
+      2,
+      2
+     ],
+     "yaw_deg": [
+      2,
+      2
+     ]
+    },
+    "registered_fraction": 1.0,
+    "room": {
+     "x": {
+      "truth_m": 3.435,
+      "estimated_m": 3.684,
+      "error_m": 0.249,
+      "observed": true
+     },
+     "z": {
+      "truth_m": 5.04,
+      "estimated_m": 5.274,
+      "error_m": 0.234,
+      "observed": false
+     }
+    }
+   },
+   "room_axis_errors_m": [
+    0.249
+   ],
+   "objects_matched": 2,
+   "unmatched": [],
+   "position_errors_m": [
+    0.16,
+    0.23
+   ],
+   "pairs": [
+    {
+     "category": "bed",
+     "estimated_as": "bed",
+     "dims_truth": [
+      1.58,
+      1.96
+     ],
+     "dims_est": [
+      1.625,
+      2.198
+     ],
+     "axis_yaw_error": 0.0,
+     "status": "estimated",
+     "frames_seen": 3
+    },
+    {
+     "category": "chair",
+     "estimated_as": "chair",
+     "dims_truth": [
+      0.55,
+      0.57
+     ],
+     "dims_est": [
+      0.656,
+      0.641
+     ],
+     "axis_yaw_error": 0.0,
+     "status": "estimated",
+     "frames_seen": 3
+    }
+   ],
+   "footprint_errors_m": [
+    0.235,
+    0.093
+   ],
+   "layout_errors_m": [
+    0.035,
+    0.035
+   ],
+   "axis_yaw_errors_deg": [
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "seed": 1008,
+   "objects_truth": 2,
+   "objects_found": 2,
+   "level": "L2",
+   "registered": 3,
+   "frames": 3,
+   "ms": 1566,
+   "eval": {
+    "frame_rotation_deg": 270,
+    "truth_objects": 2,
+    "truth_objects_out_of_contract": 0,
+    "predicted_objects": 2,
+    "matched": 2,
+    "recall": 1.0,
+    "precision": 1.0,
+    "missed": [],
+    "merged": [],
+    "duplicates": [],
+    "split_truth": 0,
+    "false_positives": [],
+    "detections_on_other_furniture": 0,
+    "category_confusions": 0,
+    "objects": [
+     {
+      "truth_id": "t0",
+      "object_id": "o0",
+      "category": "table",
+      "estimated_as": "table",
+      "geometry_status": "estimated",
+      "frames_seen": 3,
+      "centre_error_m": 0.257,
+      "declared_position_m": 0.537,
+      "wall_distance_error_m": 0.058,
+      "long_side_error_m": 0.176,
+      "short_side_error_m": 0.177,
+      "height_error_m": 0.092,
+      "width_error_m": 0.176,
+      "depth_error_m": 0.177,
+      "footprint_iou": 0.567,
+      "yaw_error_deg": 0.0,
+      "axis_error_deg": 0.0,
+      "elongated": true,
+      "yaw_ambiguous": true,
+      "layout_error_m": 0.02
+     },
+     {
+      "truth_id": "t1",
+      "object_id": "o1",
+      "category": "chair",
+      "estimated_as": "chair",
+      "geometry_status": "estimated",
+      "frames_seen": 3,
+      "centre_error_m": 0.217,
+      "declared_position_m": 0.54,
+      "wall_distance_error_m": 0.055,
+      "long_side_error_m": 0.085,
+      "short_side_error_m": 0.107,
+      "height_error_m": 0.14,
+      "width_error_m": 0.107,
+      "depth_error_m": 0.085,
+      "footprint_iou": 0.403,
+      "yaw_error_deg": 0.0,
+      "axis_error_deg": 0.0,
+      "elongated": false,
+      "yaw_ambiguous": true,
+      "layout_error_m": 0.02
+     }
+    ],
+    "planner": {
+     "overlapping_pairs": [],
+     "outside_room": [],
+     "too_uncertain": [
+      "o0",
+      "o1"
+     ],
+     "bounds": {
+      "position_m": 0.25,
+      "width_m": 0.25,
+      "depth_m": 0.25,
+      "yaw_deg": 30.0
+     }
+    },
+    "uncertainty_coverage": {
+     "position_m": 1.0,
+     "width_m": 0.5,
+     "depth_m": 0.5,
+     "height_m": 0.5,
+     "yaw_deg": 1.0
+    },
+    "coverage_counts": {
+     "position_m": [
+      2,
+      2
+     ],
+     "width_m": [
+      1,
+      2
+     ],
+     "depth_m": [
+      1,
+      2
+     ],
+     "height_m": [
+      1,
+      2
+     ],
+     "yaw_deg": [
+      2,
+      2
+     ]
+    },
+    "registered_fraction": 1.0,
+    "room": {
+     "x": {
+      "truth_m": 3.752,
+      "estimated_m": 3.979,
+      "error_m": 0.227,
+      "observed": true
+     },
+     "z": {
+      "truth_m": 5.033,
+      "estimated_m": 5.158,
+      "error_m": 0.125,
+      "observed": false
+     }
+    }
+   },
+   "room_axis_errors_m": [
+    0.227
+   ],
+   "objects_matched": 2,
+   "unmatched": [],
+   "position_errors_m": [
+    0.257,
+    0.217
+   ],
+   "pairs": [
+    {
+     "category": "table",
+     "estimated_as": "table",
+     "dims_truth": [
+      1.32,
+      0.69
+     ],
+     "dims_est": [
+      1.5,
+      0.862
+     ],
+     "axis_yaw_error": 0.0,
+     "status": "estimated",
+     "frames_seen": 3
+    },
+    {
+     "category": "chair",
+     "estimated_as": "chair",
+     "dims_truth": [
+      0.5,
+      0.55
+     ],
+     "dims_est": [
+      0.606,
+      0.631
+     ],
+     "axis_yaw_error": 0.0,
+     "status": "estimated",
+     "frames_seen": 3
+    }
+   ],
+   "footprint_errors_m": [
+    0.177,
+    0.107
+   ],
+   "layout_errors_m": [
+    0.02,
+    0.02
+   ],
+   "axis_yaw_errors_deg": [
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "seed": 1009,
+   "objects_truth": 3,
+   "objects_found": 4,
+   "level": "L2",
+   "registered": 3,
+   "frames": 3,
+   "ms": 1424,
+   "eval": {
+    "frame_rotation_deg": 270,
+    "truth_objects": 3,
+    "truth_objects_out_of_contract": 0,
+    "predicted_objects": 4,
+    "matched": 3,
+    "recall": 1.0,
+    "precision": 0.75,
+    "missed": [],
+    "merged": [],
+    "duplicates": [
+     "o3"
+    ],
+    "split_truth": 1,
+    "false_positives": [],
+    "detections_on_other_furniture": 0,
+    "category_confusions": 0,
+    "objects": [
+     {
+      "truth_id": "t0",
+      "object_id": "o1",
+      "category": "table",
+      "estimated_as": "table",
+      "geometry_status": "estimated",
+      "frames_seen": 3,
+      "centre_error_m": 0.339,
+      "declared_position_m": 0.524,
+      "wall_distance_error_m": 0.216,
+      "long_side_error_m": -0.025,
+      "short_side_error_m": 0.156,
+      "height_error_m": 0.103,
+      "width_error_m": -0.025,
+      "depth_error_m": 0.156,
+      "footprint_iou": 0.422,
+      "yaw_error_deg": 0.0,
+      "axis_error_deg": 0.0,
+      "elongated": true,
+      "yaw_ambiguous": true,
+      "layout_error_m": 0.13
+     },
+     {
+      "truth_id": "t1",
+      "object_id": "o0",
+      "category": "sofa",
+      "estimated_as": "sofa",
+      "geometry_status": "estimated",
+      "frames_seen": 3,
+      "centre_error_m": 0.383,
+      "declared_position_m": 0.474,
+      "wall_distance_error_m": 0.072,
+      "long_side_error_m": 0.089,
+      "short_side_error_m": 0.488,
+      "height_error_m": 0.123,
+      "width_error_m": 0.089,
+      "depth_error_m": 0.488,
+      "footprint_iou": 0.532,
+      "yaw_error_deg": 0.0,
+      "axis_error_deg": 0.0,
+      "elongated": true,
+      "yaw_ambiguous": false,
+      "layout_error_m": 0.174
+     },
+     {
+      "truth_id": "t2",
+      "object_id": "o2",
+      "category": "chair",
+      "estimated_as": "chair",
+      "geometry_status": "estimated",
+      "frames_seen": 1,
+      "centre_error_m": 0.135,
+      "declared_position_m": 0.513,
+      "wall_distance_error_m": -0.135,
+      "long_side_error_m": 0.125,
+      "short_side_error_m": 0.133,
+      "height_error_m": 0.15,
+      "width_error_m": 0.125,
+      "depth_error_m": 0.133,
+      "footprint_iou": 0.494,
+      "yaw_error_deg": 0.0,
+      "axis_error_deg": 0.0,
+      "elongated": false,
+      "yaw_ambiguous": true,
+      "layout_error_m": 0.304
+     }
+    ],
+    "planner": {
+     "overlapping_pairs": [
+      {
+       "objects": [
+        "o1",
+        "o2"
+       ],
+       "area_m2": 0.054
+      },
+      {
+       "objects": [
+        "o2",
+        "o3"
+       ],
+       "area_m2": 0.019
+      }
+     ],
+     "outside_room": [],
+     "too_uncertain": [
+      "o0",
+      "o1",
+      "o2",
+      "o3"
+     ],
+     "bounds": {
+      "position_m": 0.25,
+      "width_m": 0.25,
+      "depth_m": 0.25,
+      "yaw_deg": 30.0
+     }
+    },
+    "uncertainty_coverage": {
+     "position_m": 1.0,
+     "width_m": 1.0,
+     "depth_m": 0.667,
+     "height_m": 0.333,
+     "yaw_deg": 1.0
+    },
+    "coverage_counts": {
+     "position_m": [
+      3,
+      3
+     ],
+     "width_m": [
+      3,
+      3
+     ],
+     "depth_m": [
+      2,
+      3
+     ],
+     "height_m": [
+      1,
+      3
+     ],
+     "yaw_deg": [
+      3,
+      3
+     ]
+    },
+    "registered_fraction": 1.0,
+    "room": {
+     "x": {
+      "truth_m": 3.386,
+      "estimated_m": 3.707,
+      "error_m": 0.321,
+      "observed": true
+     },
+     "z": {
+      "truth_m": 3.817,
+      "estimated_m": 4.231,
+      "error_m": 0.414,
+      "observed": false
+     }
+    }
+   },
+   "room_axis_errors_m": [
+    0.11
+   ],
+   "objects_matched": 3,
+   "unmatched": [
+    {
+     "category": "chair",
+     "frames_seen": 2,
+     "status": "partial",
+     "dims": [
+      0.498,
+      0.533
+     ]
+    }
+   ],
+   "position_errors_m": [
+    0.383,
+    0.339,
+    0.135
+   ],
+   "pairs": [
+    {
+     "category": "sofa",
+     "estimated_as": "sofa",
+     "dims_truth": [
+      2.26,
+      0.99
+     ],
+     "dims_est": [
+      2.348,
+      1.479
+     ],
+     "axis_yaw_error": 0.0,
+     "status": "estimated",
+     "frames_seen": 3
+    },
+    {
+     "category": "table",
+     "estimated_as": "table",
+     "dims_truth": [
+      1.24,
+      0.8
+     ],
+     "dims_est": [
+      1.214,
+      0.956
+     ],
+     "axis_yaw_error": 0.0,
+     "status": "estimated",
+     "frames_seen": 3
+    },
+    {
+     "category": "chair",
+     "estimated_as": "chair",
+     "dims_truth": [
+      0.51,
+      0.48
+     ],
+     "dims_est": [
+      0.636,
+      0.611
+     ],
+     "axis_yaw_error": 0.0,
+     "status": "estimated",
+     "frames_seen": 1
+    }
+   ],
+   "footprint_errors_m": [
+    0.488,
+    0.156,
+    0.133
+   ],
+   "layout_errors_m": [
+    0.174,
+    0.13,
+    0.304
+   ],
+   "axis_yaw_errors_deg": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "seed": 1010,
+   "objects_truth": 3,
+   "objects_found": 3,
+   "level": "L2",
+   "registered": 3,
+   "frames": 3,
+   "ms": 1092,
+   "eval": {
+    "frame_rotation_deg": 270,
+    "truth_objects": 3,
+    "truth_objects_out_of_contract": 0,
+    "predicted_objects": 3,
+    "matched": 3,
+    "recall": 1.0,
+    "precision": 1.0,
+    "missed": [],
+    "merged": [],
+    "duplicates": [],
+    "split_truth": 0,
+    "false_positives": [],
+    "detections_on_other_furniture": 0,
+    "category_confusions": 0,
+    "objects": [
+     {
+      "truth_id": "t0",
+      "object_id": "o0",
+      "category": "sofa",
+      "estimated_as": "sofa",
+      "geometry_status": "estimated",
+      "frames_seen": 3,
+      "centre_error_m": 0.432,
+      "declared_position_m": 0.511,
+      "wall_distance_error_m": 0.263,
+      "long_side_error_m": 0.128,
+      "short_side_error_m": 0.238,
+      "height_error_m": 0.142,
+      "width_error_m": 0.128,
+      "depth_error_m": 0.238,
+      "footprint_iou": 0.463,
+      "yaw_error_deg": 0.0,
+      "axis_error_deg": 0.0,
+      "elongated": true,
+      "yaw_ambiguous": false,
+      "layout_error_m": 0.102
+     },
+     {
+      "truth_id": "t1",
+      "object_id": "o2",
+      "category": "chair",
+      "estimated_as": "chair",
+      "geometry_status": "estimated",
+      "frames_seen": 3,
+      "centre_error_m": 0.393,
+      "declared_position_m": 0.477,
+      "wall_distance_error_m": 0.212,
+      "long_side_error_m": 0.13,
+      "short_side_error_m": 0.089,
+      "height_error_m": 0.145,
+      "width_error_m": 0.13,
+      "depth_error_m": 0.089,
+      "footprint_iou": 0.144,
+      "yaw_error_deg": 0.0,
+      "axis_error_deg": 0.0,
+      "elongated": false,
+      "yaw_ambiguous": true,
+      "layout_error_m": 0.065
+     },
+     {
+      "truth_id": "t2",
+      "object_id": "o1",
+      "category": "bed",
+      "estimated_as": "bed",
+      "geometry_status": "estimated",
+      "frames_seen": 3,
+      "centre_error_m": 0.505,
+      "declared_position_m": 0.495,
+      "wall_distance_error_m": 0.18,
+      "long_side_error_m": 0.226,
+      "short_side_error_m": -0.039,
+      "height_error_m": 0.155,
+      "width_error_m": -0.039,
+      "depth_error_m": 0.226,
+      "footprint_iou": 0.485,
+      "yaw_error_deg": 0.0,
+      "axis_error_deg": 0.0,
+      "elongated": false,
+      "yaw_ambiguous": false,
+      "layout_error_m": 0.084
+     }
+    ],
+    "planner": {
+     "overlapping_pairs": [],
+     "outside_room": [],
+     "too_uncertain": [
+      "o0",
+      "o1",
+      "o2"
+     ],
+     "bounds": {
+      "position_m": 0.25,
+      "width_m": 0.25,
+      "depth_m": 0.25,
+      "yaw_deg": 30.0
+     }
+    },
+    "uncertainty_coverage": {
+     "position_m": 0.667,
+     "width_m": 0.667,
+     "depth_m": 0.333,
+     "height_m": 0.0,
+     "yaw_deg": 1.0
+    },
+    "coverage_counts": {
+     "position_m": [
+      2,
+      3
+     ],
+     "width_m": [
+      2,
+      3
+     ],
+     "depth_m": [
+      1,
+      3
+     ],
+     "height_m": [
+      0,
+      3
+     ],
+     "yaw_deg": [
+      3,
+      3
+     ]
+    },
+    "registered_fraction": 1.0,
+    "room": {
+     "x": {
+      "truth_m": 3.513,
+      "estimated_m": 4.057,
+      "error_m": 0.544,
+      "observed": true
+     },
+     "z": {
+      "truth_m": 4.34,
+      "estimated_m": 4.571,
+      "error_m": 0.231,
+      "observed": false
+     }
+    }
+   },
+   "room_axis_errors_m": [
+    0.283
+   ],
+   "objects_matched": 3,
+   "unmatched": [],
+   "position_errors_m": [
+    0.432,
+    0.505,
+    0.393
+   ],
+   "pairs": [
+    {
+     "category": "sofa",
+     "estimated_as": "sofa",
+     "dims_truth": [
+      2.15,
+      0.94
+     ],
+     "dims_est": [
+      2.276,
+      1.176
+     ],
+     "axis_yaw_error": 0.0,
+     "status": "estimated",
+     "frames_seen": 3
+    },
+    {
+     "category": "bed",
+     "estimated_as": "bed",
+     "dims_truth": [
+      1.7,
+      1.81
+     ],
+     "dims_est": [
+      1.662,
+      2.039
+     ],
+     "axis_yaw_error": 0.0,
+     "status": "estimated",
+     "frames_seen": 3
+    },
+    {
+     "category": "chair",
+     "estimated_as": "chair",
+     "dims_truth": [
+      0.51,
+      0.48
+     ],
+     "dims_est": [
+      0.641,
+      0.572
+     ],
+     "axis_yaw_error": 0.0,
+     "status": "estimated",
+     "frames_seen": 3
+    }
+   ],
+   "footprint_errors_m": [
+    0.238,
+    0.226,
+    0.13
+   ],
+   "layout_errors_m": [
+    0.102,
+    0.084,
+    0.065
+   ],
+   "axis_yaw_errors_deg": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "seed": 1011,
+   "objects_truth": 3,
+   "objects_found": 3,
+   "level": "L2",
+   "registered": 3,
+   "frames": 3,
+   "ms": 1308,
+   "eval": {
+    "frame_rotation_deg": 270,
+    "truth_objects": 3,
+    "truth_objects_out_of_contract": 0,
+    "predicted_objects": 3,
+    "matched": 3,
+    "recall": 1.0,
+    "precision": 1.0,
+    "missed": [],
+    "merged": [],
+    "duplicates": [],
+    "split_truth": 0,
+    "false_positives": [],
+    "detections_on_other_furniture": 0,
+    "category_confusions": 0,
+    "objects": [
+     {
+      "truth_id": "t0",
+      "object_id": "o1",
+      "category": "chair",
+      "estimated_as": "chair",
+      "geometry_status": "estimated",
+      "frames_seen": 3,
+      "centre_error_m": 0.591,
+      "declared_position_m": 0.538,
+      "wall_distance_error_m": 0.295,
+      "long_side_error_m": 0.12,
+      "short_side_error_m": 0.164,
+      "height_error_m": 0.17,
+      "width_error_m": 0.164,
+      "depth_error_m": 0.12,
+      "footprint_iou": 0.075,
+      "yaw_error_deg": 90.0,
+      "axis_error_deg": 90.0,
+      "elongated": false,
+      "yaw_ambiguous": true,
+      "layout_error_m": 0.06
+     },
+     {
+      "truth_id": "t1",
+      "object_id": "o2",
+      "category": "chair",
+      "estimated_as": "chair",
+      "geometry_status": "estimated",
+      "frames_seen": 3,
+      "centre_error_m": 0.569,
+      "declared_position_m": 0.535,
+      "wall_distance_error_m": 0.061,
+      "long_side_error_m": 0.055,
+      "short_side_error_m": 0.078,
+      "height_error_m": 0.116,
+      "width_error_m": 0.116,
+      "depth_error_m": 0.017,
+      "footprint_iou": 0.046,
+      "yaw_error_deg": 90.0,
+      "axis_error_deg": 90.0,
+      "elongated": false,
+      "yaw_ambiguous": true,
+      "layout_error_m": 0.078
+     },
+     {
+      "truth_id": "t2",
+      "object_id": "o0",
+      "category": "sofa",
+      "estimated_as": "sofa",
+      "geometry_status": "estimated",
+      "frames_seen": 3,
+      "centre_error_m": 0.782,
+      "declared_position_m": 0.608,
+      "wall_distance_error_m": 0.705,
+      "long_side_error_m": 0.301,
+      "short_side_error_m": 0.087,
+      "height_error_m": 0.149,
+      "width_error_m": 0.301,
+      "depth_error_m": 0.087,
+      "footprint_iou": 0.264,
+      "yaw_error_deg": 0.0,
+      "axis_error_deg": 0.0,
+      "elongated": true,
+      "yaw_ambiguous": false,
+      "layout_error_m": 0.137
+     }
+    ],
+    "planner": {
+     "overlapping_pairs": [],
+     "outside_room": [],
+     "too_uncertain": [
+      "o0",
+      "o1",
+      "o2"
+     ],
+     "bounds": {
+      "position_m": 0.25,
+      "width_m": 0.25,
+      "depth_m": 0.25,
+      "yaw_deg": 30.0
+     }
+    },
+    "uncertainty_coverage": {
+     "position_m": 0.0,
+     "width_m": 0.667,
+     "depth_m": 1.0,
+     "height_m": 0.333,
+     "yaw_deg": 1.0
+    },
+    "coverage_counts": {
+     "position_m": [
+      0,
+      3
+     ],
+     "width_m": [
+      2,
+      3
+     ],
+     "depth_m": [
+      3,
+      3
+     ],
+     "height_m": [
+      1,
+      3
+     ],
+     "yaw_deg": [
+      3,
+      3
+     ]
+    },
+    "registered_fraction": 1.0,
+    "room": {
+     "x": {
+      "truth_m": 4.138,
+      "estimated_m": 4.699,
+      "error_m": 0.561,
+      "observed": true
+     },
+     "z": {
+      "truth_m": 4.408,
+      "estimated_m": 5.089,
+      "error_m": 0.681,
+      "observed": false
+     }
+    }
+   },
+   "room_axis_errors_m": [
+    0.291
+   ],
+   "objects_matched": 3,
+   "unmatched": [],
+   "position_errors_m": [
+    0.782,
+    0.591,
+    0.569
+   ],
+   "pairs": [
+    {
+     "category": "sofa",
+     "estimated_as": "sofa",
+     "dims_truth": [
+      1.79,
+      0.95
+     ],
+     "dims_est": [
+      2.093,
+      1.036
+     ],
+     "axis_yaw_error": 0.0,
+     "status": "estimated",
+     "frames_seen": 3
+    },
+    {
+     "category": "chair",
+     "estimated_as": "chair",
+     "dims_truth": [
+      0.54,
+      0.64
+     ],
+     "dims_est": [
+      0.762,
+      0.701
+     ],
+     "axis_yaw_error": 90.0,
+     "status": "estimated",
+     "frames_seen": 3
+    },
+    {
+     "category": "chair",
+     "estimated_as": "chair",
+     "dims_truth": [
+      0.53,
+      0.59
+     ],
+     "dims_est": [
+      0.606,
+      0.644
+     ],
+     "axis_yaw_error": 90.0,
+     "status": "estimated",
+     "frames_seen": 3
+    }
+   ],
+   "footprint_errors_m": [
+    0.301,
+    0.164,
+    0.078
+   ],
+   "layout_errors_m": [
+    0.137,
+    0.06,
+    0.078
+   ],
+   "axis_yaw_errors_deg": [
+    0.0,
+    90.0,
+    90.0
+   ]
+  },
+  {
+   "seed": 1012,
+   "objects_truth": 3,
+   "objects_found": 3,
+   "level": "L2",
+   "registered": 3,
+   "frames": 3,
+   "ms": 1138,
+   "eval": {
+    "frame_rotation_deg": 270,
+    "truth_objects": 3,
+    "truth_objects_out_of_contract": 0,
+    "predicted_objects": 3,
+    "matched": 3,
+    "recall": 1.0,
+    "precision": 1.0,
+    "missed": [],
+    "merged": [],
+    "duplicates": [],
+    "split_truth": 0,
+    "false_positives": [],
+    "detections_on_other_furniture": 0,
+    "category_confusions": 0,
+    "objects": [
+     {
+      "truth_id": "t0",
+      "object_id": "o1",
+      "category": "chair",
+      "estimated_as": "chair",
+      "geometry_status": "estimated",
+      "frames_seen": 3,
+      "centre_error_m": 0.18,
+      "declared_position_m": 0.538,
+      "wall_distance_error_m": 0.115,
+      "long_side_error_m": 0.201,
+      "short_side_error_m": 0.002,
+      "height_error_m": 0.031,
+      "width_error_m": 0.002,
+      "depth_error_m": 0.201,
+      "footprint_iou": 0.478,
+      "yaw_error_deg": 90.0,
+      "axis_error_deg": 90.0,
+      "elongated": false,
+      "yaw_ambiguous": false,
+      "layout_error_m": 0.036
+     },
+     {
+      "truth_id": "t1",
+      "object_id": "o0",
+      "category": "table",
+      "estimated_as": "table",
+      "geometry_status": "estimated",
+      "frames_seen": 3,
+      "centre_error_m": 0.138,
+      "declared_position_m": 0.539,
+      "wall_distance_error_m": 0.123,
+      "long_side_error_m": 0.233,
+      "short_side_error_m": -0.003,
+      "height_error_m": 0.124,
+      "width_error_m": 0.233,
+      "depth_error_m": -0.003,
+      "footprint_iou": 0.643,
+      "yaw_error_deg": 0.0,
+      "axis_error_deg": 0.0,
+      "elongated": true,
+      "yaw_ambiguous": true,
+      "layout_error_m": 0.047
+     },
+     {
+      "truth_id": "t2",
+      "object_id": "o2",
+      "category": "chair",
+      "estimated_as": "chair",
+      "geometry_status": "estimated",
+      "frames_seen": 3,
+      "centre_error_m": 0.132,
+      "declared_position_m": 0.528,
+      "wall_distance_error_m": 0.114,
+      "long_side_error_m": 0.202,
+      "short_side_error_m": 0.153,
+      "height_error_m": 0.015,
+      "width_error_m": 0.124,
+      "depth_error_m": 0.231,
+      "footprint_iou": 0.587,
+      "yaw_error_deg": 90.0,
+      "axis_error_deg": 90.0,
+      "elongated": false,
+      "yaw_ambiguous": true,
+      "layout_error_m": 0.036
+     }
+    ],
+    "planner": {
+     "overlapping_pairs": [],
+     "outside_room": [],
+     "too_uncertain": [
+      "o0",
+      "o1",
+      "o2"
+     ],
+     "bounds": {
+      "position_m": 0.25,
+      "width_m": 0.25,
+      "depth_m": 0.25,
+      "yaw_deg": 30.0
+     }
+    },
+    "uncertainty_coverage": {
+     "position_m": 1.0,
+     "width_m": 0.667,
+     "depth_m": 0.333,
+     "height_m": 1.0,
+     "yaw_deg": 1.0
+    },
+    "coverage_counts": {
+     "position_m": [
+      3,
+      3
+     ],
+     "width_m": [
+      2,
+      3
+     ],
+     "depth_m": [
+      1,
+      3
+     ],
+     "height_m": [
+      3,
+      3
+     ],
+     "yaw_deg": [
+      3,
+      3
+     ]
+    },
+    "registered_fraction": 1.0,
+    "room": {
+     "x": {
+      "truth_m": 4.211,
+      "estimated_m": 4.429,
+      "error_m": 0.218,
+      "observed": true
+     },
+     "z": {
+      "truth_m": 4.952,
+      "estimated_m": 5.079,
+      "error_m": 0.127,
+      "observed": false
+     }
+    }
+   },
+   "room_axis_errors_m": [
+    0.218
+   ],
+   "objects_matched": 3,
+   "unmatched": [],
+   "position_errors_m": [
+    0.138,
+    0.18,
+    0.132
+   ],
+   "pairs": [
+    {
+     "category": "table",
+     "estimated_as": "table",
+     "dims_truth": [
+      1.14,
+      0.89
+     ],
+     "dims_est": [
+      1.371,
+      0.891
+     ],
+     "axis_yaw_error": 0.0,
+     "status": "estimated",
+     "frames_seen": 3
+    },
+    {
+     "category": "chair",
+     "estimated_as": "chair",
+     "dims_truth": [
+      0.56,
+      0.64
+     ],
+     "dims_est": [
+      0.843,
+      0.565
+     ],
+     "axis_yaw_error": 90.0,
+     "status": "estimated",
+     "frames_seen": 3
+    },
+    {
+     "category": "chair",
+     "estimated_as": "chair",
+     "dims_truth": [
+      0.61,
+      0.58
+     ],
+     "dims_est": [
+      0.809,
+      0.731
+     ],
+     "axis_yaw_error": 90.0,
+     "status": "estimated",
+     "frames_seen": 3
+    }
+   ],
+   "footprint_errors_m": [
+    0.233,
+    0.201,
+    0.202
+   ],
+   "layout_errors_m": [
+    0.047,
+    0.036,
+    0.036
+   ],
+   "axis_yaw_errors_deg": [
+    0.0,
+    90.0,
+    90.0
+   ]
+  },
+  {
+   "seed": 1013,
+   "objects_truth": 3,
+   "objects_found": 3,
+   "level": "L2",
+   "registered": 3,
+   "frames": 3,
+   "ms": 977,
+   "eval": {
+    "frame_rotation_deg": 270,
+    "truth_objects": 3,
+    "truth_objects_out_of_contract": 0,
+    "predicted_objects": 3,
+    "matched": 3,
+    "recall": 1.0,
+    "precision": 1.0,
+    "missed": [],
+    "merged": [],
+    "duplicates": [],
+    "split_truth": 0,
+    "false_positives": [],
+    "detections_on_other_furniture": 0,
+    "category_confusions": 0,
+    "objects": [
+     {
+      "truth_id": "t0",
+      "object_id": "o0",
+      "category": "sofa",
+      "estimated_as": "sofa",
+      "geometry_status": "estimated",
+      "frames_seen": 3,
+      "centre_error_m": 0.361,
+      "declared_position_m": 0.669,
+      "wall_distance_error_m": -0.078,
+      "long_side_error_m": 0.155,
+      "short_side_error_m": 0.25,
+      "height_error_m": 0.059,
+      "width_error_m": 0.155,
+      "depth_error_m": 0.25,
+      "footprint_iou": 0.559,
+      "yaw_error_deg": 0.0,
+      "axis_error_deg": 0.0,
+      "elongated": true,
+      "yaw_ambiguous": false,
+      "layout_error_m": 0.337
+     },
+     {
+      "truth_id": "t1",
+      "object_id": "o1",
+      "category": "bed",
+      "estimated_as": "bed",
+      "geometry_status": "estimated",
+      "frames_seen": 3,
+      "centre_error_m": 0.113,
+      "declared_position_m": 0.634,
+      "wall_distance_error_m": 0.053,
+      "long_side_error_m": -0.244,
+      "short_side_error_m": 0.013,
+      "height_error_m": 0.055,
+      "width_error_m": 0.013,
+      "depth_error_m": -0.244,
+      "footprint_iou": 0.842,
+      "yaw_error_deg": 0.0,
+      "axis_error_deg": 0.0,
+      "elongated": true,
+      "yaw_ambiguous": false,
+      "layout_error_m": 0.134
+     },
+     {
+      "truth_id": "t2",
+      "object_id": "o2",
+      "category": "chair",
+      "estimated_as": "chair",
+      "geometry_status": "estimated",
+      "frames_seen": 1,
+      "centre_error_m": 0.184,
+      "declared_position_m": 0.736,
+      "wall_distance_error_m": 0.06,
+      "long_side_error_m": 0.108,
+      "short_side_error_m": 0.052,
+      "height_error_m": -0.041,
+      "width_error_m": 0.052,
+      "depth_error_m": 0.108,
+      "footprint_iou": 0.46,
+      "yaw_error_deg": 90.0,
+      "axis_error_deg": 90.0,
+      "elongated": false,
+      "yaw_ambiguous": true,
+      "layout_error_m": 0.203
+     }
+    ],
+    "planner": {
+     "overlapping_pairs": [],
+     "outside_room": [],
+     "too_uncertain": [
+      "o0",
+      "o1",
+      "o2"
+     ],
+     "bounds": {
+      "position_m": 0.25,
+      "width_m": 0.25,
+      "depth_m": 0.25,
+      "yaw_deg": 30.0
+     }
+    },
+    "uncertainty_coverage": {
+     "position_m": 1.0,
+     "width_m": 0.667,
+     "depth_m": 0.333,
+     "height_m": 1.0,
+     "yaw_deg": 1.0
+    },
+    "coverage_counts": {
+     "position_m": [
+      3,
+      3
+     ],
+     "width_m": [
+      2,
+      3
+     ],
+     "depth_m": [
+      1,
+      3
+     ],
+     "height_m": [
+      3,
+      3
+     ],
+     "yaw_deg": [
+      3,
+      3
+     ]
+    },
+    "registered_fraction": 1.0,
+    "room": {
+     "x": {
+      "truth_m": 5.822,
+      "estimated_m": 6.042,
+      "error_m": 0.22,
+      "observed": true
+     },
+     "z": {
+      "truth_m": 3.197,
+      "estimated_m": 3.471,
+      "error_m": 0.274,
+      "observed": false
+     }
+    }
+   },
+   "room_axis_errors_m": [
+    0.22
+   ],
+   "objects_matched": 3,
+   "unmatched": [],
+   "position_errors_m": [
+    0.361,
+    0.113,
+    0.184
+   ],
+   "pairs": [
+    {
+     "category": "sofa",
+     "estimated_as": "sofa",
+     "dims_truth": [
+      1.84,
+      0.94
+     ],
+     "dims_est": [
+      1.999,
+      1.189
+     ],
+     "axis_yaw_error": 0.0,
+     "status": "estimated",
+     "frames_seen": 3
+    },
+    {
+     "category": "bed",
+     "estimated_as": "bed",
+     "dims_truth": [
+      1.6,
+      2.35
+     ],
+     "dims_est": [
+      1.611,
+      2.108
+     ],
+     "axis_yaw_error": 0.0,
+     "status": "estimated",
+     "frames_seen": 3
+    },
+    {
+     "category": "chair",
+     "estimated_as": "chair",
+     "dims_truth": [
+      0.57,
+      0.62
+     ],
+     "dims_est": [
+      0.723,
+      0.622
+     ],
+     "axis_yaw_error": 90.0,
+     "status": "estimated",
+     "frames_seen": 1
+    }
+   ],
+   "footprint_errors_m": [
+    0.25,
+    0.244,
+    0.108
+   ],
+   "layout_errors_m": [
+    0.337,
+    0.134,
+    0.203
+   ],
+   "axis_yaw_errors_deg": [
+    0.0,
+    0.0,
+    90.0
+   ]
+  },
+  {
+   "seed": 1014,
+   "objects_truth": 4,
+   "objects_found": 4,
+   "level": "L2",
+   "registered": 3,
+   "frames": 3,
+   "ms": 1355,
+   "eval": {
+    "frame_rotation_deg": 270,
+    "truth_objects": 4,
+    "truth_objects_out_of_contract": 0,
+    "predicted_objects": 4,
+    "matched": 3,
+    "recall": 0.75,
+    "precision": 0.75,
+    "missed": [
+     "t2"
+    ],
+    "merged": [],
+    "duplicates": [],
+    "split_truth": 0,
+    "false_positives": [
+     "o3"
+    ],
+    "detections_on_other_furniture": 0,
+    "category_confusions": 0,
+    "objects": [
+     {
+      "truth_id": "t0",
+      "object_id": "o2",
+      "category": "chair",
+      "estimated_as": "chair",
+      "geometry_status": "estimated",
+      "frames_seen": 3,
+      "centre_error_m": 0.786,
+      "declared_position_m": 0.621,
+      "wall_distance_error_m": 0.206,
+      "long_side_error_m": 0.122,
+      "short_side_error_m": 0.088,
+      "height_error_m": 0.119,
+      "width_error_m": 0.122,
+      "depth_error_m": 0.088,
+      "footprint_iou": 0.0,
+      "yaw_error_deg": 0.0,
+      "axis_error_deg": 0.0,
+      "elongated": false,
+      "yaw_ambiguous": true,
+      "layout_error_m": 0.085
+     },
+     {
+      "truth_id": "t1",
+      "object_id": "o0",
+      "category": "bed",
+      "estimated_as": "bed",
+      "geometry_status": "estimated",
+      "frames_seen": 3,
+      "centre_error_m": 0.764,
+      "declared_position_m": 0.581,
+      "wall_distance_error_m": 0.182,
+      "long_side_error_m": 0.131,
+      "short_side_error_m": 0.154,
+      "height_error_m": 0.04,
+      "width_error_m": 0.154,
+      "depth_error_m": 0.131,
+      "footprint_iou": 0.408,
+      "yaw_error_deg": 0.0,
+      "axis_error_deg": 0.0,
+      "elongated": true,
+      "yaw_ambiguous": false,
+      "layout_error_m": 0.054
+     },
+     {
+      "truth_id": "t3",
+      "object_id": "o1",
+      "category": "table",
+      "estimated_as": "table",
+      "geometry_status": "estimated",
+      "frames_seen": 3,
+      "centre_error_m": 0.887,
+      "declared_position_m": 0.653,
+      "wall_distance_error_m": 0.817,
+      "long_side_error_m": 0.087,
+      "short_side_error_m": 0.227,
+      "height_error_m": 0.097,
+      "width_error_m": 0.087,
+      "depth_error_m": 0.227,
+      "footprint_iou": 0.038,
+      "yaw_error_deg": 0.0,
+      "axis_error_deg": 0.0,
+      "elongated": true,
+      "yaw_ambiguous": true,
+      "layout_error_m": 0.131
+     }
+    ],
+    "planner": {
+     "overlapping_pairs": [
+      {
+       "objects": [
+        "o0",
+        "o1"
+       ],
+       "area_m2": 0.051
+      }
+     ],
+     "outside_room": [],
+     "too_uncertain": [
+      "o0",
+      "o1",
+      "o2",
+      "o3"
+     ],
+     "bounds": {
+      "position_m": 0.25,
+      "width_m": 0.25,
+      "depth_m": 0.25,
+      "yaw_deg": 30.0
+     }
+    },
+    "uncertainty_coverage": {
+     "position_m": 0.0,
+     "width_m": 1.0,
+     "depth_m": 0.667,
+     "height_m": 0.667,
+     "yaw_deg": 1.0
+    },
+    "coverage_counts": {
+     "position_m": [
+      0,
+      3
+     ],
+     "width_m": [
+      3,
+      3
+     ],
+     "depth_m": [
+      2,
+      3
+     ],
+     "height_m": [
+      2,
+      3
+     ],
+     "yaw_deg": [
+      3,
+      3
+     ]
+    },
+    "registered_fraction": 1.0,
+    "room": {
+     "x": {
+      "truth_m": 4.637,
+      "estimated_m": 5.677,
+      "error_m": 1.04,
+      "observed": true
+     },
+     "z": {
+      "truth_m": 4.464,
+      "estimated_m": 4.807,
+      "error_m": 0.343,
+      "observed": false
+     }
+    }
+   },
+   "room_axis_errors_m": [
+    1.04
+   ],
+   "objects_matched": 3,
+   "unmatched": [
+    {
+     "category": "chair",
+     "frames_seen": 1,
+     "status": "estimated",
+     "dims": [
+      0.609,
+      0.566
+     ]
+    }
+   ],
+   "position_errors_m": [
+    0.764,
+    0.887,
+    0.786
+   ],
+   "pairs": [
+    {
+     "category": "bed",
+     "estimated_as": "bed",
+     "dims_truth": [
+      1.58,
+      2.07
+     ],
+     "dims_est": [
+      1.737,
+      2.197
+     ],
+     "axis_yaw_error": 0.0,
+     "status": "estimated",
+     "frames_seen": 3
+    },
+    {
+     "category": "table",
+     "estimated_as": "table",
+     "dims_truth": [
+      1.27,
+      0.8
+     ],
+     "dims_est": [
+      1.353,
+      1.022
+     ],
+     "axis_yaw_error": 0.0,
+     "status": "estimated",
+     "frames_seen": 3
+    },
+    {
+     "category": "chair",
+     "estimated_as": "chair",
+     "dims_truth": [
+      0.61,
+      0.57
+     ],
+     "dims_est": [
+      0.729,
+      0.662
+     ],
+     "axis_yaw_error": 0.0,
+     "status": "estimated",
+     "frames_seen": 3
+    }
+   ],
+   "footprint_errors_m": [
+    0.154,
+    0.227,
+    0.122
+   ],
+   "layout_errors_m": [
+    0.054,
+    0.131,
+    0.085
+   ],
+   "axis_yaw_errors_deg": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "seed": 1015,
+   "objects_truth": 3,
+   "objects_found": 4,
+   "level": "L2",
+   "registered": 3,
+   "frames": 3,
+   "ms": 960,
+   "eval": {
+    "frame_rotation_deg": 270,
+    "truth_objects": 3,
+    "truth_objects_out_of_contract": 0,
+    "predicted_objects": 4,
+    "matched": 3,
+    "recall": 1.0,
+    "precision": 0.75,
+    "missed": [],
+    "merged": [],
+    "duplicates": [],
+    "split_truth": 0,
+    "false_positives": [
+     "o2"
+    ],
+    "detections_on_other_furniture": 0,
+    "category_confusions": 0,
+    "objects": [
+     {
+      "truth_id": "t0",
+      "object_id": "o0",
+      "category": "bed",
+      "estimated_as": "bed",
+      "geometry_status": "estimated",
+      "frames_seen": 3,
+      "centre_error_m": 0.182,
+      "declared_position_m": 0.507,
+      "wall_distance_error_m": 0.078,
+      "long_side_error_m": -0.047,
+      "short_side_error_m": 0.194,
+      "height_error_m": 0.179,
+      "width_error_m": 0.194,
+      "depth_error_m": -0.047,
+      "footprint_iou": 0.755,
+      "yaw_error_deg": 0.0,
+      "axis_error_deg": 0.0,
+      "elongated": true,
+      "yaw_ambiguous": false,
+      "layout_error_m": 0.109
+     },
+     {
+      "truth_id": "t1",
+      "object_id": "o1",
+      "category": "table",
+      "estimated_as": "table",
+      "geometry_status": "estimated",
+      "frames_seen": 3,
+      "centre_error_m": 0.138,
+      "declared_position_m": 0.533,
+      "wall_distance_error_m": 0.14,
+      "long_side_error_m": 0.037,
+      "short_side_error_m": 0.151,
+      "height_error_m": 0.076,
+      "width_error_m": 0.037,
+      "depth_error_m": 0.151,
+      "footprint_iou": 0.697,
+      "yaw_error_deg": 0.0,
+      "axis_error_deg": 0.0,
+      "elongated": false,
+      "yaw_ambiguous": true,
+      "layout_error_m": 0.14
+     },
+     {
+      "truth_id": "t2",
+      "object_id": "o3",
+      "category": "chair",
+      "estimated_as": "chair",
+      "geometry_status": "estimated",
+      "frames_seen": 1,
+      "centre_error_m": 0.521,
+      "declared_position_m": 0.592,
+      "wall_distance_error_m": 0.383,
+      "long_side_error_m": 0.054,
+      "short_side_error_m": 0.003,
+      "height_error_m": 0.15,
+      "width_error_m": 0.07,
+      "depth_error_m": -0.013,
+      "footprint_iou": 0.077,
+      "yaw_error_deg": 0.0,
+      "axis_error_deg": 0.0,
+      "elongated": false,
+      "yaw_ambiguous": true,
+      "layout_error_m": 0.244
+     }
+    ],
+    "planner": {
+     "overlapping_pairs": [
+      {
+       "objects": [
+        "o0",
+        "o3"
+       ],
+       "area_m2": 0.089
+      }
+     ],
+     "outside_room": [],
+     "too_uncertain": [
+      "o0",
+      "o1",
+      "o2",
+      "o3"
+     ],
+     "bounds": {
+      "position_m": 0.25,
+      "width_m": 0.25,
+      "depth_m": 0.25,
+      "yaw_deg": 30.0
+     }
+    },
+    "uncertainty_coverage": {
+     "position_m": 1.0,
+     "width_m": 0.667,
+     "depth_m": 0.667,
+     "height_m": 0.667,
+     "yaw_deg": 1.0
+    },
+    "coverage_counts": {
+     "position_m": [
+      3,
+      3
+     ],
+     "width_m": [
+      2,
+      3
+     ],
+     "depth_m": [
+      2,
+      3
+     ],
+     "height_m": [
+      2,
+      3
+     ],
+     "yaw_deg": [
+      3,
+      3
+     ]
+    },
+    "registered_fraction": 1.0,
+    "room": {
+     "x": {
+      "truth_m": 4.388,
+      "estimated_m": 4.632,
+      "error_m": 0.244,
+      "observed": true
+     },
+     "z": {
+      "truth_m": 4.518,
+      "estimated_m": 4.464,
+      "error_m": -0.054,
+      "observed": false
+     }
+    }
+   },
+   "room_axis_errors_m": [
+    0.114
+   ],
+   "objects_matched": 3,
+   "unmatched": [
+    {
+     "category": "chair",
+     "frames_seen": 1,
+     "status": "estimated",
+     "dims": [
+      0.64,
+      0.573
+     ]
+    }
+   ],
+   "position_errors_m": [
+    0.182,
+    0.138,
+    0.651
+   ],
+   "pairs": [
+    {
+     "category": "bed",
+     "estimated_as": "bed",
+     "dims_truth": [
+      1.43,
+      2.17
+     ],
+     "dims_est": [
+      1.624,
+      2.122
+     ],
+     "axis_yaw_error": 0.0,
+     "status": "estimated",
+     "frames_seen": 3
+    },
+    {
+     "category": "table",
+     "estimated_as": "table",
+     "dims_truth": [
+      1.11,
+      0.91
+     ],
+     "dims_est": [
+      1.149,
+      1.057
+     ],
+     "axis_yaw_error": 0.0,
+     "status": "estimated",
+     "frames_seen": 3
+    },
+    {
+     "category": "chair",
+     "estimated_as": "chair",
+     "dims_truth": [
+      0.57,
+      0.59
+     ],
+     "dims_est": [
+      0.562,
+      0.572
+     ],
+     "axis_yaw_error": 0.0,
+     "status": "partial",
+     "frames_seen": 1
+    }
+   ],
+   "footprint_errors_m": [
+    0.194,
+    0.151,
+    0.014
+   ],
+   "layout_errors_m": [
+    0.256,
+    0.252,
+    0.504
+   ],
+   "axis_yaw_errors_deg": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "seed": 1016,
+   "objects_truth": 2,
+   "objects_found": 3,
+   "level": "L2",
+   "registered": 3,
+   "frames": 3,
+   "ms": 1043,
+   "eval": {
+    "frame_rotation_deg": 90,
+    "truth_objects": 2,
+    "truth_objects_out_of_contract": 0,
+    "predicted_objects": 3,
+    "matched": 2,
+    "recall": 1.0,
+    "precision": 0.667,
+    "missed": [],
+    "merged": [],
+    "duplicates": [],
+    "split_truth": 0,
+    "false_positives": [
+     "o0"
+    ],
+    "detections_on_other_furniture": 0,
+    "category_confusions": 0,
+    "objects": [
+     {
+      "truth_id": "t0",
+      "object_id": "o2",
+      "category": "chair",
+      "estimated_as": "chair",
+      "geometry_status": "estimated",
+      "frames_seen": 2,
+      "centre_error_m": 0.282,
+      "declared_position_m": 0.537,
+      "wall_distance_error_m": 0.329,
+      "long_side_error_m": 0.106,
+      "short_side_error_m": 0.124,
+      "height_error_m": -0.044,
+      "width_error_m": 0.124,
+      "depth_error_m": 0.106,
+      "footprint_iou": 0.322,
+      "yaw_error_deg": 0.0,
+      "axis_error_deg": 0.0,
+      "elongated": false,
+      "yaw_ambiguous": true,
+      "layout_error_m": 0.161
+     },
+     {
+      "truth_id": "t1",
+      "object_id": "o1",
+      "category": "chair",
+      "estimated_as": "chair",
+      "geometry_status": "estimated",
+      "frames_seen": 3,
+      "centre_error_m": 0.543,
+      "declared_position_m": 0.53,
+      "wall_distance_error_m": 0.233,
+      "long_side_error_m": 0.113,
+      "short_side_error_m": 0.155,
+      "height_error_m": 0.247,
+      "width_error_m": 0.155,
+      "depth_error_m": 0.113,
+      "footprint_iou": 0.083,
+      "yaw_error_deg": 90.0,
+      "axis_error_deg": 90.0,
+      "elongated": false,
+      "yaw_ambiguous": true,
+      "layout_error_m": 0.161
+     }
+    ],
+    "planner": {
+     "overlapping_pairs": [],
+     "outside_room": [],
+     "too_uncertain": [
+      "o0",
+      "o1",
+      "o2"
+     ],
+     "bounds": {
+      "position_m": 0.25,
+      "width_m": 0.25,
+      "depth_m": 0.25,
+      "yaw_deg": 30.0
+     }
+    },
+    "uncertainty_coverage": {
+     "position_m": 0.5,
+     "width_m": 0.0,
+     "depth_m": 0.5,
+     "height_m": 0.5,
+     "yaw_deg": 1.0
+    },
+    "coverage_counts": {
+     "position_m": [
+      1,
+      2
+     ],
+     "width_m": [
+      0,
+      2
+     ],
+     "depth_m": [
+      1,
+      2
+     ],
+     "height_m": [
+      1,
+      2
+     ],
+     "yaw_deg": [
+      2,
+      2
+     ]
+    },
+    "registered_fraction": 1.0,
+    "room": {
+     "x": {
+      "truth_m": 3.952,
+      "estimated_m": 4.349,
+      "error_m": 0.397,
+      "observed": true
+     },
+     "z": {
+      "truth_m": 4.107,
+      "estimated_m": 4.818,
+      "error_m": 0.711,
+      "observed": false
+     }
+    }
+   },
+   "room_axis_errors_m": [
+    0.242
+   ],
+   "objects_matched": 2,
+   "unmatched": [
+    {
+     "category": "chair",
+     "frames_seen": 1,
+     "status": "estimated",
+     "dims": [
+      0.592,
+      0.56
+     ]
+    }
+   ],
+   "position_errors_m": [
+    0.332,
+    0.879
+   ],
+   "pairs": [
+    {
+     "category": "chair",
+     "estimated_as": "chair",
+     "dims_truth": [
+      0.53,
+      0.6
+     ],
+     "dims_est": [
+      0.713,
+      0.681
+     ],
+     "axis_yaw_error": 0.0,
+     "status": "estimated",
+     "frames_seen": 3
+    },
+    {
+     "category": "chair",
+     "estimated_as": "chair",
+     "dims_truth": [
+      0.55,
+      0.57
+     ],
+     "dims_est": [
+      0.671,
+      0.679
+     ],
+     "axis_yaw_error": 90.0,
+     "status": "estimated",
+     "frames_seen": 2
+    }
+   ],
+   "footprint_errors_m": [
+    0.155,
+    0.124
+   ],
+   "layout_errors_m": [
+    0.588,
+    0.588
+   ],
+   "axis_yaw_errors_deg": [
+    0.0,
+    90.0
+   ]
+  },
+  {
+   "seed": 1017,
+   "objects_truth": 2,
+   "objects_found": 4,
+   "level": "L2",
+   "registered": 3,
+   "frames": 3,
+   "ms": 1210,
+   "eval": {
+    "frame_rotation_deg": 270,
+    "truth_objects": 2,
+    "truth_objects_out_of_contract": 0,
+    "predicted_objects": 4,
+    "matched": 2,
+    "recall": 1.0,
+    "precision": 0.5,
+    "missed": [],
+    "merged": [],
+    "duplicates": [],
+    "split_truth": 0,
+    "false_positives": [
+     "o0",
+     "o3"
+    ],
+    "detections_on_other_furniture": 0,
+    "category_confusions": 0,
+    "objects": [
+     {
+      "truth_id": "t0",
+      "object_id": "o1",
+      "category": "chair",
+      "estimated_as": "chair",
+      "geometry_status": "estimated",
+      "frames_seen": 1,
+      "centre_error_m": 0.219,
+      "declared_position_m": 0.711,
+      "wall_distance_error_m": 0.102,
+      "long_side_error_m": -0.077,
+      "short_side_error_m": -0.14,
+      "height_error_m": -0.249,
+      "width_error_m": -0.14,
+      "depth_error_m": -0.077,
+      "footprint_iou": 0.323,
+      "yaw_error_deg": 0.0,
+      "axis_error_deg": 0.0,
+      "elongated": false,
+      "yaw_ambiguous": true,
+      "layout_error_m": 0.114
+     },
+     {
+      "truth_id": "t1",
+      "object_id": "o2",
+      "category": "chair",
+      "estimated_as": "chair",
+      "geometry_status": "estimated",
+      "frames_seen": 2,
+      "centre_error_m": 0.231,
+      "declared_position_m": 0.687,
+      "wall_distance_error_m": 0.316,
+      "long_side_error_m": 0.003,
+      "short_side_error_m": 0.031,
+      "height_error_m": 0.029,
+      "width_error_m": 0.003,
+      "depth_error_m": 0.031,
+      "footprint_iou": 0.377,
+      "yaw_error_deg": 0.0,
+      "axis_error_deg": 0.0,
+      "elongated": false,
+      "yaw_ambiguous": true,
+      "layout_error_m": 0.114
+     }
+    ],
+    "planner": {
+     "overlapping_pairs": [],
+     "outside_room": [],
+     "too_uncertain": [
+      "o0",
+      "o1",
+      "o2",
+      "o3"
+     ],
+     "bounds": {
+      "position_m": 0.25,
+      "width_m": 0.25,
+      "depth_m": 0.25,
+      "yaw_deg": 30.0
+     }
+    },
+    "uncertainty_coverage": {
+     "position_m": 1.0,
+     "width_m": 1.0,
+     "depth_m": 1.0,
+     "height_m": 0.5,
+     "yaw_deg": 1.0
+    },
+    "coverage_counts": {
+     "position_m": [
+      2,
+      2
+     ],
+     "width_m": [
+      2,
+      2
+     ],
+     "depth_m": [
+      2,
+      2
+     ],
+     "height_m": [
+      1,
+      2
+     ],
+     "yaw_deg": [
+      2,
+      2
+     ]
+    },
+    "registered_fraction": 1.0,
+    "room": {
+     "x": {
+      "truth_m": 6.231,
+      "estimated_m": 6.636,
+      "error_m": 0.405,
+      "observed": false
+     },
+     "z": {
+      "truth_m": 5.053,
+      "estimated_m": 5.889,
+      "error_m": 0.836,
+      "observed": false
+     }
+    }
+   },
+   "room_axis_errors_m": [],
+   "objects_matched": 2,
+   "unmatched": [
+    {
+     "category": "chair",
+     "frames_seen": 1,
+     "status": "estimated",
+     "dims": [
+      0.396,
+      0.478
+     ]
+    },
+    {
+     "category": "chair",
+     "frames_seen": 1,
+     "status": "partial",
+     "dims": [
+      0.585,
+      0.595
+     ]
+    }
+   ],
+   "position_errors_m": [
+    0.772,
+    0.231
+   ],
+   "pairs": [
+    {
+     "category": "chair",
+     "estimated_as": "chair",
+     "dims_truth": [
+      0.54,
+      0.56
+     ],
+     "dims_est": [
+      0.646,
+      0.641
+     ],
+     "axis_yaw_error": 90.0,
+     "status": "estimated",
+     "frames_seen": 1
+    },
+    {
+     "category": "chair",
+     "estimated_as": "chair",
+     "dims_truth": [
+      0.61,
+      0.53
+     ],
+     "dims_est": [
+      0.618,
+      0.562
+     ],
+     "axis_yaw_error": 0.0,
+     "status": "estimated",
+     "frames_seen": 2
+    }
+   ],
+   "footprint_errors_m": [
+    0.105,
+    0.031
+   ],
+   "layout_errors_m": [
+    0.365,
+    0.365
+   ],
+   "axis_yaw_errors_deg": [
+    90.0,
+    0.0
+   ]
+  },
+  {
+   "seed": 1018,
+   "objects_truth": 4,
+   "objects_found": 4,
+   "level": "L2",
+   "registered": 3,
+   "frames": 3,
+   "ms": 1726,
+   "eval": {
+    "frame_rotation_deg": 0,
+    "truth_objects": 4,
+    "truth_objects_out_of_contract": 0,
+    "predicted_objects": 4,
+    "matched": 4,
+    "recall": 1.0,
+    "precision": 1.0,
+    "missed": [],
+    "merged": [],
+    "duplicates": [],
+    "split_truth": 0,
+    "false_positives": [],
+    "detections_on_other_furniture": 0,
+    "category_confusions": 0,
+    "objects": [
+     {
+      "truth_id": "t0",
+      "object_id": "o3",
+      "category": "chair",
+      "estimated_as": "chair",
+      "geometry_status": "estimated",
+      "frames_seen": 3,
+      "centre_error_m": 0.248,
+      "declared_position_m": 0.566,
+      "wall_distance_error_m": -0.035,
+      "long_side_error_m": 0.107,
+      "short_side_error_m": 0.091,
+      "height_error_m": 0.066,
+      "width_error_m": 0.089,
+      "depth_error_m": 0.109,
+      "footprint_iou": 0.379,
+      "yaw_error_deg": 90.0,
+      "axis_error_deg": 90.0,
+      "elongated": false,
+      "yaw_ambiguous": true,
+      "layout_error_m": 0.111
+     },
+     {
+      "truth_id": "t1",
+      "object_id": "o0",
+      "category": "sofa",
+      "estimated_as": "sofa",
+      "geometry_status": "estimated",
+      "frames_seen": 2,
+      "centre_error_m": 0.177,
+      "declared_position_m": 0.693,
+      "wall_distance_error_m": -0.005,
+      "long_side_error_m": 0.004,
+      "short_side_error_m": 0.01,
+      "height_error_m": -0.02,
+      "width_error_m": 0.004,
+      "depth_error_m": 0.01,
+      "footprint_iou": 0.841,
+      "yaw_error_deg": 0.0,
+      "axis_error_deg": 0.0,
+      "elongated": true,
+      "yaw_ambiguous": true,
+      "layout_error_m": 0.184
+     },
+     {
+      "truth_id": "t2",
+      "object_id": "o2",
+      "category": "chair",
+      "estimated_as": "chair",
+      "geometry_status": "estimated",
+      "frames_seen": 3,
+      "centre_error_m": 0.211,
+      "declared_position_m": 0.574,
+      "wall_distance_error_m": -0.026,
+      "long_side_error_m": 0.047,
+      "short_side_error_m": 0.055,
+      "height_error_m": 0.033,
+      "width_error_m": 0.03,
+      "depth_error_m": 0.072,
+      "footprint_iou": 0.459,
+      "yaw_error_deg": 90.0,
+      "axis_error_deg": 90.0,
+      "elongated": false,
+      "yaw_ambiguous": true,
+      "layout_error_m": 0.079
+     },
+     {
+      "truth_id": "t3",
+      "object_id": "o1",
+      "category": "table",
+      "estimated_as": "table",
+      "geometry_status": "estimated",
+      "frames_seen": 3,
+      "centre_error_m": 0.104,
+      "declared_position_m": 0.576,
+      "wall_distance_error_m": -0.009,
+      "long_side_error_m": 0.26,
+      "short_side_error_m": 0.011,
+      "height_error_m": 0.016,
+      "width_error_m": 0.26,
+      "depth_error_m": 0.011,
+      "footprint_iou": 0.801,
+      "yaw_error_deg": 0.0,
+      "axis_error_deg": 0.0,
+      "elongated": true,
+      "yaw_ambiguous": true,
+      "layout_error_m": 0.063
+     }
+    ],
+    "planner": {
+     "overlapping_pairs": [],
+     "outside_room": [],
+     "too_uncertain": [
+      "o0",
+      "o1",
+      "o2",
+      "o3"
+     ],
+     "bounds": {
+      "position_m": 0.25,
+      "width_m": 0.25,
+      "depth_m": 0.25,
+      "yaw_deg": 30.0
+     }
+    },
+    "uncertainty_coverage": {
+     "position_m": 1.0,
+     "width_m": 0.75,
+     "depth_m": 1.0,
+     "height_m": 1.0,
+     "yaw_deg": 1.0
+    },
+    "coverage_counts": {
+     "position_m": [
+      4,
+      4
+     ],
+     "width_m": [
+      3,
+      4
+     ],
+     "depth_m": [
+      4,
+      4
+     ],
+     "height_m": [
+      4,
+      4
+     ],
+     "yaw_deg": [
+      4,
+      4
+     ]
+    },
+    "registered_fraction": 1.0,
+    "room": {
+     "x": {
+      "truth_m": 5.16,
+      "estimated_m": 5.678,
+      "error_m": 0.518,
+      "observed": true
+     },
+     "z": {
+      "truth_m": 4.137,
+      "estimated_m": 4.04,
+      "error_m": -0.097,
+      "observed": false
+     }
+    }
+   },
+   "room_axis_errors_m": [
+    0.518
+   ],
+   "objects_matched": 4,
+   "unmatched": [],
+   "position_errors_m": [
+    0.177,
+    0.104,
+    0.211,
+    0.248
+   ],
+   "pairs": [
+    {
+     "category": "sofa",
+     "estimated_as": "sofa",
+     "dims_truth": [
+      2.18,
+      0.8
+     ],
+     "dims_est": [
+      2.186,
+      0.815
+     ],
+     "axis_yaw_error": 0.0,
+     "status": "estimated",
+     "frames_seen": 2
+    },
+    {
+     "category": "table",
+     "estimated_as": "table",
+     "dims_truth": [
+      1.16,
+      0.84
+     ],
+     "dims_est": [
+      1.418,
+      0.851
+     ],
+     "axis_yaw_error": 0.0,
+     "status": "estimated",
+     "frames_seen": 3
+    },
+    {
+     "category": "chair",
+     "estimated_as": "chair",
+     "dims_truth": [
+      0.61,
+      0.59
+     ],
+     "dims_est": [
+      0.662,
+      0.645
+     ],
+     "axis_yaw_error": 90.0,
+     "status": "estimated",
+     "frames_seen": 3
+    },
+    {
+     "category": "chair",
+     "estimated_as": "chair",
+     "dims_truth": [
+      0.58,
+      0.58
+     ],
+     "dims_est": [
+      0.686,
+      0.668
+     ],
+     "axis_yaw_error": 90.0,
+     "status": "estimated",
+     "frames_seen": 3
+    }
+   ],
+   "footprint_errors_m": [
+    0.01,
+    0.26,
+    0.055,
+    0.107
+   ],
+   "layout_errors_m": [
+    0.184,
+    0.063,
+    0.079,
+    0.111
+   ],
+   "axis_yaw_errors_deg": [
+    0.0,
+    0.0,
+    90.0,
+    90.0
+   ]
+  },
+  {
+   "seed": 1019,
+   "objects_truth": 2,
+   "objects_found": 2,
+   "level": "L2",
+   "registered": 3,
+   "frames": 3,
+   "ms": 1208,
+   "eval": {
+    "frame_rotation_deg": 0,
+    "truth_objects": 2,
+    "truth_objects_out_of_contract": 0,
+    "predicted_objects": 2,
+    "matched": 2,
+    "recall": 1.0,
+    "precision": 1.0,
+    "missed": [],
+    "merged": [],
+    "duplicates": [],
+    "split_truth": 0,
+    "false_positives": [],
+    "detections_on_other_furniture": 0,
+    "category_confusions": 0,
+    "objects": [
+     {
+      "truth_id": "t0",
+      "object_id": "o0",
+      "category": "chair",
+      "estimated_as": "chair",
+      "geometry_status": "estimated",
+      "frames_seen": 3,
+      "centre_error_m": 0.346,
+      "declared_position_m": 0.468,
+      "wall_distance_error_m": 0.067,
+      "long_side_error_m": 0.113,
+      "short_side_error_m": 0.16,
+      "height_error_m": 0.05,
+      "width_error_m": 0.113,
+      "depth_error_m": 0.16,
+      "footprint_iou": 0.222,
+      "yaw_error_deg": 0.0,
+      "axis_error_deg": 0.0,
+      "elongated": false,
+      "yaw_ambiguous": true,
+      "layout_error_m": 0.084
+     },
+     {
+      "truth_id": "t1",
+      "object_id": "o1",
+      "category": "chair",
+      "estimated_as": "chair",
+      "geometry_status": "estimated",
+      "frames_seen": 2,
+      "centre_error_m": 0.459,
+      "declared_position_m": 0.508,
+      "wall_distance_error_m": 0.06,
+      "long_side_error_m": 0.161,
+      "short_side_error_m": 0.165,
+      "height_error_m": -0.088,
+      "width_error_m": 0.161,
+      "depth_error_m": 0.165,
+      "footprint_iou": 0.128,
+      "yaw_error_deg": 0.0,
+      "axis_error_deg": 0.0,
+      "elongated": false,
+      "yaw_ambiguous": true,
+      "layout_error_m": 0.084
+     }
+    ],
+    "planner": {
+     "overlapping_pairs": [],
+     "outside_room": [],
+     "too_uncertain": [
+      "o0",
+      "o1"
+     ],
+     "bounds": {
+      "position_m": 0.25,
+      "width_m": 0.25,
+      "depth_m": 0.25,
+      "yaw_deg": 30.0
+     }
+    },
+    "uncertainty_coverage": {
+     "position_m": 1.0,
+     "width_m": 1.0,
+     "depth_m": 0.5,
+     "height_m": 1.0,
+     "yaw_deg": 1.0
+    },
+    "coverage_counts": {
+     "position_m": [
+      2,
+      2
+     ],
+     "width_m": [
+      2,
+      2
+     ],
+     "depth_m": [
+      1,
+      2
+     ],
+     "height_m": [
+      2,
+      2
+     ],
+     "yaw_deg": [
+      2,
+      2
+     ]
+    },
+    "registered_fraction": 1.0,
+    "room": {
+     "x": {
+      "truth_m": 3.916,
+      "estimated_m": 4.421,
+      "error_m": 0.505,
+      "observed": true
+     },
+     "z": {
+      "truth_m": 3.99,
+      "estimated_m": 4.144,
+      "error_m": 0.154,
+      "observed": false
+     }
+    }
+   },
+   "room_axis_errors_m": [
+    0.431
+   ],
+   "objects_matched": 2,
+   "unmatched": [],
+   "position_errors_m": [
+    0.346,
+    0.459
+   ],
+   "pairs": [
+    {
+     "category": "chair",
+     "estimated_as": "chair",
+     "dims_truth": [
+      0.58,
+      0.49
+     ],
+     "dims_est": [
+      0.697,
+      0.653
+     ],
+     "axis_yaw_error": 0.0,
+     "status": "estimated",
+     "frames_seen": 3
+    },
+    {
+     "category": "chair",
+     "estimated_as": "chair",
+     "dims_truth": [
+      0.54,
+      0.49
+     ],
+     "dims_est": [
+      0.705,
+      0.66
+     ],
+     "axis_yaw_error": 0.0,
+     "status": "estimated",
+     "frames_seen": 2
+    }
+   ],
+   "footprint_errors_m": [
+    0.16,
+    0.165
+   ],
+   "layout_errors_m": [
+    0.084,
+    0.084
+   ],
+   "axis_yaw_errors_deg": [
+    0.0,
+    0.0
+   ]
+  }
+ ]
+}

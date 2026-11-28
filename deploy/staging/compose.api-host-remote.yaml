@@ -1,0 +1,13 @@
+# Staging of the worker-only GPU mode on one machine. Add after compose.yaml, deploy/compose.remote-worker.yaml and
+# deploy/staging/compose.api-host.yaml. The tunnel (`vision`) also joins the internal network movelogic-staging-link,
+# which stands in for the link between the API host and the GPU host; it is created by
+# deploy/staging/compose.gpu-host.yaml, so the worker project starts first.
+services:
+  vision:
+    networks: [default, link]
+  vision-cpu:
+    image: movelogic-staging-vision-cpu:${MOVELOGIC_STAGING_TAG:?set MOVELOGIC_STAGING_TAG}
+networks:
+  link:
+    external: true
+    name: movelogic-staging-link

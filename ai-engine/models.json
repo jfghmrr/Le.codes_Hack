@@ -5,15 +5,73 @@
       "name": "rf-detr-seg-nano",
       "role": "segmentation",
       "license": "Apache-2.0",
-      "license_source": "https://github.com/roboflow/rf-detr/blob/develop/docs/faq.md",
+      "license_source": "rfdetr 1.12.1 package README (PyPI METADATA of the pinned wheel, licence table and segmentation table, read 2026-11-28): every RF-DETR-Seg size 'Nano through 2XLarge' is Apache 2.0; https://github.com/roboflow/rf-detr/blob/develop/README.md#license (same wording, develop branch, read 2026-11-28); https://github.com/roboflow/rf-detr/blob/develop/docs/faq.md says 'Nano to Large are Apache 2.0' without separating detection and segmentation; checkpoint URL and md5 from rfdetr 1.12.1 rfdetr/assets/model_weights.py; input resolution from rfdetr 1.12.1 rfdetr/config.py",
       "files": [
         {
           "path": "rfdetr/rf-detr-seg-nano.pt",
           "url": "https://repo.roboflow.com/rfdetr/rf-detr-seg-n-ft.pth",
           "bytes": 134545398,
-          "md5": "9995497791d0ff1664a1d9ddee9cfd20"
+          "md5": "9995497791d0ff1664a1d9ddee9cfd20",
+          "sha256": "a44613a4ecd6b5ba61a62002c600b0b6cb7a9da2936a45317ec4b62c635fb99b"
         }
-      ]
+      ],
+      "input_resolution": 312,
+      "package": "rfdetr==1.12.1"
+    },
+    {
+      "name": "rf-detr-seg-small",
+      "role": "segmentation",
+      "experimental": true,
+      "license": "Apache-2.0",
+      "license_source": "rfdetr 1.12.1 package README (PyPI METADATA of the pinned wheel, licence table and segmentation table, read 2026-11-28): every RF-DETR-Seg size 'Nano through 2XLarge' is Apache 2.0; https://github.com/roboflow/rf-detr/blob/develop/README.md#license (same wording, develop branch, read 2026-11-28); https://github.com/roboflow/rf-detr/blob/develop/docs/faq.md says 'Nano to Large are Apache 2.0' without separating detection and segmentation; checkpoint URL and md5 from rfdetr 1.12.1 rfdetr/assets/model_weights.py; input resolution from rfdetr 1.12.1 rfdetr/config.py",
+      "files": [
+        {
+          "path": "rfdetr/rf-detr-seg-small.pt",
+          "url": "https://repo.roboflow.com/rfdetr/rf-detr-seg-s-ft.pth",
+          "bytes": 135042342,
+          "md5": "0a2a3006381d0c42853907e700eadd08",
+          "sha256": "6de3da31b2572cac214a1c76cce4a92a13966d56390ac2b3a3de9a8dc2b2bca3"
+        }
+      ],
+      "input_resolution": 384,
+      "package": "rfdetr==1.12.1"
+    },
+    {
+      "name": "rf-detr-seg-medium",
+      "role": "segmentation",
+      "experimental": true,
+      "license": "Apache-2.0",
+      "license_source": "rfdetr 1.12.1 package README (PyPI METADATA of the pinned wheel, licence table and segmentation table, read 2026-11-28): every RF-DETR-Seg size 'Nano through 2XLarge' is Apache 2.0; https://github.com/roboflow/rf-detr/blob/develop/README.md#license (same wording, develop branch, read 2026-11-28); https://github.com/roboflow/rf-detr/blob/develop/docs/faq.md says 'Nano to Large are Apache 2.0' without separating detection and segmentation; checkpoint URL and md5 from rfdetr 1.12.1 rfdetr/assets/model_weights.py; input resolution from rfdetr 1.12.1 rfdetr/config.py",
+      "files": [
+        {
+          "path": "rfdetr/rf-detr-seg-medium.pt",
+          "url": "https://repo.roboflow.com/rfdetr/rf-detr-seg-m-ft.pth",
+          "bytes": 143024058,
+          "md5": "a49af1562c3719227ad43d0ca53b4c7a",
+          "sha256": "3ad325094735f431aee9962a8d204d68eb5bfc393d53e7e836e70998fef5ea58"
+        }
+      ],
+      "input_resolution": 432,
+      "package": "rfdetr==1.12.1",
+      "status": "stage C GPU candidate (val mask AP 0.422 vs Nano 0.392; test 0.378 vs 0.355; bench/results/detector-stage-c-2026-11-28.md); not in the production image, not enabled"
+    },
+    {
+      "name": "rf-detr-seg-large",
+      "role": "segmentation",
+      "experimental": true,
+      "license": "Apache-2.0",
+      "license_source": "rfdetr 1.12.1 package README (PyPI METADATA of the pinned wheel, licence table and segmentation table, read 2026-11-28): every RF-DETR-Seg size 'Nano through 2XLarge' is Apache 2.0; https://github.com/roboflow/rf-detr/blob/develop/README.md#license (same wording, develop branch, read 2026-11-28); https://github.com/roboflow/rf-detr/blob/develop/docs/faq.md says 'Nano to Large are Apache 2.0' without separating detection and segmentation; checkpoint URL and md5 from rfdetr 1.12.1 rfdetr/assets/model_weights.py; input resolution from rfdetr 1.12.1 rfdetr/config.py",
+      "files": [
+        {
+          "path": "rfdetr/rf-detr-seg-large.pt",
+          "url": "https://repo.roboflow.com/rfdetr/rf-detr-seg-l-ft.pth",
+          "bytes": 145055866,
+          "md5": "275f7b094909544ed2841c94a677d07e",
+          "sha256": "ca7b7c630ba22496067cc4f034c4e70c8e47fd7adcea04c3a49aa8c1755cbe6b"
+        }
+      ],
+      "input_resolution": 504,
+      "package": "rfdetr==1.12.1"
     },
     {
       "name": "depth-anything-v2-metric-indoor-small",
@@ -61,7 +119,7 @@
       "role": "open-vocabulary detection",
       "experimental": true,
       "license": "Apache-2.0",
-      "license_source": "https://huggingface.co/google/owlv2-base-patch16-ensemble",
+      "license_source": "https://huggingface.co/google/owlv2-base-patch16-ensemble (model card licence apache-2.0, HF API cardData read 2026-11-28); checkpoint lineage from https://github.com/google-research/scenic/blob/main/scenic/projects/owl_vit/README.md (owl2-b16-960-st-ngrams-curated-ft-lvisbase-ens: self-trained, then fine-tuned on LVIS base classes, so LVIS numbers for base classes are not zero-shot)",
       "revision": "cfd3195ba4ea9592eec887ded089f4c08eff231d",
       "files": [
         {
@@ -105,7 +163,120 @@
           "url": "https://huggingface.co/google/owlv2-base-patch16-ensemble/resolve/cfd3195ba4ea9592eec887ded089f4c08eff231d/merges.txt",
           "bytes": 524619
         }
-      ]
+      ],
+      "status": "stage E extended-category detector (LVIS v1 val, bench/results/extended-categories-2026-11-28.md); behind MOVELOGIC_EXTENDED_CATEGORIES=1, not in the production image"
+    },
+    {
+      "name": "grounding-dino-tiny",
+      "role": "open-vocabulary detection",
+      "experimental": true,
+      "license": "Apache-2.0",
+      "license_source": "https://huggingface.co/IDEA-Research/grounding-dino-tiny (model card by IDEA-Research, licence apache-2.0, read 2026-11-28) and https://github.com/IDEA-Research/GroundingDINO/blob/main/LICENSE (Apache 2.0, code); the card names it the tiny variant and does not state which original checkpoint it was converted from",
+      "revision": "a2bb814dd30d776dcf7e30523b00659f4f141c71",
+      "files": [
+        {
+          "path": "grounding-dino-tiny/added_tokens.json",
+          "url": "https://huggingface.co/IDEA-Research/grounding-dino-tiny/resolve/a2bb814dd30d776dcf7e30523b00659f4f141c71/added_tokens.json",
+          "bytes": 82,
+          "sha256": "909e96cb32d92ce728a01bc99850cbba26196d74115c17ebeb019275412588f2"
+        },
+        {
+          "path": "grounding-dino-tiny/config.json",
+          "url": "https://huggingface.co/IDEA-Research/grounding-dino-tiny/resolve/a2bb814dd30d776dcf7e30523b00659f4f141c71/config.json",
+          "bytes": 1644,
+          "sha256": "eec82c5ab66e16df12a9a212e68ac011779927c2536cf9078658e35d85f0c67a"
+        },
+        {
+          "path": "grounding-dino-tiny/model.safetensors",
+          "url": "https://huggingface.co/IDEA-Research/grounding-dino-tiny/resolve/a2bb814dd30d776dcf7e30523b00659f4f141c71/model.safetensors",
+          "bytes": 689359096,
+          "sha256": "1a2412ef99bd74bcd3c2a246fa1e48581f8889a1300c9051974741314fc042f3"
+        },
+        {
+          "path": "grounding-dino-tiny/preprocessor_config.json",
+          "url": "https://huggingface.co/IDEA-Research/grounding-dino-tiny/resolve/a2bb814dd30d776dcf7e30523b00659f4f141c71/preprocessor_config.json",
+          "bytes": 457,
+          "sha256": "8454179ba95e2ad22947835aad7b45862a601fc0055ab88bf1ee70892d3aea60"
+        },
+        {
+          "path": "grounding-dino-tiny/special_tokens_map.json",
+          "url": "https://huggingface.co/IDEA-Research/grounding-dino-tiny/resolve/a2bb814dd30d776dcf7e30523b00659f4f141c71/special_tokens_map.json",
+          "bytes": 125,
+          "sha256": "b6d346be366a7d1d48332dbc9fdf3bf8960b5d879522b7799ddba59e76237ee3"
+        },
+        {
+          "path": "grounding-dino-tiny/tokenizer.json",
+          "url": "https://huggingface.co/IDEA-Research/grounding-dino-tiny/resolve/a2bb814dd30d776dcf7e30523b00659f4f141c71/tokenizer.json",
+          "bytes": 711396,
+          "sha256": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66"
+        },
+        {
+          "path": "grounding-dino-tiny/tokenizer_config.json",
+          "url": "https://huggingface.co/IDEA-Research/grounding-dino-tiny/resolve/a2bb814dd30d776dcf7e30523b00659f4f141c71/tokenizer_config.json",
+          "bytes": 1237,
+          "sha256": "d40ab645b68211910b9170d22433d43186a6ec8ee6fd10ba170524b25bf4fb56"
+        },
+        {
+          "path": "grounding-dino-tiny/vocab.txt",
+          "url": "https://huggingface.co/IDEA-Research/grounding-dino-tiny/resolve/a2bb814dd30d776dcf7e30523b00659f4f141c71/vocab.txt",
+          "bytes": 231508,
+          "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3"
+        }
+      ],
+      "status": "stage E: evaluated on LVIS val, not chosen (slower than OWLv2 and worse on most classes)"
+    },
+    {
+      "name": "sam2.1-hiera-tiny",
+      "role": "box-prompted masks",
+      "experimental": true,
+      "license": "Apache-2.0",
+      "license_source": "https://huggingface.co/facebook/sam2.1-hiera-tiny (licence apache-2.0, read 2026-11-28) and https://github.com/facebookresearch/sam2#license ('The SAM 2 model checkpoints ... are licensed under Apache 2.0')",
+      "revision": "de431c4043854a71d8101e17995dfe596bf101a5",
+      "files": [
+        {
+          "path": "sam2.1-hiera-tiny/config.json",
+          "url": "https://huggingface.co/facebook/sam2.1-hiera-tiny/resolve/de431c4043854a71d8101e17995dfe596bf101a5/config.json",
+          "bytes": 5695,
+          "sha256": "860aff9751b139d83a4ad7df1e5535416fded533e0ead02625edbefcb9953cce"
+        },
+        {
+          "path": "sam2.1-hiera-tiny/model.safetensors",
+          "url": "https://huggingface.co/facebook/sam2.1-hiera-tiny/resolve/de431c4043854a71d8101e17995dfe596bf101a5/model.safetensors",
+          "bytes": 155908064,
+          "sha256": "48c14467e5cf9e51870511feb72c89688e82dd74523142c0538b663e193ac2a7"
+        },
+        {
+          "path": "sam2.1-hiera-tiny/preprocessor_config.json",
+          "url": "https://huggingface.co/facebook/sam2.1-hiera-tiny/resolve/de431c4043854a71d8101e17995dfe596bf101a5/preprocessor_config.json",
+          "bytes": 683,
+          "sha256": "6ebf229ee259368ce4a8d4f2fe893a72b053023710853e257253939e601f583d"
+        },
+        {
+          "path": "sam2.1-hiera-tiny/processor_config.json",
+          "url": "https://huggingface.co/facebook/sam2.1-hiera-tiny/resolve/de431c4043854a71d8101e17995dfe596bf101a5/processor_config.json",
+          "bytes": 95,
+          "sha256": "f8a68e865cfad115c1c2763f3d93eca7b1c622da06da2a9273eb437fb2389b6d"
+        }
+      ],
+      "status": "stage E: masks for OWLv2 boxes in the extended pass (smallest SAM 2.1 checkpoint); not in the production image"
+    }
+  ],
+  "excluded": [
+    {
+      "name": "rf-detr-seg-xlarge",
+      "role": "segmentation",
+      "url": "https://repo.roboflow.com/rfdetr/rf-detr-seg-xl-ft.pth",
+      "md5": "3693b35d0eea86ebb3e0444f4a611fba",
+      "input_resolution": 624,
+      "reason": "not downloaded or evaluated: the rfdetr 1.12.1 README lists every Seg size as Apache 2.0, but the rf-detr FAQ (develop, read 2026-11-28) says 'XLarge and 2XLarge need rfdetr[plus] ... and use PML 1.0' without separating detection from segmentation, (the classes RFDETRSegXLarge and RFDETRSeg2XLarge ship in the base Apache-2.0 package, which supports the README reading, but the wording differs); stage C did not need them, so they stay out until the owner confirms the licence"
+    },
+    {
+      "name": "rf-detr-seg-2xlarge",
+      "role": "segmentation",
+      "url": "https://repo.roboflow.com/rfdetr/rf-detr-seg-2xl-ft.pth",
+      "md5": "040bc3412af840fa8a47e0ff69b552ba",
+      "input_resolution": 768,
+      "reason": "not downloaded or evaluated: the rfdetr 1.12.1 README lists every Seg size as Apache 2.0, but the rf-detr FAQ (develop, read 2026-11-28) says 'XLarge and 2XLarge need rfdetr[plus] ... and use PML 1.0' without separating detection from segmentation, (the classes RFDETRSegXLarge and RFDETRSeg2XLarge ship in the base Apache-2.0 package, which supports the README reading, but the wording differs); stage C did not need them, so they stay out until the owner confirms the licence"
     }
   ]
 }
