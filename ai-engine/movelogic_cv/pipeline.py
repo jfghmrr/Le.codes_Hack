@@ -158,7 +158,7 @@ class Reconstructor:
         usable = [fs for fs in states if fs.floor is not None and "duplicate" not in fs.quality["flags"]]
         for fs in usable:
             gray = np.asarray(fs.photo.image.convert("L"))
-            fs.features = extract_features(gray, fs.depth, fs.k, fs.floor)
+            fs.features = extract_features(gray, fs.depth, fs.k, fs.floor, image_k=fs.photo.intrinsics)
         priority = {fs.index: len(fs.boxes) + (fs.manhattan.support / 1e5 if fs.manhattan else 0.0) for fs in usable}
         reference, placed = register({fs.index: fs.features for fs in usable}, priority, rng) if usable else (None, {})
         if len(placed) > 1:
