@@ -3666,6 +3666,277 @@
      "decision_rule": "none"
     }
    }
+  },
+  "ext-val-cpu40": {
+   "what": "extended pass on CPU (8 threads), first 40 val2017-sourced val images (latency only, low N)",
+   "manifest_sha256": "50577630a37c54c40ddb5ce06e6d428fe9150fc2c31e0f196d621cf69d0cb602",
+   "thresholds": "as emitted",
+   "cost": {
+    "latency_ms_per_image": {
+     "n": 40,
+     "p50": 1171.13,
+     "p95": 1650.15,
+     "max": 1780.07
+    },
+    "mask_latency_ms_per_image": null,
+    "v2_latency_ms_per_image": {
+     "n": 40,
+     "p50": 123.23,
+     "p95": 135.87,
+     "max": 144.2
+    },
+    "peak_rss_mib": 2510.4,
+    "images": 40,
+    "hash_mismatches": [],
+    "git_sha": "318999f",
+    "v2_check": {
+     "images": 0,
+     "changed": 0
+    },
+    "emitted": {
+     "new:coffee_table": 1,
+     "new:cupboard": 12,
+     "new:desk": 4,
+     "new:dining_table": 3,
+     "new:refrigerator": 3,
+     "new:stool": 2,
+     "new:television": 8,
+     "refined:armchair": 3,
+     "refined:coffee_table": 1,
+     "v2:bed": 2,
+     "v2:chair": 34,
+     "v2:sofa": 4,
+     "v2:table": 11
+    }
+   },
+   "mask_quality": {
+    "n": 21,
+    "mask_iou_median": 0.8725,
+    "filled_box_iou_median": 0.5345
+   },
+   "per_label": {
+    "armchair": {
+     "support": 1,
+     "box_AP": 1.0,
+     "box_AP50": 1.0,
+     "mask_AP": 1.0,
+     "threshold": 0.0,
+     "precision": 1.0,
+     "recall": 1.0,
+     "f1": 1.0,
+     "agnostic_precision": 1.0,
+     "confused_with": {},
+     "decision_rule": "none"
+    },
+    "wardrobe": {
+     "support": 0,
+     "box_AP": null,
+     "box_AP50": null,
+     "mask_AP": null,
+     "threshold": 0.0,
+     "precision": null,
+     "recall": null,
+     "f1": null,
+     "agnostic_precision": null,
+     "confused_with": {},
+     "decision_rule": "none"
+    },
+    "cabinet": {
+     "support": 14,
+     "box_AP": 0.0,
+     "box_AP50": 0.0,
+     "mask_AP": 0.0,
+     "threshold": 0.0,
+     "precision": null,
+     "recall": 0.0,
+     "f1": null,
+     "agnostic_precision": null,
+     "confused_with": {},
+     "decision_rule": "none"
+    },
+    "cupboard": {
+     "support": 0,
+     "box_AP": null,
+     "box_AP50": null,
+     "mask_AP": null,
+     "threshold": 0.0,
+     "precision": null,
+     "recall": null,
+     "f1": null,
+     "agnostic_precision": null,
+     "confused_with": {},
+     "decision_rule": "none"
+    },
+    "bookcase": {
+     "support": 0,
+     "box_AP": null,
+     "box_AP50": null,
+     "mask_AP": null,
+     "threshold": 0.0,
+     "precision": null,
+     "recall": null,
+     "f1": null,
+     "agnostic_precision": null,
+     "confused_with": {},
+     "decision_rule": "none"
+    },
+    "dresser": {
+     "support": 0,
+     "box_AP": null,
+     "box_AP50": null,
+     "mask_AP": null,
+     "threshold": 0.0,
+     "precision": null,
+     "recall": null,
+     "f1": null,
+     "agnostic_precision": null,
+     "confused_with": {},
+     "decision_rule": "none"
+    },
+    "desk": {
+     "support": 6,
+     "box_AP": 0.5854,
+     "box_AP50": 0.6634,
+     "mask_AP": 0.2581,
+     "threshold": 0.0,
+     "precision": 1.0,
+     "recall": 0.6667,
+     "f1": 0.8,
+     "agnostic_precision": 1.0,
+     "confused_with": {},
+     "decision_rule": "none"
+    },
+    "television": {
+     "support": 5,
+     "box_AP": 0.9525,
+     "box_AP50": 1.0,
+     "mask_AP": 0.9208,
+     "threshold": 0.0,
+     "precision": 1.0,
+     "recall": 1.0,
+     "f1": 1.0,
+     "agnostic_precision": 1.0,
+     "confused_with": {},
+     "decision_rule": "none"
+    },
+    "refrigerator": {
+     "support": 3,
+     "box_AP": 0.6634,
+     "box_AP50": 0.6634,
+     "mask_AP": 0.5475,
+     "threshold": 0.0,
+     "precision": 0.6667,
+     "recall": 0.6667,
+     "f1": 0.6667,
+     "agnostic_precision": 0.6667,
+     "confused_with": {},
+     "decision_rule": "none"
+    },
+    "sofa": {
+     "support": 1,
+     "box_AP": 1.0,
+     "box_AP50": 1.0,
+     "mask_AP": 0.9,
+     "threshold": 0.0,
+     "precision": 1.0,
+     "recall": 1.0,
+     "f1": 1.0,
+     "agnostic_precision": 1.0,
+     "confused_with": {},
+     "decision_rule": "none"
+    },
+    "chair": {
+     "support": 3,
+     "box_AP": 0.8891,
+     "box_AP50": 1.0,
+     "mask_AP": 0.5327,
+     "threshold": 0.0,
+     "precision": 1.0,
+     "recall": 1.0,
+     "f1": 1.0,
+     "agnostic_precision": 1.0,
+     "confused_with": {},
+     "decision_rule": "none"
+    },
+    "bed": {
+     "support": 2,
+     "box_AP": 0.703,
+     "box_AP50": 1.0,
+     "mask_AP": 0.802,
+     "threshold": 0.0,
+     "precision": 1.0,
+     "recall": 1.0,
+     "f1": 1.0,
+     "agnostic_precision": 1.0,
+     "confused_with": {},
+     "decision_rule": "none"
+    },
+    "table": {
+     "support": 3,
+     "box_AP": 0.5327,
+     "box_AP50": 0.6634,
+     "mask_AP": 0.0,
+     "threshold": 0.0,
+     "precision": 0.6667,
+     "recall": 0.6667,
+     "f1": 0.6667,
+     "agnostic_precision": 0.6667,
+     "confused_with": {},
+     "decision_rule": "none"
+    },
+    "dining_table": {
+     "support": 0,
+     "box_AP": null,
+     "box_AP50": null,
+     "mask_AP": null,
+     "threshold": 0.0,
+     "precision": null,
+     "recall": null,
+     "f1": null,
+     "agnostic_precision": null,
+     "confused_with": {},
+     "decision_rule": "none"
+    },
+    "coffee_table": {
+     "support": 2,
+     "box_AP": 0.505,
+     "box_AP50": 0.505,
+     "mask_AP": 0.404,
+     "threshold": 0.0,
+     "precision": 1.0,
+     "recall": 0.5,
+     "f1": 0.6667,
+     "agnostic_precision": 1.0,
+     "confused_with": {},
+     "decision_rule": "none"
+    },
+    "stool": {
+     "support": 0,
+     "box_AP": null,
+     "box_AP50": null,
+     "mask_AP": null,
+     "threshold": 0.0,
+     "precision": null,
+     "recall": null,
+     "f1": null,
+     "agnostic_precision": null,
+     "confused_with": {},
+     "decision_rule": "none"
+    },
+    "ottoman": {
+     "support": 0,
+     "box_AP": null,
+     "box_AP50": null,
+     "mask_AP": null,
+     "threshold": 0.0,
+     "precision": null,
+     "recall": null,
+     "f1": null,
+     "agnostic_precision": null,
+     "confused_with": {},
+     "decision_rule": "none"
+    }
+   }
   }
  },
  "class_map": [

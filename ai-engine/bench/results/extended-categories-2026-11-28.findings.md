@@ -46,7 +46,7 @@ decoder 16 boxes at a time. On the Grounding DINO val run this lowered peak rese
   instances of `Segmenter.__call__` (same classes, boxes and scores to 5 decimals).
 - Cost on the RTX 4090 for the extended pass (OWLv2 + SAM + overlap resolution) after the v2 segmenter: p50
   52.5 ms, p95 82.2 ms per photo (test); `Segmenter.detect` p50 13.9 ms; peak VRAM 1654 MiB allocated and
-  2368 MiB reserved for both together; peak process RSS 2651 MiB. CPU latency was not measured.
+  2368 MiB reserved for both together; peak process RSS 2651 MiB. On CPU (same server, 8 threads, 40 val images, low N) the extended pass took p50 1171 ms and p95 1650 ms per photo, against 123 ms for `Segmenter.detect` with Seg Medium; on a CPU fallback it adds about 1.2 s per photo.
 - Test split: LVIS test was run for one configuration, OWLv2 v1 at the val thresholds, standalone and through the
   extended pass. COCO indoor-6 test was run once (Seg Medium). Its images include the indoor-4 test images, which
   earlier stages had run 3 times for the four v2 classes; television and refrigerator had not been looked at.

@@ -43,5 +43,7 @@ ext ext-val-all --split val --source all --check-v2 0
 run owl-v1-test --split test --detector owlv2 --prompts v1 --masks sam2 --thresholds-from $R/owl-v1-val.json
 ext ext-test-val2017 --split test --source val2017 --check-v2 627
 ext ext-test-all --split test --source all --check-v2 0
+# CPU latency of the extended pass (no GPU lock needed)
+timeout 1800 $PY bench/lvis_bench.py extended $LV --split val --source val2017 --device cpu --limit 40 --check-v2 0 --out $R/ext-val-cpu40.json > $R/ext-val-cpu40.log 2>&1
 
 $PY bench/extended_report.py $R --out $R/extended-categories --preamble bench/results/extended-categories-2026-11-28.findings.md

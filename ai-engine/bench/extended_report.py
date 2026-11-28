@@ -34,6 +34,7 @@ EXT_RUNS = {
     "ext-val-all": "extended pass, val, all images (RF-DETR saw the train2017 ones in training)",
     "ext-test-val2017": "extended pass, test (once), val2017-sourced images",
     "ext-test-all": "extended pass, test (once), all images",
+    "ext-val-cpu40": "extended pass on CPU (8 threads), first 40 val2017-sourced val images (latency only, low N)",
 }
 COCO_RUNS = {"coco6-rf-detr-seg-medium-val": "Seg Medium, val", "coco6-rf-detr-seg-nano-val": "Seg Nano, val",
              "coco6-rf-detr-seg-medium-test": "Seg Medium, test (once)"}

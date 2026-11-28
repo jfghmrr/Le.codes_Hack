@@ -50,7 +50,7 @@ decoder 16 boxes at a time. On the Grounding DINO val run this lowered peak rese
   instances of `Segmenter.__call__` (same classes, boxes and scores to 5 decimals).
 - Cost on the RTX 4090 for the extended pass (OWLv2 + SAM + overlap resolution) after the v2 segmenter: p50
   52.5 ms, p95 82.2 ms per photo (test); `Segmenter.detect` p50 13.9 ms; peak VRAM 1654 MiB allocated and
-  2368 MiB reserved for both together; peak process RSS 2651 MiB. CPU latency was not measured.
+  2368 MiB reserved for both together; peak process RSS 2651 MiB. On CPU (same server, 8 threads, 40 val images, low N) the extended pass took p50 1171 ms and p95 1650 ms per photo, against 123 ms for `Segmenter.detect` with Seg Medium; on a CPU fallback it adds about 1.2 s per photo.
 - Test split: LVIS test was run for one configuration, OWLv2 v1 at the val thresholds, standalone and through the
   extended pass. COCO indoor-6 test was run once (Seg Medium). Its images include the indoor-4 test images, which
   earlier stages had run 3 times for the four v2 classes; television and refrigerator had not been looked at.
@@ -371,6 +371,23 @@ Cost: {"latency_ms_per_image": {"n": 2457, "p50": 52.52, "p95": 82.15, "max": 13
 | coffee_table | 92 | 0.909 | 0.761 | 0.828 | {} |
 | stool | 74 | 0.909 | 0.676 | 0.775 | {} |
 | ottoman | 18 | 0.909 | 0.556 | 0.690 | {} |
+
+## End to end: extended pass on CPU (8 threads), first 40 val2017-sourced val images (latency only, low N)
+
+Cost: {"latency_ms_per_image": {"n": 40, "p50": 1171.13, "p95": 1650.15, "max": 1780.07}, "mask_latency_ms_per_image": null, "v2_latency_ms_per_image": {"n": 40, "p50": 123.23, "p95": 135.87, "max": 144.2}, "peak_rss_mib": 2510.4, "images": 40, "hash_mismatches": [], "git_sha": "318999f", "v2_check": {"images": 0, "changed": 0}, "emitted": {"new:coffee_table": 1, "new:cupboard": 12, "new:desk": 4, "new:dining_table": 3, "new:refrigerator": 3, "new:stool": 2, "new:television": 8, "refined:armchair": 3, "refined:coffee_table": 1, "v2:bed": 2, "v2:chair": 34, "v2:sofa": 4, "v2:table": 11}}.
+
+| label | support | P | R | F1 | confused with |
+|---|---|---|---|---|---|
+| armchair | 1 | 1.000 | 1.000 | 1.000 | {} |
+| cabinet | 14 | - | 0.000 | - | {} |
+| desk | 6 | 1.000 | 0.667 | 0.800 | {} |
+| television | 5 | 1.000 | 1.000 | 1.000 | {} |
+| refrigerator | 3 | 0.667 | 0.667 | 0.667 | {} |
+| sofa | 1 | 1.000 | 1.000 | 1.000 | {} |
+| chair | 3 | 1.000 | 1.000 | 1.000 | {} |
+| bed | 2 | 1.000 | 1.000 | 1.000 | {} |
+| table | 3 | 0.667 | 0.667 | 0.667 | {} |
+| coffee_table | 2 | 1.000 | 0.500 | 0.667 | {} |
 
 ## Class map (movelogic_cv/categories.py)
 
