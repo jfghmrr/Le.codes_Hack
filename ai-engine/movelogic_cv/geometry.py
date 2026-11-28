@@ -190,6 +190,7 @@ class WallObservation:
     count: int
     lateral: tuple[float, float]  # extent along the wall, coordinate along the next direction
     vertical: float  # visible height span
+    lateral_median: float = 0.0  # median coordinate of the wall's points along the wall
 
 
 @dataclass
@@ -253,7 +254,8 @@ def fit_manhattan(points_f: np.ndarray, normals_f: np.ndarray, camera_xz: np.nda
                 continue
             offset = float(np.median(c[member]))
             walls[k] = WallObservation(offset, int(member.sum()),
-                                       (float(np.percentile(lat[member], 3)), float(np.percentile(lat[member], 97))), span)
+                                       (float(np.percentile(lat[member], 3)), float(np.percentile(lat[member], 97))), span,
+                                       float(np.median(lat[member])))
             break
     return Manhattan(theta=theta, walls=walls, support=int(near.sum()))
 

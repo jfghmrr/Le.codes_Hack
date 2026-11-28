@@ -228,6 +228,10 @@ def wall_votes(manhattan: Manhattan, sim: Similarity, theta_ref: float) -> list[
         if abs(residual) > math.radians(15):
             continue
         ref_dir = np.array([math.cos(theta_ref + side * math.pi / 2), math.sin(theta_ref + side * math.pi / 2)])
-        offset = sim.scale * wall.offset + float(ref_dir @ np.array([sim.tx, sim.tz]))
+        # Project the wall's points (their median, in this photo's frame) on the reference direction. Using this
+        # photo's own offset would add (distance along the wall) x (angle between the two directions).
+        own = manhattan.direction(k)
+        middle = wall.offset * own + wall.lateral_median * np.array([-own[1], own[0]])
+        offset = float(ref_dir @ sim.apply_xz(middle))
         votes.append(WallVote(side, offset, wall.count))
     return votes

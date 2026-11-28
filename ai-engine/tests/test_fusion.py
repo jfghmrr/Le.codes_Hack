@@ -126,3 +126,23 @@ def test_sofa_and_bed_labels_follow_the_long_axis_without_moving_the_footprint()
     assert (bed.width, bed.depth) == (1.6, 2.0)
     chair, _ = fused("chair", 0.45, 0.6, 0.0)  # chairs may be deeper than wide: left alone
     assert (chair.width, chair.depth, chair.yaw_deg) == (0.45, 0.6, 0.0)
+
+
+def test_wall_votes_project_the_wall_points_on_the_reference_direction():
+    import math
+
+    from movelogic_cv.fusion import wall_votes
+    from movelogic_cv.geometry import Manhattan, WallObservation
+    from movelogic_cv.registration import Similarity
+
+    # A wall 2 m from the camera whose points lie 1.5 m along it, seen with a direction 3 degrees off the reference.
+    delta = math.radians(3.0)
+    wall = WallObservation(offset=-2.0, count=500, lateral=(0.5, 2.5), vertical=1.5, lateral_median=1.5)
+    photo = Manhattan(theta=delta, walls={0: wall}, support=1000)
+    (vote,) = wall_votes(photo, Similarity.identity(), 0.0)
+    middle = -2.0 * np.array([math.cos(delta), math.sin(delta)]) + 1.5 * np.array([-math.sin(delta), math.cos(delta)])
+    assert vote.side == 0 and math.isclose(vote.offset, middle[0])  # not the photo's own -2.0
+    # Directions that agree reduce to scale · offset + translation along the wall normal, as before.
+    aligned = Manhattan(theta=0.0, walls={0: wall}, support=1000)
+    (vote,) = wall_votes(aligned, Similarity(1.1, 0.0, 0.3, -0.2), 0.0)
+    assert math.isclose(vote.offset, 1.1 * -2.0 + 0.3)
