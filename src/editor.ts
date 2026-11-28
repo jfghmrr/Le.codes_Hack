@@ -59,7 +59,7 @@ type Route = {
 
 const failureTitles: Record<string, string> = {
   invalid_goal: "Новое место не подходит", insufficient_data: "Не хватает данных", search_budget_exhausted: "Время расчёта вышло",
-  no_path_in_model: "Пути нет в модели", invalid_response: "Ответ не совпал с запросом", error: "Планировщик недоступен",
+  no_path_in_model: "Маршрут в модели не найден", invalid_response: "Ответ не совпал с запросом", error: "Планировщик недоступен",
 }
 
 
@@ -491,6 +491,7 @@ class Editor implements EditorController {
     void requestRoute(prepared.request).then(outcome => {
       if (token !== this.planToken || this.doc.value !== requested || this.mode.value !== "plan") return
       if (outcome.ok === false) {
+        if (outcome.problem) this.stage.showRouteProblem(outcome.problem)
         this.plan.value = { phase: "failed", title: failureTitles[outcome.status] ?? "Расчёт не удался", message: outcome.message,
           instructions: [], current: 0, playing: false, done: false, notes: prepared.request.notes }
         return
@@ -637,8 +638,8 @@ class Editor implements EditorController {
     if (this.route) {
       this.pausePlayback()
       this.route = null
-      this.stage.clearRoute()
     }
+    this.stage.clearRoute()
     if (this.mode.value === "plan") {
       this.mode.value = "edit"
       if (notify) this.notice.value = { text: "Можно продолжать правку", tone: "info" }

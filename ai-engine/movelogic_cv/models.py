@@ -48,7 +48,7 @@ def suppress_duplicates(instances: list[Instance], iou: float = 0.6) -> list[Ins
 class Segmenter:
     name = "rf-detr-seg-nano"
 
-    def __init__(self, threshold: float = 0.4, device: str = "cpu"):
+    def __init__(self, threshold: float = 0.35, device: str = "cpu"):
         os.environ.setdefault("RF_HOME", str(model_dir() / "rfdetr"))
         weights = Path(os.environ["RF_HOME"]) / "rf-detr-seg-nano.pt"
         if not weights.is_file():

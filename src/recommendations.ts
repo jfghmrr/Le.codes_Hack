@@ -1,17 +1,19 @@
-import { moveTo, usableStatus, withRoom } from "./editor-model"
-import { goals, protectedCategories, readGoal, type Goal } from "./assistant-intent"
+import { formatNumber, moveTo, usableStatus, withRoom } from "./editor-model"
+import { asksForAlternative, goals, protectedCategories, readGoal, type Goal } from "./assistant-intent"
 import { prepareRoute, requestRoute, type RoutePlan, type RouteRequest } from "./planner"
 import { openingSpan, pointOnWall } from "./room"
+import { roomAccessibility } from "./scene/accessibility"
 import { placeFootprint, polygonArea, roomBounds, signedDistance } from "./scene/geometry"
 import type { PointXZ, SceneDocument, SceneObject } from "./scene/types"
 import { assistantAvailable, classifyLayoutRequest } from "./server/assistant.server"
 import { Badge, Content, DetailScreen, ErrorState, FilterChip, IconButton, InteriorPreview, PrimaryButton, ScreenHeader, SecondaryButton,
   TextField, caption, card, color, formatArea, icon, label, radius, space } from "./ui"
 
-type Candidate = { doc: SceneDocument; name: string; distance: number; request: RouteRequest; score: number; location: string }
+type Candidate = { key: string; doc: SceneDocument; name: string; distance: number; request: RouteRequest; score: number; location: string }
 type Result = Candidate & { plan: RoutePlan }
 
-export function layoutCandidates(source: SceneDocument, current: SceneDocument, goal: Goal, protectedIds: string[] = []): Candidate[] {
+export function layoutCandidates(source: SceneDocument, current: SceneDocument, goal: Goal, protectedIds: string[] = [],
+  excluded: ReadonlySet<string> = new Set()): Candidate[] {
   const room = current.rooms[0]
   if (!usableStatus(room.geometry_status)) return []
   const bounds = roomBounds(room)
@@ -20,18 +22,21 @@ export function layoutCandidates(source: SceneDocument, current: SceneDocument, 
     const span = opening.kind === "window" ? openingSpan(room, opening) : null
     return span ? [span] : []
   })
-  const passagePoints = goal === "passage" ? room.openings.flatMap(opening => {
-    const span = opening.kind === "window" ? null : openingSpan(room, opening)
+  const clearOpening = goal === "passage" || goal === "free_window"
+  const passagePoints = clearOpening ? room.openings.flatMap(opening => {
+    const isTarget = goal === "free_window" ? opening.kind === "window" : opening.kind !== "window"
+    const span = isTarget ? openingSpan(room, opening) : null
     const reach = Math.min(1.2, opening.keep_clear_m ?? 1.2, bounds.width / 2, bounds.depth / 2)
     return span ? [0.25, 0.5, 0.75, 1].map(fraction =>
       pointOnWall(span.wall, (span.start + span.end) / 2, fraction * reach)) : []
   }) : []
-  if (goal === "passage" && !passagePoints.length) return []
+  if (clearOpening && !passagePoints.length) return []
   const candidates: Candidate[] = []
   for (const object of room.objects) {
     if (object.physical_kind !== "existing" || object.mobility === "fixed" || !usableStatus(object.geometry_status) ||
       protectedIds.includes(object.object_id)) continue
     if (goal === "window" && object.category !== "table" && object.category !== "desk") continue
+    if (goal === "sofa_wall" && object.category !== "sofa") continue
     const { x, z } = object.position
     const shape = placeFootprint(object.footprint_xz, { x: 0, z: 0, yaw_deg: object.yaw_deg })
     const reachX = Math.max(...shape.map(point => Math.abs(point.x))) + 0.12
@@ -39,28 +44,35 @@ export function layoutCandidates(source: SceneDocument, current: SceneDocument, 
     const scoreFromCenter = (p: PointXZ) => Math.hypot(p.x - center.x, p.z - center.z)
     const scoreFromPassage = (p: PointXZ) => Math.min(...passagePoints.map(sample =>
       -signedDistance(shape.map(vertex => ({ x: vertex.x + p.x, z: vertex.z + p.z })), sample)))
-    if (goal === "passage" && scoreFromPassage({ x, z }) > 0.65) continue
+    if (clearOpening && scoreFromPassage({ x, z }) > 0.65) continue
+    const wallTargets = [
+      { point: { x: bounds.min_x + reachX, z }, location: "к левой стене" },
+      { point: { x: bounds.min_x + bounds.width - reachX, z }, location: "к правой стене" },
+      { point: { x, z: bounds.min_z + reachZ }, location: "к дальней стене" },
+      { point: { x, z: bounds.min_z + bounds.depth - reachZ }, location: "к ближней стене" },
+    ]
+    const travel = (p: PointXZ) => Math.hypot(p.x - x, p.z - z)
+    const closest = goal === "sofa_wall" ? wallTargets.reduce((a, b) => travel(a.point) <= travel(b.point) ? a : b) : null
     const targets: { point: PointXZ; score: (p: PointXZ) => number; location: string }[] = goal === "window"
       ? windows.map(({ wall, start, end }) => {
         const along = (start + end) / 2
         const midpoint = pointOnWall(wall, along)
         return { point: pointOnWall(wall, along, Math.abs(wall.nx) > 0.5 ? reachX : reachZ),
           score: (p: PointXZ) => -Math.hypot(p.x - midpoint.x, p.z - midpoint.z), location: `к окну на стене ${wall.index + 1}` }
-      }) : [
-        { point: { x: bounds.min_x + reachX, z }, location: "к левой стене" },
-        { point: { x: bounds.min_x + bounds.width - reachX, z }, location: "к правой стене" },
-        { point: { x, z: bounds.min_z + reachZ }, location: "к дальней стене" },
-        { point: { x, z: bounds.min_z + bounds.depth - reachZ }, location: "к ближней стене" },
-      ].map(target => ({ ...target, score: goal === "passage" ? scoreFromPassage : scoreFromCenter }))
+      }) : wallTargets.filter(target => goal !== "sofa_wall" || target !== closest)
+        .map(target => ({ ...target, score: goal === "sofa_wall" ? travel : clearOpening ? scoreFromPassage : scoreFromCenter }))
     for (const { point, score, location } of targets) {
       const improvement = score(point) - score({ x, z })
       if (improvement < 0.2) continue
+      const key = `${object.object_id}:${point.x.toFixed(2)}:${point.z.toFixed(2)}`
+      if (excluded.has(key)) continue
       const result = moveTo(room, object.object_id, point.x, point.z)
       if (!result.ok || result.warning) continue
       const doc = withRoom(current, result.room)
       const prepared = prepareRoute(source, doc)
       if (!prepared.ok) continue
-      candidates.push({ doc, name: object.name, distance: Math.hypot(point.x - x, point.z - z), request: prepared.request, score: improvement, location })
+      candidates.push({ key, doc, name: object.name, distance: travel(point), request: prepared.request,
+        score: goal === "sofa_wall" ? 1 / (1 + improvement) : improvement, location })
     }
   }
   return candidates.sort((a, b) => b.score - a.score).slice(0, 4)
@@ -86,6 +98,7 @@ export function recommendationsScreen(source: SceneDocument, current: SceneDocum
   field.onChange(value => { input.value = value }).onSubmit(() => send())
   const movable = room.objects.filter(object => object.physical_kind === "existing" && object.mobility !== "fixed")
   let previousGoal: Goal | null = null
+  let shown = new Set<string>()
   let generation = 0
   const cancel = () => { generation++; busy.value = false }
   const speak = (role: "user" | "assistant", text: string) => {
@@ -100,11 +113,12 @@ export function recommendationsScreen(source: SceneDocument, current: SceneDocum
     speak("user", text)
     const categories = protectedCategories(text)
     if (categories.length) {
-      const matched = movable.filter(object => categories.includes(object.category))
+      const matched = room.objects.filter(object => object.physical_kind === "existing" && categories.includes(object.category))
       protectedIds.value = [...new Set([...protectedIds.peek(), ...matched.map(object => object.object_id)])]
       if (matched.length) speak("assistant", `Оставлю на месте: ${matched.map(object => object.name).join(", ")}.`)
     }
-    let goal = preset ?? readGoal(text) ?? (categories.length ? previousGoal : null)
+    const alternative = !preset && asksForAlternative(text)
+    let goal = preset ?? readGoal(text) ?? (alternative ? previousGoal ?? "center" : categories.length ? previousGoal : null)
     if (!goal && useModel.peek()) {
       phase.value = "Уточняем цель…"
       busy.value = true
@@ -116,9 +130,10 @@ export function recommendationsScreen(source: SceneDocument, current: SceneDocum
       busy.value = false
     }
     if (!goal) {
-      speak("assistant", "Что важнее: освободить центр, подвинуть стол к окну или освободить проход у двери?")
+      speak("assistant", "Что важнее: освободить центр, дверь или окно? Можно также попросить переставить диван или стол.")
       return
     }
+    if (!alternative || previousGoal !== goal) shown = new Set()
     previousGoal = goal
     if (!usableStatus(room.geometry_status) || room.objects.some(unknownGeometry)) {
       speak("assistant", "Подтвердите размеры комнаты и мебели в редакторе, чтобы проверить маршрут.")
@@ -132,7 +147,7 @@ export function recommendationsScreen(source: SceneDocument, current: SceneDocum
       ), true))
       return
     }
-    if (goal === "window" && !room.openings.some(opening => opening.kind === "window")) {
+    if ((goal === "window" || goal === "free_window") && !room.openings.some(opening => opening.kind === "window")) {
       speak("assistant", "Отметьте окно на плане в разделе «Двери и окна» редактора.")
       return
     }
@@ -140,8 +155,16 @@ export function recommendationsScreen(source: SceneDocument, current: SceneDocum
       speak("assistant", "Отметьте дверь или открытый проём в редакторе, чтобы проверить проход.")
       return
     }
-    const candidates = layoutCandidates(source, current, goal, protectedIds.peek())
-    if (!candidates.length) { speak("assistant", "На текущем плане не нашлось места, которое улучшает эту расстановку."); return }
+    if (goal === "window" && !room.objects.some(object => object.category === "table" || object.category === "desk")) {
+      speak("assistant", "В модели пока нет стола. Его можно добавить из каталога и проверить положение в редакторе.")
+      return
+    }
+    const candidates = layoutCandidates(source, current, goal, protectedIds.peek(), shown)
+    if (!candidates.length) {
+      speak("assistant", alternative && shown.size ? "Других вариантов для этой цели пока нет. Попробуйте изменить ограничения."
+        : "На текущем плане не нашлось места, которое улучшает эту расстановку.")
+      return
+    }
     phase.value = "Проверяем маршруты…"
     busy.value = true
     let failure = ""
@@ -157,6 +180,7 @@ export function recommendationsScreen(source: SceneDocument, current: SceneDocum
     }
     busy.value = false
     results.value = verified
+    for (const item of verified) shown.add(item.key)
     speak("assistant", verified.length ? "Маршруты проверены. Откройте вариант, чтобы сравнить планировки."
       : failure || "Планировщик не подтвердил ни одного варианта для этой цели.")
   }
@@ -171,6 +195,7 @@ export function recommendationsScreen(source: SceneDocument, current: SceneDocum
 
   const openResult = (result: Result, index: number, fromComparison = false) => {
     const warning = signal("")
+    const before = roomAccessibility(room), after = roomAccessibility(result.doc.rooms[0])
     const accept = () => {
       const accepted = apply(result.doc, result.plan)
       if (!accepted) { warning.value = "Сцена изменилась. Сформируйте новый вариант."; return }
@@ -199,6 +224,7 @@ export function recommendationsScreen(source: SceneDocument, current: SceneDocum
       ).style({ gap: space.sm }),
       card(Badge("Планировщик подтвердил маршрут", "accent", "check"),
         caption(`Перемещений по плану: ${result.plan.steps.length}.`),
+        before && after ? caption(`Связная зона для прохода 60 см · ${formatNumber(before.connectedAreaM2, 1)} → ${formatNumber(after.connectedAreaM2, 1)} м²`) : null,
         ...result.plan.notes.map(note => caption(note))),
       PrimaryButton("Применить к варианту", "recommendation-apply", confirm, "right"),
     ), true))

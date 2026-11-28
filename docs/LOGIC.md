@@ -19,6 +19,7 @@ The Home tab also opens the assistant and the new-space chooser. A new space can
 ## CV pipeline rules
 
 - Detected categories: chair, sofa (COCO couch), bed, table (COCO dining table). Other furniture is added by the person; the detector is not used for doors or windows.
+- RF-DETR uses a score threshold of 0.35. Review flags low category confidence separately from uncertain dimensions, and changing the label manually clears its previous model score. Frame guidance uses the worker's actual darkness, sharpness, exposure, repetition and registration flags.
 - Depth is a model estimate in metres (planar Z). It is never labelled as a measurement. `calibration.scale_method` stays `monocular_metric_prior` until the person enters a known length (`user_reference`).
 - Floor: the lowest well-supported horizontal plane below the camera (normals within 60° of the camera's up axis, table tops rejected by height). No floor → the photo cannot place objects.
 - Walls: dominant horizontal-normal directions folded to 90°; per direction the outermost tall plane in front of the camera. A side nobody saw is `bounded` by cameras and furniture, not invented.
@@ -34,7 +35,11 @@ The Home tab also opens the assistant and the new-space chooser. A new space can
 
 Before playback, the client independently checks the swept rectangles against walls and the current pose of each obstacle, following the order of the plan, including temporary parking. The check uses a conservative clearance margin between samples and has a bounded sample count. A failed verification suppresses playback.
 
-The assistant handles three goals: open the room center, move a table toward a known window, and improve access to a marked passage. The person can name furniture to leave in place or select it before searching. Candidates use confirmed dimensions and require a route accepted by Rust and the playback validator. The user compares the plans and explicitly applies a proposal. The editor keeps undo and reuses the verified route until the next edit.
+Sequence searches pass the remaining phase deadline to child moves. Failed endpoint placements show the blocking wall or object when the client can reproduce the collision. For a single-object failed route, the editor can mark the blocked straight-line attempt. A budget failure does not identify the layout as impossible.
+
+Comparison estimates the largest connected area for a 60 cm circular passage probe. A 10 cm grid grows coarser for large rooms to bound work. Cells must be inside the floor and at least 30 cm from walls and furniture. Four-neighbour connectivity avoids linking diagonal cells by a corner. The view also counts intersecting furniture pairs and blocked door or passage clearance zones when those zones were marked. These are layout metrics, not a claim about total free floor area or verified accessibility.
+
+The assistant opens the room center, moves an existing table toward a known window, improves approach to a marked passage or window, and seeks a different wall for a sofa. The person can name furniture to leave in place or select it before searching. A follow-up request skips previously shown candidates for the same goal. Candidates use confirmed dimensions and require a route accepted by Rust and the playback validator. The result includes a before/after connected-area estimate. The user compares the plans and explicitly applies a proposal. The editor keeps undo and reuses the verified route until the next edit.
 
 ## Identity, ownership and tokens
 

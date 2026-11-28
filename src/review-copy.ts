@@ -1,6 +1,6 @@
 /** Russian copy and number formatting for capture, processing and review. Pure functions, no SDK globals. */
 import { ApiError, errorMessage } from "./api/rust"
-import type { Category, Dimensions, GeometryStatus, ProposalWarningCode, ScaleMethod, ScanStatus, SceneProposal } from "./scene/types"
+import type { Category, Dimensions, GeometryStatus, ProposalFrame, ProposalWarningCode, ScaleMethod, ScanStatus, SceneProposal } from "./scene/types"
 
 /** errorMessage() of the API client, never throwing: the fallback covers an error it cannot describe. */
 export function describeError(error: unknown, fallback = "Не удалось связаться с сервером. Попробуйте ещё раз."): string {
@@ -113,6 +113,24 @@ export function heightSummary(source: SceneProposal["room"]["height_source"], he
   return `Высота ${metres(height)} м — типовая, потолок не найден`
 }
 
+const qualityAdvice: Partial<Record<ProposalFrame["quality"]["flags"][number], string>> = {
+  dark: "Добавьте света.",
+  blurry: "Держите телефон неподвижно до окончания съёмки.",
+  overexposed: "Смените угол, чтобы в кадре было меньше бликов.",
+  no_floor: "Оставьте в кадре часть пола.",
+  low_texture: "Включите в кадр угол комнаты и заметные детали.",
+}
+
+export function captureAdvice(code: ProposalWarningCode, frame?: ProposalFrame): string {
+  switch (code) {
+    case "duplicate_frames": return "Сделайте следующий снимок с другой точки."
+    case "frames_unregistered": return "Оставьте на новом снимке часть того же пола и мебели, что на соседнем кадре."
+    case "room_partial": return "Снимите ту часть комнаты, которая не видна, захватив часть предыдущего ракурса."
+    case "low_quality_frame": return frame?.quality.flags.map(flag => qualityAdvice[flag]).filter(Boolean).join(" ") ?? ""
+    default: return ""
+  }
+}
+
 /** Plain-words text of a CV warning. `frame` is 1-based for people, `name` is the object's name. */
 export function warningText(code: ProposalWarningCode, frame: number | null, name: string | null): string {
   const item = name ? `«${name}»` : "Предмет"
@@ -125,7 +143,7 @@ export function warningText(code: ProposalWarningCode, frame: number | null, nam
     case "walls_not_found": return "Стены не найдены. Укажите размер комнаты."
     case "room_partial": return "Часть комнаты не видна на снимках."
     case "duplicate_frames": return frame ? `Снимок ${frame} почти повторяет другой.` : "Есть почти одинаковые снимки."
-    case "low_quality_frame": return frame ? `Снимок ${frame} размыт или плохо освещён.` : "Есть размытые или тёмные снимки."
+    case "low_quality_frame": return frame ? `Качество снимка ${frame} снижено.` : "У части снимков снижено качество."
     case "object_outside_room": return `${item} оказался за стеной. Передвиньте его.`
     case "object_from_prior": return name ? `Размер «${name}» взят типовой. Уточните его.` : "Размер предмета взят типовой. Уточните его."
     case "possible_duplicate": return `${item} может быть найден дважды.`

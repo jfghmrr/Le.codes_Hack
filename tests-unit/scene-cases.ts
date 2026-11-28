@@ -3,10 +3,11 @@ import { problemsOf, validatePlanResult, validateProposal, validateScanStatus, v
 import { DEFAULT_MARGIN_M, fits, footprintFor, insideRoom, isAxisAlignedRectangle, isConvexPolygon, isSimplePolygon, overlaps,
   placeFootprint, polygonArea, roomBounds, worldFootprint } from "../src/scene/geometry"
 import { confirmScene, legacyScenes, proposalToDraft, rescale, setRoomRectangle } from "../src/scene/convert"
+import { ACCESS_CELL, roomAccessibility } from "../src/scene/accessibility"
 import { demoScene } from "../src/scene/demo"
 import { interpretResult, prepareRoute } from "../src/planner"
 import { layoutCandidates } from "../src/recommendations"
-import { protectedCategories, readGoal } from "../src/assistant-intent"
+import { asksForAlternative, protectedCategories, readGoal } from "../src/assistant-intent"
 import type { PointXZ, SceneDocument, SceneObject, SceneProposal, SceneRoom } from "../src/scene/types"
 import type { Suite } from "./suite"
 
@@ -415,6 +416,22 @@ export function runSceneCases(s: Suite) {
   s.group("proposals", () => proposalCases(s))
   s.group("statuses", () => statusCases(s))
   s.group("geometry", () => geometryCases(s))
+  s.group("accessibility", () => {
+    const empty = room(RECT)
+    empty.openings = [{ opening_id: "door", wall_index: 0, kind: "door", offset_m: 1.5,
+      width_m: 1, height_m: 2, sill_m: 0, keep_clear_m: 0.9 }]
+    const clear = roomAccessibility(empty)!
+    s.equal("clear doorway", clear.openings.map(item => item.blocked), [false])
+    const obstructed = roomAccessibility({ ...empty, objects: [
+      box("partition", 2, 1.5, 0.4, 2.7),
+      box("overlap", 2, 0.6, 0.3, 0.4),
+    ] })!
+    s.equal("blocked doorway", obstructed.openings.map(item => item.blocked), [true])
+    s.equal("overlapping pair counted once", obstructed.intersections, 1)
+    s.check("partition splits accessible floor", obstructed.cells.includes(ACCESS_CELL.isolated))
+    s.check("connected area decreases", obstructed.connectedAreaM2 < clear.connectedAreaM2 / 2)
+    s.equal("no geometry returns no map", roomAccessibility(room([])), null)
+  })
   s.group("demo", () => demoCases(s))
   s.group("convert", () => convertCases(s))
   s.group("legacy", () => legacyCases(s))
@@ -429,13 +446,51 @@ export function runSceneCases(s: Suite) {
     s.check("direct route passes playback check", route([start, goal]).ok)
     s.check("a route crossing the table is rejected", !route([start, { x: 1.5, z: 3.2, yaw_deg: 0 }, goal]).ok)
   })
+  s.group("route diagnostics", () => {
+    const source = demoScene(), target = demoScene()
+    const requestAt = (x: number, z: number) => {
+      target.rooms[0].objects[0].position = { x, y: 0, z }
+      const prepared = prepareRoute(source, target)
+      if (!prepared.ok) throw new Error("Expected a planner request")
+      return prepared.request
+    }
+    const denied = (request: ReturnType<typeof requestAt>, status: "invalid_goal" | "no_path_in_model" | "search_budget_exhausted") => {
+      const outcome = interpretResult(request, { status, ordered_steps: [], expanded: 0 })
+      if (outcome.ok === true) throw new Error("Expected a rejected route")
+      return outcome
+    }
+    const table = denied(requestAt(2.63, 2), "invalid_goal")
+    s.equal("goal collision identifies the moving sofa and the table", [table.problem?.phase, table.problem?.object_id, table.problem?.obstacle_id],
+      ["goal", "sofa", "table"])
+    s.check("both colliding footprints are present in the report", table.problem?.footprint.length === 4 && table.problem?.obstacle_footprint?.length === 4)
+    const wall = denied(requestAt(0.1, 0.75), "invalid_goal")
+    s.check("goal outside the wall has no named furniture", wall.message.includes("со стеной") && !wall.problem?.obstacle_id)
+    const direct = requestAt(1.5, 3.4)
+    s.equal("direct collision names the obstacle without claiming all routes are blocked",
+      [denied(direct, "no_path_in_model").problem?.phase, denied(direct, "no_path_in_model").problem?.obstacle_id], ["direct", "table"])
+    s.check("budget exhaustion never claims a confirmed obstacle", !denied(direct, "search_budget_exhausted").problem)
+  })
   s.group("recommendations", () => {
     const source = demoScene(), current = demoScene()
     s.equal("free-form window request", readGoal("Поставь стол к окну"), "window")
+    s.equal("window access differs from a window-side desk", readGoal("Освободи доступ к окну"), "free_window")
+    s.equal("sofa can target another wall", readGoal("Переставь диван к другой стене"), "sofa_wall")
+    s.equal("keeping a sofa near the wall does not change the goal",
+      readGoal("Освободи проход, оставь диван у стены"), "passage")
+    s.check("plain language asks for an alternative", asksForAlternative("Предложи еще вариант"))
     s.equal("movement imperative does not lock furniture", protectedCategories("Поставь стол к окну"), [])
     s.equal("explicit furniture constraint ends at punctuation", protectedCategories("Не трогай диван, подвинь стол"), ["sofa"])
     const candidates = layoutCandidates(source, current, "center")
     s.check("center has suggestions", candidates.length > 0 && candidates.length <= 4)
+    const blockedKeys = new Set(candidates.map(candidate => candidate.key))
+    s.check("follow-up suppresses already shown proposals", layoutCandidates(source, current, "center", [], blockedKeys)
+      .every(candidate => !blockedKeys.has(candidate.key)))
+    const sofaMoves = layoutCandidates(source, current, "sofa_wall")
+    s.check("other-wall goal only moves the sofa away from its current wall",
+      sofaMoves.length > 0 && sofaMoves.every(candidate => candidate.name === "Диван" && candidate.location !== "к дальней стене"))
+    s.check("window access has candidates with a marked window", layoutCandidates(source, current, "free_window").length > 0)
+    s.equal("window access requires a marked window",
+      layoutCandidates(source, { ...current, rooms: [{ ...current.rooms[0], openings: [] }] }, "free_window"), [])
     s.check("recommendation keeps the fixed cabinet", candidates.every(candidate =>
       candidate.doc.rooms[0].objects.find(object => object.object_id === "cabinet")?.position.x === 4.62))
     s.equal("recommendation leaves current scene intact", current, source)

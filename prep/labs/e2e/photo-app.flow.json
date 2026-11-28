@@ -22,6 +22,7 @@
     {"client": "phone", "expect": {"screen": "spaces", "text": "Моя комната"}},
     {"client": "phone", "tap": "Моя комната", "expect": {"text": "Вариант от"}},
     {"client": "phone", "tap": "space-compare", "expect": {"screen": "space-comparison", "text": "Перемещено · 1"}},
+    {"client": "phone", "tap": "comparison-access", "expect": {"node": "access-map", "text": "Перекрытые проёмы · нет данных → нет данных"}},
     {"client": "phone", "tap": "space-comparison-back", "expect": {"screen": "space-detail"}},
     {"client": "phone", "tap": "Открыть", "expect": {"node": "editor-panel"}},
     {"client": "phone", "tap": "view-compare", "expect": {"text": "Исходная расстановка"}},

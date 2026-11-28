@@ -9,7 +9,7 @@
 import type { Pose, SceneObject, SceneRoom } from "./scene/types"
 import { buildFurniture, buildShell, createPalette, estimateRing, footprintRing, selectionCage, type Palette, type Shell } from "./editor-meshes"
 import { routeGuide } from "./scene-guide"
-import type { RoutePlan } from "./planner"
+import type { RoutePlan, RouteProblem } from "./planner"
 import { color } from "./ui"
 
 export type ViewMode = "3d" | "2d"
@@ -217,6 +217,16 @@ export class Stage {
     this.clearRoute()
     this.guide = routeGuide(plan, objects, this.palette)
     this.scene.add(this.guide)
+  }
+
+  showRouteProblem(problem: RouteProblem) {
+    this.clearRoute()
+    const guide = new Node()
+    guide.add(footprintRing(problem.footprint, this.palette.blocked, 0.032, 0.035))
+    if (problem.obstacle_footprint)
+      guide.add(footprintRing(problem.obstacle_footprint, this.palette.blocked, 0.032, 0.035))
+    this.scene.add(guide)
+    this.guide = guide
   }
 
   clearRoute() {

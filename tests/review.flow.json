@@ -184,9 +184,9 @@
         "source": "assumed"
        },
        "quality": {
-        "sharpness": 288.1,
-        "brightness": 0.47,
-        "flags": []
+        "sharpness": 44.1,
+        "brightness": 0.15,
+        "flags": ["dark", "blurry"]
        },
        "floor": {
         "status": "found",
@@ -490,7 +490,7 @@
         "f0-o0",
         "f1-o0"
        ],
-       "category_confidence": 0.91,
+       "category_confidence": 0.45,
        "uncertainty": {
         "position_m": 0.18,
         "width_m": 0.2,
@@ -613,6 +613,10 @@
        "code": "room_partial"
       },
       {
+       "code": "low_quality_frame",
+       "frame_id": "f1"
+      },
+      {
        "code": "object_from_prior",
        "object_id": "o3"
       }
@@ -684,6 +688,14 @@
   },
   {
    "client": "phone",
+   "name": "dark and blurred frame gets actionable advice",
+   "expect": {
+    "text": "Качество снимка 2 снижено. Добавьте света. Держите телефон неподвижно до окончания съёмки.",
+    "node": "warn-frame-3"
+   }
+  },
+  {
+   "client": "phone",
    "name": "CV warnings come with actions",
    "expect": {
     "text": "Часть комнаты не видна на снимках."
@@ -692,13 +704,35 @@
   {
    "client": "phone",
    "expect": {
-    "text": "Добавить снимок"
+    "text": "К снимкам"
    }
   },
   {
    "client": "phone",
    "name": "a tap on a mask outline selects its object",
    "tap": "review-photo",
+   "expect": {
+    "text": "Диван · 2 контура на снимках"
+   }
+  },
+  {
+   "client": "phone",
+   "name": "category confidence is independent of the dimensions and clears after correction",
+   "expect": {
+    "text": "Модель не уверена в категории. Сверьте предмет со снимком."
+   }
+  },
+  {
+   "client": "phone",
+   "tap": "cat-armchair",
+   "expect": {
+    "text": "Кресло · 2 контура на снимках",
+    "notText": "Модель не уверена в категории."
+   }
+  },
+  {
+   "client": "phone",
+   "tap": "review-undo",
    "expect": {
     "text": "Диван · 2 контура на снимках"
    }

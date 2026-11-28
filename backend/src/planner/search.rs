@@ -9,6 +9,7 @@ const STEP: f64 = 0.1;
 const TURN: f64 = 15.0;
 const TURN_COST: f64 = 0.12;
 const CLEARANCE: f64 = 0.025;
+const MOVE_SEARCH_BUDGET: Duration = Duration::from_millis(500);
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -148,14 +149,14 @@ pub fn plan_sequence(request: SequenceRequest) -> PlanResult {
         expanded: 0,
     };
     let mut steps = search.visit(&request, &request.objects, &moves);
-    if steps.is_none() && !search.exhausted {
-        // Direct moves in every order failed: try moving one object aside first (a swap needs this).
+    if steps.is_none() && Instant::now() < search.until {
+        // No direct order succeeded: try moving one object aside first (a swap needs this).
         search.until = Instant::now() + Duration::from_secs(3);
         steps = search.with_parking(&request, &moves);
     }
     let status = if steps.is_some() {
         Status::Found
-    } else if search.exhausted {
+    } else if search.exhausted || Instant::now() >= search.until {
         Status::SearchBudgetExhausted
     } else {
         Status::NoPathInModel
@@ -177,6 +178,16 @@ const PARKING_GRID: f64 = 0.3;
 const PARKING_CANDIDATES: usize = 10;
 
 impl SequenceSearch {
+    fn try_move(&mut self, request: PlanRequest) -> PlanResult {
+        let deadline = self.until.min(Instant::now() + MOVE_SEARCH_BUDGET);
+        let result = plan_until(request, deadline);
+        self.expanded += result.expanded;
+        if result.status == Status::SearchBudgetExhausted {
+            self.exhausted = true;
+        }
+        result
+    }
+
     /// One moving object goes to a free parking pose, the others move in some order, then it goes to its goal.
     fn with_parking(&mut self, request: &SequenceRequest, moves: &[usize]) -> Option<Vec<Step>> {
         for &parked in moves {
@@ -187,8 +198,7 @@ impl SequenceSearch {
                 }
                 let mut aside = request.single(&request.objects, parked);
                 aside.goal = pose;
-                let first = plan(aside);
-                self.expanded += first.expanded;
+                let first = self.try_move(aside);
                 if first.status != Status::Found {
                     continue;
                 }
@@ -196,7 +206,7 @@ impl SequenceSearch {
                 room[parked].rect.pose = pose;
                 let rest: Vec<_> = moves.iter().copied().filter(|&i| i != parked).collect();
                 let Some(middle) = self.visit(request, &room, &rest) else {
-                    if self.exhausted {
+                    if Instant::now() >= self.until {
                         return None;
                     }
                     continue;
@@ -204,8 +214,7 @@ impl SequenceSearch {
                 for &i in &rest {
                     room[i].rect.pose = room[i].goal.unwrap_or(room[i].rect.pose);
                 }
-                let last = plan(request.single(&room, parked));
-                self.expanded += last.expanded;
+                let last = self.try_move(request.single(&room, parked));
                 if last.status != Status::Found {
                     continue;
                 }
@@ -237,11 +246,7 @@ impl SequenceSearch {
             }
             let step = request.single(room, index);
             let goal = step.goal;
-            let result = plan(step);
-            self.expanded += result.expanded;
-            if result.status == Status::SearchBudgetExhausted {
-                self.exhausted = true;
-            }
+            let result = self.try_move(step);
             if result.status != Status::Found {
                 continue;
             }
@@ -403,6 +408,10 @@ impl PlanRequest {
 }
 
 pub fn plan(request: PlanRequest) -> PlanResult {
+    plan_until(request, Instant::now() + MOVE_SEARCH_BUDGET)
+}
+
+fn plan_until(request: PlanRequest, deadline: Instant) -> PlanResult {
     let result = |status, expanded| PlanResult {
         status,
         ordered_steps: vec![],
@@ -415,6 +424,9 @@ pub fn plan(request: PlanRequest) -> PlanResult {
     }
     if !request.fits(goal, CLEARANCE) {
         return result(Status::InvalidGoal, 0);
+    }
+    if Instant::now() >= deadline {
+        return result(Status::SearchBudgetExhausted, 0);
     }
     let found = |waypoints, expanded| PlanResult {
         status: Status::Found,
@@ -440,7 +452,6 @@ pub fn plan(request: PlanRequest) -> PlanResult {
     let origin = (0, 0, 0);
     let mut queue = BinaryHeap::from([Reverse((0_i64, 0_i64, origin))]);
     let mut best = HashMap::from([(origin, (0_i64, origin))]);
-    let deadline = Instant::now() + Duration::from_millis(500);
     let mut expanded = 0;
     while let Some(Reverse((_, cost, state))) = queue.pop() {
         if cost != best[&state].0 {
@@ -533,6 +544,22 @@ mod tests {
             },
             obstacles: vec![],
         }
+    }
+
+    #[test]
+    fn sequence_remembers_move_deadline_exhaustion() {
+        assert_eq!(plan(request()).status, Status::Found);
+        let mut search = SequenceSearch {
+            until: Instant::now(),
+            exhausted: false,
+            expanded: 0,
+        };
+        assert_eq!(
+            search.try_move(request()).status,
+            Status::SearchBudgetExhausted
+        );
+        assert!(search.exhausted);
+        assert_eq!(search.expanded, 0);
     }
     #[test]
     fn direct_route() {

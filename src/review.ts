@@ -10,7 +10,7 @@ import { appendRoomScan, createSpace } from "./server/spaces.server"
 import type { ScanDestination } from "./server/types"
 import { FilterChip, IconButton, PrimaryButton, SecondaryButton, TextField, card, color, label, radius, space } from "./ui"
 import {
-  categoryNames, describeError, heightSummary, metres, objectsSummary, parseMetres, pickableCategories, plural,
+  captureAdvice, categoryNames, describeError, heightSummary, metres, objectsSummary, parseMetres, pickableCategories, plural,
   reconstructionSummary, scaleSummary, sizeText, warningText,
 } from "./review-copy"
 import {
@@ -374,6 +374,7 @@ export function reviewScreen(input: ReviewInput) {
     commit(removeObject(scene.peek(), object.object_id), `«${object.name}» удалён из комнаты`)
     select(null)
   }
+  const checkCategory = () => (current()?.category_confidence ?? 1) < 0.5
   const merge = (dropId: string) => {
     const keep = current(), drop = findObject(scene.peek(), dropId)
     if (!keep || !drop) return
@@ -401,6 +402,8 @@ export function reviewScreen(input: ReviewInput) {
     label(() => { const o = current(); return o ? spreadText(o) : "" }, 13, color.warning)
       .style({ display: () => current() && spreadText(current()!) ? "flex" : "none" }),
     label("Категория", 13, color.textSecondary),
+    label("Модель не уверена в категории. Сверьте предмет со снимком.", 13, color.warning)
+      .style({ display: () => checkCategory() ? "flex" : "none" }),
     UIRow(pickableCategories.map(category => FilterChip(categoryNames[category], `cat-${category}`,
       () => current()?.category === category, () => changeCategory(category)))).style({ gap: space.xs, flexWrap: "wrap" }),
     field("Название", nameField),
@@ -557,7 +560,7 @@ export function reviewScreen(input: ReviewInput) {
 
   // ---- warnings -----------------------------------------------------------------------------------------------
   type Action = { title: string; id: string; run: () => void }
-  const retake = () => Router.pop()
+  const returnToPhotos = () => Router.pop()
   const warningViews = computed(() => {
     const s = scene.value
     const views: { text: string; actions: Action[] }[] = []
@@ -570,7 +573,11 @@ export function reviewScreen(input: ReviewInput) {
       const object = findObject(s, warning.object_id ?? null)
       const showFrameAction: Action[] = frameIndex >= 0
         ? [{ title: "Показать снимок", id: `warn-frame-${i}`, run: () => { showFrame(frameIndex); reveal(photoCard) } }] : []
-      const text = warningText(warning.code, frameIndex >= 0 ? frameIndex + 1 : null, object?.name ?? null)
+      const advice = captureAdvice(warning.code, frames[frameIndex])
+      const text = [
+        warningText(warning.code, frameIndex >= 0 ? frameIndex + 1 : null, object?.name ?? null), advice,
+      ].filter(Boolean).join(" ")
+      const editPhotos = { title: "К снимкам", id: `warn-retake-${i}`, run: returnToPhotos }
       const scaleWarned = proposal.warnings.some(w => w.code === "scale_unverified")
       switch (warning.code) {
         case "scale_unverified":
@@ -590,15 +597,15 @@ export function reviewScreen(input: ReviewInput) {
         case "no_objects":
           if (!objectsOf(s).length) views.push({ text, actions: [
             { title: "Добавить предмет", id: `warn-add-${i}`, run: () => { mode.value = "add"; reveal(listCard) } },
-            { title: "Переснять", id: `warn-retake-${i}`, run: retake }] })
+            editPhotos] })
           break
         case "room_partial":
-          views.push({ text, actions: [{ title: "Добавить снимок", id: `warn-retake-${i}`, run: retake }] })
+          views.push({ text, actions: [editPhotos] })
           break
         case "frames_unregistered":
         case "duplicate_frames":
         case "low_quality_frame":
-          views.push({ text, actions: [...showFrameAction, { title: "Переснять", id: `warn-retake-${i}`, run: retake }] })
+          views.push({ text, actions: [...showFrameAction, editPhotos] })
           break
         case "object_from_prior":
           if (object && object.geometry_status !== "user_confirmed") {

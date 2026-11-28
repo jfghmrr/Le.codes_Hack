@@ -56,10 +56,14 @@ export function resize(scene: SceneDocument, id: string, size: Dimensions): Scen
 
 export const rename = (scene: SceneDocument, id: string, name: string) => withObject(scene, id, object => ({ ...object, name }))
 
-/** A new category keeps a name the person typed and replaces a default one. */
+/** A manual category keeps a custom name and clears the score for the previous model label. */
 export const setCategory = (scene: SceneDocument, id: string, category: Category) =>
-  withObject(scene, id, object => ({ ...object, category,
-    name: object.name === categoryNames[object.category] ? categoryNames[category] : object.name }))
+  withObject(scene, id, object => {
+    if (object.category === category) return object
+    const updated = { ...object, category, name: object.name === categoryNames[object.category] ? categoryNames[category] : object.name }
+    delete updated.category_confidence
+    return updated
+  })
 
 export const setMobility = (scene: SceneDocument, id: string, mobility: SceneObject["mobility"]) =>
   withObject(scene, id, object => ({ ...object, mobility }))
@@ -112,9 +116,10 @@ export function mergeObjects(scene: SceneDocument, keepId: string, dropId: strin
   if (!keep || !drop || keepId === dropId) return scene
   const observation_ids = [...keep.observation_ids, ...drop.observation_ids.filter(id => !keep.observation_ids.includes(id))]
     .slice(0, MAX_OBSERVATIONS)
-  const confidence = Math.max(keep.category_confidence ?? 0, drop.category_confidence ?? 0)
+  const confidence = keep.category_confidence === undefined ? undefined
+    : Math.max(keep.category_confidence, drop.category === keep.category ? drop.category_confidence ?? 0 : 0)
   return withObjects(scene, objects => objects.filter(object => object.object_id !== dropId).map(object =>
-    object.object_id === keepId ? { ...object, observation_ids, ...(confidence > 0 ? { category_confidence: confidence } : {}) } : object))
+    object.object_id === keepId ? { ...object, observation_ids, ...(confidence !== undefined ? { category_confidence: confidence } : {}) } : object))
 }
 
 /** Wall i joins vertex i and i + 1 of the floor polygon. */

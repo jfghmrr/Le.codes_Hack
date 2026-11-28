@@ -4,7 +4,7 @@
  * are obstacles. The Rust planner (src/api/rust.ts) does the search; this module builds its input, checks the
  * answer against the request and turns the returned waypoints into playback segments without smoothing.
  */
-import type { PlanResult, PlanStatus, PlannerRect, Pose, SceneDocument, SceneObject, SceneRoom } from "./scene/types"
+import type { PlanResult, PlanStatus, PlannerRect, PointXZ, Pose, SceneDocument, SceneObject, SceneRoom } from "./scene/types"
 import { errorMessage, planMove, planSequence, type PlanMoveInput, type PlanSequenceInput } from "./api/rust"
 import { DEFAULT_MARGIN_M, footprintFor, isAxisAlignedRectangle, placeFootprint, polygonsOverlap, roomBounds } from "./scene/geometry"
 import { angularDifference, findObject, formatCm, samePose, usableStatus } from "./editor-model"
@@ -31,6 +31,7 @@ export type RouteRequest = {
   depth: number
   starts: Record<string, Pose>
   goals: Record<string, Pose>
+  objects: { object_id: string; rect: PlannerRect }[]
   names: Record<string, string>
   notes: string[]
 }
@@ -47,7 +48,13 @@ export type RoutePlan = {
   notes: string[]
   expanded: number
 }
-export type RouteOutcome = { ok: true; plan: RoutePlan } | { ok: false; status: PlanStatus | "invalid_response" | "error"; message: string }
+export type RouteProblem = {
+  object_id: string; obstacle_id?: string; phase: "start" | "goal" | "direct"
+  footprint: PointXZ[]; obstacle_footprint?: PointXZ[]
+}
+export type RouteOutcome = { ok: true; plan: RoutePlan } | {
+  ok: false; status: PlanStatus | "invalid_response" | "error"; message: string; problem?: RouteProblem
+}
 
 const list = (objects: SceneObject[]) => objects.map(object => `«${object.name}»`).join(", ")
 
@@ -114,36 +121,85 @@ export function prepareRoute(source: SceneDocument, edited: SceneDocument): { ok
   if (virtual.length) notes.push(`Новые предметы в маршрут не входят: ${list(virtual)}.`)
   if (removed.length) notes.push(`Считаем, что сначала вы вынесете: ${list(removed)}.`)
   const room = { room_width_m: bounds.width, room_depth_m: bounds.depth }
-  const base = { offset: { x: bounds.min_x, z: bounds.min_z }, width: bounds.width, depth: bounds.depth, starts, goals, names, notes }
+  const objects = kept.map(({ current }) => ({ object_id: current.object_id, rect: rect(current, starts[current.object_id]) }))
+  const base = { offset: { x: bounds.min_x, z: bounds.min_z }, width: bounds.width, depth: bounds.depth, starts, goals, objects, names, notes }
   if (moves.length === 1) {
     const { current } = moves[0]
     const move: PlanMoveInput = {
       ...room, object_id: current.object_id, object: rect(current, starts[current.object_id]), goal: goals[current.object_id],
-      obstacles: kept.filter(entry => entry.current.object_id !== current.object_id)
-        .map(entry => rect(entry.current, starts[entry.current.object_id])),
+      obstacles: objects.filter(item => item.object_id !== current.object_id).map(item => item.rect),
     }
     return { ok: true, request: { ...base, kind: "move", move, sequence: null } }
   }
   const sequence: PlanSequenceInput = {
     ...room,
-    objects: kept.map(({ current }) => ({
-      object_id: current.object_id, rect: rect(current, starts[current.object_id]), goal: goals[current.object_id] ?? null,
-    })),
+    objects: objects.map(item => ({ ...item, goal: goals[item.object_id] ?? null })),
   }
   return { ok: true, request: { ...base, kind: "sequence", move: null, sequence } }
 }
 
 export const planStatusMessages: Record<Exclude<PlanStatus, "found">, string> = {
   invalid_goal: "Новое место не подходит: в модели предмет задевает стену или другой предмет.",
-  insufficient_data: "Не хватает данных: в исходной расстановке предметы пересекаются или выходят за стены.",
+  insufficient_data: "Проверьте размеры комнаты и исходные положения мебели, затем повторите расчёт.",
   search_budget_exhausted: "Маршрут не нашли за отведённое время. Это не значит, что перестановка невозможна: "
     + "попробуйте переставлять по одному предмету или освободите проход.",
-  no_path_in_model: "В этой модели комнаты пути нет: предмет не проходит между стенами и мебелью.",
+  no_path_in_model: "В модели комнаты не удалось найти маршрут. Попробуйте изменить цель или сначала освободить проход.",
 }
 
 const finitePose = (pose: Pose | undefined): pose is Pose => !!pose && [pose.x, pose.z, pose.yaw_deg].every(Number.isFinite)
 const near = (a: Pose, b: Pose) => Math.hypot(a.x - b.x, a.z - b.z) <= POSITION_TOLERANCE_M &&
   Math.abs(angularDifference(a.yaw_deg, b.yaw_deg)) <= YAW_TOLERANCE_DEG
+
+const rectFootprint = (shape: PlannerRect, pose: Pose) => placeFootprint(footprintFor({ ...shape, height_m: 0 }), pose)
+
+/** Reports independently reproducible positions only. The direct movement is a diagnostic, not the route search. */
+function diagnose(request: RouteRequest, status: PlanStatus): RouteProblem | undefined {
+  const phase = status === "invalid_goal" ? "goal" : status === "insufficient_data" ? "start" :
+    request.kind === "move" && status === "no_path_in_model" ? "direct" : null
+  if (!phase) return
+  const final = phase === "goal"
+  const poses = (id: string) => (final ? request.goals[id] : undefined) ?? request.starts[id]
+  const world = (footprint: PointXZ[]) => footprint.map(({ x, z }) => ({ x: x + request.offset.x, z: z + request.offset.z }))
+  const shapes = request.objects.map(item => ({ ...item, polygon: rectFootprint(item.rect, poses(item.object_id)) }))
+  for (const item of shapes) {
+    const id = item.object_id
+    if (request.kind === "move" && id !== request.move?.object_id) continue
+    const others = shapes.filter(other => other.object_id !== id)
+    const at = (pose: Pose) => {
+      const polygon = rectFootprint(item.rect, pose)
+      // Only report clear failures, leaving numerical ties and margin-only contact to the generic message.
+      const wall = polygon.some(({ x, z }) => x < -POSITION_TOLERANCE_M || z < -POSITION_TOLERANCE_M ||
+        x > request.width + POSITION_TOLERANCE_M || z > request.depth + POSITION_TOLERANCE_M)
+      const obstacle = wall ? undefined : others.find(other => polygonsOverlap(polygon, other.polygon, 0))
+      if (wall || obstacle) return { object_id: id, obstacle_id: obstacle?.object_id, phase, footprint: world(polygon),
+        obstacle_footprint: obstacle ? world(obstacle.polygon) : undefined }
+    }
+    if (phase === "direct") {
+      const from = poses(id), to = request.goals[id]
+      const degrees = Math.abs(angularDifference(from.yaw_deg, to.yaw_deg))
+      const travel = Math.hypot(to.x - from.x, to.z - from.z) +
+        Math.hypot(item.rect.width_m, item.rect.depth_m) / 2 * degrees * Math.PI / 180
+      const samples = Math.min(1024, Math.max(1, Math.ceil(travel / 0.035)))
+      const segment = { object_id: id, step: 0, temporary: false, from, to }
+      for (let i = 1; i < samples; i++) {
+        const issue = at(poseAt(segment, i / samples))
+        if (issue) return issue
+      }
+    } else {
+      const issue = at(poses(id))
+      if (issue) return issue
+    }
+  }
+}
+
+function problemMessage(request: RouteRequest, problem: RouteProblem): string {
+  const subject = `«${request.names[problem.object_id]}»`
+  const obstacle = problem.obstacle_id ? `с предметом «${request.names[problem.obstacle_id]}»` : "со стеной"
+  const place = problem.phase === "goal" ? "На новом месте" : problem.phase === "start" ? "На исходном месте" : "При прямом перемещении"
+  const action = problem.phase === "goal" ? "Измените цель или поверните предмет." : problem.phase === "start"
+    ? "Уточните исходную расстановку и размеры." : "Обход в модели не найден. Измените цель или освободите проход."
+  return `${place} ${subject} пересекается ${obstacle}. ${action}`
+}
 
 /** Recheck the moving footprint against the current positions of the other objects before showing playback. */
 function clearPlayback(request: RouteRequest, steps: RouteStep[]): boolean {
@@ -188,8 +244,9 @@ export function interpretResult(request: RouteRequest, result: PlanResult): Rout
   const invalid: RouteOutcome = { ok: false, status: "invalid_response", message: "Ответ планировщика не совпал с запросом. Маршрут не показан." }
   if (!result || typeof result !== "object") return invalid
   if (result.status !== "found") {
-    const message = planStatusMessages[result.status as Exclude<PlanStatus, "found">]
-    return message ? { ok: false, status: result.status, message } : invalid
+    if (!Object.prototype.hasOwnProperty.call(planStatusMessages, result.status)) return invalid
+    const problem = diagnose(request, result.status)
+    return { ok: false, status: result.status, problem, message: problem ? problemMessage(request, problem) : planStatusMessages[result.status] }
   }
   const goalIds = Object.keys(request.goals)
   // Each moving object ends at its goal once; before that it may be parked aside (`temporary`) to free the way.
