@@ -105,6 +105,16 @@ def judge(case: dict, status: int, body: dict | None) -> dict:
             "exact": status == want_status and code == want_code, "clean_refusal": 400 <= status < 500 and code is not None}
 
 
+def judge_job(outcome: dict, case: dict, status: dict) -> dict:
+    """An upload the API accepted after all (it can decode a truncated JPEG) must end as a failed job with the expected
+    code and retryable false: a clean refusal one step later."""
+    error = status.get("error") or {}
+    outcome.update(job_state=status["state"], job_error=error or None,
+                   exact=status["state"] == "failed" and error.get("code") == case["expect"][1]
+                   and error.get("retryable") is False)
+    return outcome
+
+
 def summarize_proposal(proposal: dict) -> dict:
     objects = proposal.get("objects", [])
     return {
@@ -267,7 +277,7 @@ def main() -> None:
             outcome = judge(case, code, body)
             if code == 202:  # accepted after all: follow the job, it must end cleanly
                 status, _ = client.wait(body["scan_id"])
-                outcome.update(job_state=status["state"], job_error=status["error"], scan_id=body["scan_id"])
+                judge_job(outcome, case, status)["scan_id"] = body["scan_id"]
             outcomes.append(outcome)
         frames = frames_of(load_images(args.coco)[:1])
         no_token = client.post(capture_for(frames), frames, auth=False)[0]

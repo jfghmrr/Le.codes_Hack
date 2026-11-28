@@ -71,6 +71,15 @@ def test_judge_separates_exact_and_clean_refusals():
     assert not crash["exact"] and not crash["clean_refusal"]
 
 
+def test_an_accepted_bad_upload_must_end_as_a_clean_failed_job():
+    case = {"name": "truncated_jpeg", "expect": (422, "INVALID_INPUT")}
+    failed = {"state": "failed", "error": {"code": "INVALID_INPUT", "retryable": False}}
+    assert acc.judge_job(acc.judge(case, 202, {"scan_id": "s"}), case, failed)["exact"]
+    retryable = {"state": "failed", "error": {"code": "INVALID_INPUT", "retryable": True}}
+    assert not acc.judge_job({}, case, retryable)["exact"]
+    assert not acc.judge_job({}, case, {"state": "ready", "error": None})["exact"]
+
+
 def test_check_views_accepts_real_worker_pairs_and_catches_changes():
     v2_schema, v3_schema = acc.validators()
     v2, v3 = fixture("gpu-3f.v2.json"), fixture("gpu-3f.v3.json")
