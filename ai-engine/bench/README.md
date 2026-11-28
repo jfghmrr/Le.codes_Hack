@@ -123,6 +123,18 @@ MOVELOGIC_DEVICE=cuda MOVELOGIC_SEG_MODEL=rf-detr-seg-medium MOVELOGIC_EXTENDED_
 
 Results of 2026-11-28: `results/pipeline-worker-2026-11-28.md` and `-gpu-medium-ext.json`, `-gpu-medium.json`, `-gpu-nano.json`, `-cpu-nano.json`.
 
+## Staging through the Rust API (`staging_acceptance.py`)
+
+Runs against a running stack (deploy/README.md, "Staging on the RTX 4090 server"), so every scan goes through upload, the PostgreSQL queue, the job runner and the worker. Same photo sets as `pipeline_bench.py`, interleaved by size; one guest session per 25 scans because the API allows 30 per owner in 24 hours. Subcommands: `series` (latency, contract checks of the legacy view, and with `--ask-v3` of the v3 view and `to_v2`), `malformed` (bad uploads and tokens, expected status and code), `cancel` (while queued and while running), `submit` and `wait` (for restart tests driven from the shell). The API secret comes from the environment and is never written out.
+
+```sh
+set -a; . <staging secrets>; set +a
+flock ~/movelogic-cv/gpu.lock ~/movelogic-cv/venv-gpu/bin/python -I bench/staging_acceptance.py series \
+  --api http://127.0.0.1:7418 --coco ~/movelogic-cv/data/coco --sets 5 --label LABEL --out RESULT.json
+```
+
+`deploy/staging/sample-resources.sh` samples nvidia-smi and docker stats beside a run; `parse_samples`, `resource_peaks` and `content_totals` in the script summarise it. Results of 2026-11-28: `results/staging-acceptance-2026-11-28.md` and `.json`.
+
 ## GPU environment
 
 `gpu/setup_server_env.sh SRC_DIR` builds a CUDA venv from `uv.lock` with the CUDA builds of the locked torch and

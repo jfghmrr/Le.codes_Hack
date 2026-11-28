@@ -1,0 +1,1145 @@
+{
+ "kind": "staging-acceptance",
+ "date": "2026-11-28",
+ "host": "the RTX 4090 server (shared; staging bound to 127.0.0.1)",
+ "code": {
+  "worker_image": "movelogic-vision-gpu:6697740",
+  "api_image_first": "6697740",
+  "api_image_after_fix": "5558893",
+  "acceptance_script": "ai-engine/bench/staging_acceptance.py"
+ },
+ "data": "COCO val2017 images of the frozen coco-indoor4-v1 val split (same sets as bench/pipeline_bench.py). Unrelated open photos: latency, stability, errors and contract validity only; no spatial or room-level accuracy.",
+ "timing_definitions": {
+  "e2e_ms": "upload start to the first poll (every 50 ms) that sees a terminal state, through the Rust API",
+  "worker_ms": "proposal pipeline.timings_ms.total (inside the worker)",
+  "resources": "sampled about every 3 s (nvidia-smi, docker stats); nvidia-smi process memory includes the CUDA context and the caching allocator's reserve"
+ },
+ "profiles": {
+  "gpu-medium": {
+   "note": "worker-only GPU, Seg Medium 0.35 fp32 (TF32 matmul), API gate v2; API image before the transport fix",
+   "scans": 20,
+   "states": {
+    "ready": 20
+   },
+   "all_contract_checks_pass": true,
+   "errors": 0,
+   "device": [
+    "cuda"
+   ],
+   "segmentation": [
+    "rf-detr-seg-medium"
+   ],
+   "latency": {
+    "1_photos": {
+     "e2e_ms": {
+      "n": 5,
+      "p50": 251.8,
+      "p95": 379.3,
+      "max": 384.2
+     },
+     "worker_ms": {
+      "n": 5,
+      "p50": 170.0,
+      "p95": 189.8,
+      "max": 190.0
+     }
+    },
+    "3_photos": {
+     "e2e_ms": {
+      "n": 5,
+      "p50": 705.7,
+      "p95": 787.5,
+      "max": 796.0
+     },
+     "worker_ms": {
+      "n": 5,
+      "p50": 487.0,
+      "p95": 634.2,
+      "max": 648.0
+     }
+    },
+    "6_photos": {
+     "e2e_ms": {
+      "n": 5,
+      "p50": 1297.0,
+      "p95": 1364.9,
+      "max": 1371.6
+     },
+     "worker_ms": {
+      "n": 5,
+      "p50": 1047.0,
+      "p95": 1087.8,
+      "max": 1089.0
+     }
+    },
+    "8_photos": {
+     "e2e_ms": {
+      "n": 5,
+      "p50": 1678.7,
+      "p95": 1898.3,
+      "max": 1902.5
+     },
+     "worker_ms": {
+      "n": 5,
+      "p50": 1431.0,
+      "p95": 1611.4,
+      "max": 1629.0
+     }
+    }
+   },
+   "resources": {
+    "samples": 6,
+    "gpu_used_mib_max": 1226,
+    "gpu_process_mib_max": 1208,
+    "container_mib_max": {
+     "movelogic-staging-api-1": 17.4,
+     "movelogic-staging-vision-cpu-1": 658.5,
+     "movelogic-worker-staging-vision-1": 1947.6
+    }
+   },
+   "before_after": {
+    "before": {
+     "worker_counters": {
+      "succeeded": 1,
+      "refused": 0,
+      "failed": 0,
+      "out_of_memory": 0,
+      "busy": 0
+     },
+     "gpu_used_mib": 1086,
+     "gpu_worker_process_mib": 1068,
+     "container_mib": {
+      "movelogic-worker-staging-vision-1": 1719.3,
+      "movelogic-staging-vision-cpu-1": 659.3,
+      "movelogic-staging-api-1": 8.7,
+      "movelogic-staging-db-1": 39.5
+     }
+    },
+    "after": {
+     "worker_counters": {
+      "succeeded": 21,
+      "refused": 0,
+      "failed": 0,
+      "out_of_memory": 0,
+      "busy": 0
+     },
+     "gpu_used_mib": 1296,
+     "gpu_worker_process_mib": 1278,
+     "container_mib": {
+      "movelogic-worker-staging-vision-1": 1947.6,
+      "movelogic-staging-vision-cpu-1": 657.7,
+      "movelogic-staging-api-1": 17.8,
+      "movelogic-staging-db-1": 40.5
+     }
+    }
+   },
+   "objects_v2": {
+    "objects": 115,
+    "categories": {
+     "bed": 2,
+     "chair": 74,
+     "sofa": 4,
+     "table": 35
+    },
+    "geometry_status": {
+     "estimated": 58,
+     "partial": 57
+    },
+    "support": {
+     "elevated": 59,
+     "floor": 56
+    },
+    "quality": {
+     "partial": 20
+    }
+   }
+  },
+  "gpu-nano": {
+   "note": "worker-only GPU, Seg Nano 0.35 fp32 (TF32 matmul), API gate v2",
+   "scans": 20,
+   "states": {
+    "ready": 20
+   },
+   "all_contract_checks_pass": true,
+   "errors": 0,
+   "device": [
+    "cuda"
+   ],
+   "segmentation": [
+    "rf-detr-seg-nano"
+   ],
+   "latency": {
+    "1_photos": {
+     "e2e_ms": {
+      "n": 5,
+      "p50": 261.2,
+      "p95": 348.0,
+      "max": 360.1
+     },
+     "worker_ms": {
+      "n": 5,
+      "p50": 182.0,
+      "p95": 247.6,
+      "max": 261.0
+     }
+    },
+    "3_photos": {
+     "e2e_ms": {
+      "n": 5,
+      "p50": 764.6,
+      "p95": 826.8,
+      "max": 839.3
+     },
+     "worker_ms": {
+      "n": 5,
+      "p50": 605.0,
+      "p95": 649.2,
+      "max": 652.0
+     }
+    },
+    "6_photos": {
+     "e2e_ms": {
+      "n": 5,
+      "p50": 1250.7,
+      "p95": 1299.0,
+      "max": 1310.5
+     },
+     "worker_ms": {
+      "n": 5,
+      "p50": 1045.0,
+      "p95": 1108.8,
+      "max": 1117.0
+     }
+    },
+    "8_photos": {
+     "e2e_ms": {
+      "n": 5,
+      "p50": 1743.6,
+      "p95": 1965.8,
+      "max": 1989.2
+     },
+     "worker_ms": {
+      "n": 5,
+      "p50": 1359.0,
+      "p95": 1669.4,
+      "max": 1699.0
+     }
+    }
+   },
+   "resources": {
+    "samples": 6,
+    "gpu_used_mib_max": 1284,
+    "gpu_process_mib_max": 1266,
+    "container_mib_max": {
+     "movelogic-staging-api-1": 19.8,
+     "movelogic-staging-vision-cpu-1": 657.9,
+     "movelogic-worker-staging-vision-1": 1868.8
+    }
+   },
+   "before_after": {
+    "before": {
+     "worker_counters": {
+      "succeeded": 0,
+      "refused": 0,
+      "failed": 0,
+      "out_of_memory": 0,
+      "busy": 0
+     },
+     "gpu_used_mib": 990,
+     "gpu_worker_process_mib": 972,
+     "container_mib": {
+      "movelogic-worker-staging-vision-1": 1523.7,
+      "movelogic-staging-vision-cpu-1": 657.6,
+      "movelogic-staging-api-1": 15.7,
+      "movelogic-staging-db-1": 38.4
+     }
+    },
+    "after": {
+     "worker_counters": {
+      "succeeded": 20,
+      "refused": 0,
+      "failed": 0,
+      "out_of_memory": 0,
+      "busy": 0
+     },
+     "gpu_used_mib": 1284,
+     "gpu_worker_process_mib": 1266,
+     "container_mib": {
+      "movelogic-worker-staging-vision-1": 1866.8,
+      "movelogic-staging-vision-cpu-1": 657.5,
+      "movelogic-staging-api-1": 19.9,
+      "movelogic-staging-db-1": 41.2
+     }
+    }
+   },
+   "objects_v2": {
+    "objects": 104,
+    "categories": {
+     "bed": 3,
+     "chair": 75,
+     "sofa": 4,
+     "table": 22
+    },
+    "geometry_status": {
+     "estimated": 53,
+     "partial": 51
+    },
+    "support": {
+     "elevated": 54,
+     "floor": 50
+    },
+    "quality": {
+     "partial": 20
+    }
+   }
+  },
+  "cpu-nano-fallback": {
+   "note": "GPU worker container stopped, stand-in sshd up: every attempt went to the CPU fallback (Seg Nano, 4 torch threads). e2e includes the API's 2 s primary health timeout, an artifact of the stand-in (its name lookup of the stopped container hangs); on a real GPU host the forward to 127.0.0.1 is refused at once",
+   "scans": 20,
+   "states": {
+    "ready": 20
+   },
+   "all_contract_checks_pass": true,
+   "errors": 0,
+   "device": [
+    "cpu"
+   ],
+   "segmentation": [
+    "rf-detr-seg-nano"
+   ],
+   "latency": {
+    "1_photos": {
+     "e2e_ms": {
+      "n": 5,
+      "p50": 2543.6,
+      "p95": 2675.3,
+      "max": 2691.5
+     },
+     "worker_ms": {
+      "n": 5,
+      "p50": 480.0,
+      "p95": 603.0,
+      "max": 628.0
+     }
+    },
+    "3_photos": {
+     "e2e_ms": {
+      "n": 5,
+      "p50": 3769.4,
+      "p95": 4027.8,
+      "max": 4033.2
+     },
+     "worker_ms": {
+      "n": 5,
+      "p50": 1631.0,
+      "p95": 1865.4,
+      "max": 1868.0
+     }
+    },
+    "6_photos": {
+     "e2e_ms": {
+      "n": 5,
+      "p50": 5484.3,
+      "p95": 5688.7,
+      "max": 5697.9
+     },
+     "worker_ms": {
+      "n": 5,
+      "p50": 3181.0,
+      "p95": 3373.4,
+      "max": 3399.0
+     }
+    },
+    "8_photos": {
+     "e2e_ms": {
+      "n": 5,
+      "p50": 6665.3,
+      "p95": 6965.6,
+      "max": 7003.5
+     },
+     "worker_ms": {
+      "n": 5,
+      "p50": 4244.0,
+      "p95": 4575.2,
+      "max": 4609.0
+     }
+    }
+   },
+   "resources": {
+    "samples": 31,
+    "gpu_used_mib_max": 9,
+    "gpu_process_mib_max": null,
+    "container_mib_max": {
+     "movelogic-staging-api-1": 22.8,
+     "movelogic-staging-vision-cpu-1": 1140.7,
+     "movelogic-worker-staging-vision-1": 0.0
+    }
+   },
+   "before_after": {
+    "before": {
+     "worker_counters": null,
+     "gpu_used_mib": 9,
+     "gpu_worker_process_mib": null,
+     "container_mib": {
+      "movelogic-worker-staging-vision-1": 0.0,
+      "movelogic-staging-vision-cpu-1": 658.8,
+      "movelogic-staging-api-1": 18.3,
+      "movelogic-staging-db-1": 38.9
+     }
+    },
+    "after": {
+     "worker_counters": null,
+     "gpu_used_mib": 9,
+     "gpu_worker_process_mib": null,
+     "container_mib": {
+      "movelogic-worker-staging-vision-1": 0.0,
+      "movelogic-staging-vision-cpu-1": 1130.5,
+      "movelogic-staging-api-1": 22.8,
+      "movelogic-staging-db-1": 42.7
+     }
+    }
+   },
+   "objects_v2": {
+    "objects": 105,
+    "categories": {
+     "bed": 3,
+     "chair": 75,
+     "sofa": 4,
+     "table": 23
+    },
+    "geometry_status": {
+     "estimated": 52,
+     "partial": 53
+    },
+    "support": {
+     "elevated": 53,
+     "floor": 52
+    },
+    "quality": {
+     "partial": 20
+    }
+   }
+  },
+  "cpu-fallback-host-down": {
+   "note": "GPU worker and stand-in sshd stopped (whole GPU host down): the tunnel refuses at once, attempts go to the CPU fallback",
+   "scans": 8,
+   "states": {
+    "ready": 8
+   },
+   "all_contract_checks_pass": true,
+   "errors": 0,
+   "device": [
+    "cpu"
+   ],
+   "segmentation": [
+    "rf-detr-seg-nano"
+   ],
+   "latency": {
+    "1_photos": {
+     "e2e_ms": {
+      "n": 2,
+      "p50": 544.7,
+      "p95": 565.6,
+      "max": 567.9
+     },
+     "worker_ms": {
+      "n": 2,
+      "p50": 454.0,
+      "p95": 466.6,
+      "max": 468.0
+     }
+    },
+    "3_photos": {
+     "e2e_ms": {
+      "n": 2,
+      "p50": 1652.3,
+      "p95": 1678.0,
+      "max": 1680.9
+     },
+     "worker_ms": {
+      "n": 2,
+      "p50": 1450.5,
+      "p95": 1523.0,
+      "max": 1531.0
+     }
+    },
+    "6_photos": {
+     "e2e_ms": {
+      "n": 2,
+      "p50": 3358.3,
+      "p95": 3559.6,
+      "max": 3582.0
+     },
+     "worker_ms": {
+      "n": 2,
+      "p50": 3135.0,
+      "p95": 3364.5,
+      "max": 3390.0
+     }
+    },
+    "8_photos": {
+     "e2e_ms": {
+      "n": 2,
+      "p50": 4561.8,
+      "p95": 4793.9,
+      "max": 4819.7
+     },
+     "worker_ms": {
+      "n": 2,
+      "p50": 4089.0,
+      "p95": 4135.8,
+      "max": 4141.0
+     }
+    }
+   },
+   "resources": {
+    "samples": 7,
+    "gpu_used_mib_max": 9,
+    "gpu_process_mib_max": null,
+    "container_mib_max": {
+     "movelogic-staging-api-1": 23.0,
+     "movelogic-staging-vision-cpu-1": 1222.7,
+     "movelogic-worker-staging-vision-1": 0.0
+    }
+   },
+   "before_after": {
+    "before": {
+     "worker_counters": null,
+     "gpu_used_mib": 9,
+     "gpu_worker_process_mib": null,
+     "container_mib": {
+      "movelogic-worker-staging-vision-1": 0.0,
+      "movelogic-staging-vision-cpu-1": 1125.4,
+      "movelogic-staging-api-1": 21.8,
+      "movelogic-staging-db-1": 40.7
+     }
+    },
+    "after": {
+     "worker_counters": null,
+     "gpu_used_mib": 9,
+     "gpu_worker_process_mib": null,
+     "container_mib": {
+      "movelogic-worker-staging-vision-1": 0.0,
+      "movelogic-staging-vision-cpu-1": 1135.6,
+      "movelogic-staging-api-1": 19.6,
+      "movelogic-staging-db-1": 41.2
+     }
+    }
+   },
+   "objects_v2": {
+    "objects": 51,
+    "categories": {
+     "bed": 1,
+     "chair": 40,
+     "sofa": 2,
+     "table": 8
+    },
+    "geometry_status": {
+     "estimated": 18,
+     "partial": 33
+    },
+    "support": {
+     "elevated": 23,
+     "floor": 28
+    },
+    "quality": {
+     "partial": 8
+    }
+   }
+  },
+  "gpu-medium-ext": {
+   "note": "worker-only GPU, Seg Medium + extended pass (OWLv2 + SAM 2.1), API gate v3; v2 view and v3 view both read",
+   "scans": 20,
+   "states": {
+    "ready": 20
+   },
+   "all_contract_checks_pass": true,
+   "errors": 0,
+   "device": [
+    "cuda"
+   ],
+   "segmentation": [
+    "rf-detr-seg-medium"
+   ],
+   "latency": {
+    "1_photos": {
+     "e2e_ms": {
+      "n": 5,
+      "p50": 350.6,
+      "p95": 525.1,
+      "max": 536.7
+     },
+     "worker_ms": {
+      "n": 5,
+      "p50": 227.0,
+      "p95": 354.8,
+      "max": 373.0
+     }
+    },
+    "3_photos": {
+     "e2e_ms": {
+      "n": 5,
+      "p50": 1005.1,
+      "p95": 1131.7,
+      "max": 1136.8
+     },
+     "worker_ms": {
+      "n": 5,
+      "p50": 743.0,
+      "p95": 820.4,
+      "max": 835.0
+     }
+    },
+    "6_photos": {
+     "e2e_ms": {
+      "n": 5,
+      "p50": 1763.2,
+      "p95": 1808.8,
+      "max": 1816.1
+     },
+     "worker_ms": {
+      "n": 5,
+      "p50": 1455.0,
+      "p95": 1520.8,
+      "max": 1530.0
+     }
+    },
+    "8_photos": {
+     "e2e_ms": {
+      "n": 5,
+      "p50": 2438.6,
+      "p95": 2590.2,
+      "max": 2603.9
+     },
+     "worker_ms": {
+      "n": 5,
+      "p50": 1990.0,
+      "p95": 2147.8,
+      "max": 2173.0
+     }
+    }
+   },
+   "resources": {
+    "samples": 9,
+    "gpu_used_mib_max": 2162,
+    "gpu_process_mib_max": 2144,
+    "container_mib_max": {
+     "movelogic-staging-api-1": 16.7,
+     "movelogic-staging-vision-cpu-1": 856.4,
+     "movelogic-worker-staging-vision-1": 1989.6
+    }
+   },
+   "before_after": {
+    "before": {
+     "worker_counters": {
+      "succeeded": 0,
+      "refused": 0,
+      "failed": 0,
+      "out_of_memory": 0,
+      "busy": 0
+     },
+     "gpu_used_mib": 1706,
+     "gpu_worker_process_mib": 1688,
+     "container_mib": {
+      "movelogic-worker-staging-vision-1": 1638.4,
+      "movelogic-staging-vision-cpu-1": 855.4,
+      "movelogic-staging-api-1": 5.1,
+      "movelogic-staging-db-1": 35.4
+     }
+    },
+    "after": {
+     "worker_counters": {
+      "succeeded": 20,
+      "refused": 0,
+      "failed": 0,
+      "out_of_memory": 0,
+      "busy": 0
+     },
+     "gpu_used_mib": 2162,
+     "gpu_worker_process_mib": 2144,
+     "container_mib": {
+      "movelogic-worker-staging-vision-1": 1990.7,
+      "movelogic-staging-vision-cpu-1": 856.0,
+      "movelogic-staging-api-1": 16.7,
+      "movelogic-staging-db-1": 44.0
+     }
+    }
+   },
+   "objects_v2": {
+    "objects": 115,
+    "categories": {
+     "bed": 2,
+     "chair": 74,
+     "sofa": 4,
+     "table": 35
+    },
+    "geometry_status": {
+     "estimated": 58,
+     "partial": 57
+    },
+    "support": {
+     "elevated": 59,
+     "floor": 56
+    },
+    "quality": {
+     "partial": 20
+    }
+   },
+   "objects_v3": {
+    "objects": 132,
+    "categories": {
+     "armchair": 6,
+     "bed": 2,
+     "chair": 68,
+     "desk": 1,
+     "sofa": 4,
+     "table": 37,
+     "unknown": 14
+    },
+    "geometry_status": {
+     "estimated": 58,
+     "partial": 74
+    },
+    "support": {
+     "elevated": 67,
+     "floor": 65
+    },
+    "quality": {
+     "partial": 20
+    }
+   }
+  },
+  "gpu-medium-60b": {
+   "note": "60 sequential mixed-size scans on Seg Medium, API image with the transport fix; same worker process had served 30 scans before",
+   "scans": 60,
+   "states": {
+    "ready": 60
+   },
+   "all_contract_checks_pass": true,
+   "errors": 0,
+   "device": [
+    "cuda"
+   ],
+   "segmentation": [
+    "rf-detr-seg-medium"
+   ],
+   "latency": {
+    "1_photos": {
+     "e2e_ms": {
+      "n": 15,
+      "p50": 310.8,
+      "p95": 758.0,
+      "max": 1522.8
+     },
+     "worker_ms": {
+      "n": 15,
+      "p50": 197.0,
+      "p95": 220.3,
+      "max": 221.0
+     }
+    },
+    "3_photos": {
+     "e2e_ms": {
+      "n": 15,
+      "p50": 753.6,
+      "p95": 1021.6,
+      "max": 1127.7
+     },
+     "worker_ms": {
+      "n": 15,
+      "p50": 536.0,
+      "p95": 602.4,
+      "max": 615.0
+     }
+    },
+    "6_photos": {
+     "e2e_ms": {
+      "n": 15,
+      "p50": 1443.4,
+      "p95": 1867.4,
+      "max": 1957.3
+     },
+     "worker_ms": {
+      "n": 15,
+      "p50": 1059.0,
+      "p95": 1226.9,
+      "max": 1236.0
+     }
+    },
+    "8_photos": {
+     "e2e_ms": {
+      "n": 15,
+      "p50": 1855.0,
+      "p95": 2200.3,
+      "max": 2297.5
+     },
+     "worker_ms": {
+      "n": 15,
+      "p50": 1381.0,
+      "p95": 1614.8,
+      "max": 1717.0
+     }
+    }
+   },
+   "resources": {
+    "samples": 22,
+    "gpu_used_mib_max": 1400,
+    "gpu_process_mib_max": 1382,
+    "container_mib_max": {
+     "movelogic-staging-api-1": 22.6,
+     "movelogic-staging-vision-cpu-1": 858.3,
+     "movelogic-worker-staging-vision-1": 1968.1
+    }
+   },
+   "before_after": {
+    "before": {
+     "worker_counters": {
+      "succeeded": 30,
+      "refused": 0,
+      "failed": 0,
+      "out_of_memory": 0,
+      "busy": 0
+     },
+     "gpu_used_mib": 1386,
+     "gpu_worker_process_mib": 1368,
+     "container_mib": {
+      "movelogic-worker-staging-vision-1": 1903.6,
+      "movelogic-staging-vision-cpu-1": 857.1,
+      "movelogic-staging-api-1": 15.9,
+      "movelogic-staging-db-1": 41.3
+     }
+    },
+    "after": {
+     "worker_counters": {
+      "succeeded": 90,
+      "refused": 0,
+      "failed": 0,
+      "out_of_memory": 0,
+      "busy": 0
+     },
+     "gpu_used_mib": 1400,
+     "gpu_worker_process_mib": 1382,
+     "container_mib": {
+      "movelogic-worker-staging-vision-1": 1968.1,
+      "movelogic-staging-vision-cpu-1": 857.4,
+      "movelogic-staging-api-1": 21.6,
+      "movelogic-staging-db-1": 43.5
+     }
+    }
+   },
+   "objects_v2": {
+    "objects": 289,
+    "categories": {
+     "bed": 8,
+     "chair": 206,
+     "sofa": 8,
+     "table": 67
+    },
+    "geometry_status": {
+     "estimated": 141,
+     "partial": 148
+    },
+    "support": {
+     "elevated": 131,
+     "floor": 158
+    },
+    "quality": {
+     "partial": 60
+    }
+   }
+  }
+ },
+ "baseline_from_docs": {
+  "cpu_nano_in_process_8_threads_worker_p50_ms": {
+   "1": 329,
+   "3": 1148,
+   "6": 2212,
+   "8": 2961
+  },
+  "source": "ai-engine/bench/results/pipeline-worker-2026-11-28.md (stage F, in-process, not through the API)"
+ },
+ "cold_start": {
+  "gpu-nano": {
+   "container_recreate_to_docker_healthy_s": 12.807001315,
+   "worker_ready_after_ms": 7549,
+   "warmup_ms": 1606,
+   "cuda_reserved_after_warmup_mib": 506
+  },
+  "gpu-medium": {
+   "container_recreate_to_docker_healthy_s": 12.256498032,
+   "worker_ready_after_ms": 7727,
+   "warmup_ms": 1726,
+   "cuda_reserved_after_warmup_mib": 504
+  },
+  "gpu-medium-ext": {
+   "container_recreate_to_docker_healthy_s": 18.78228704,
+   "worker_ready_after_ms": 8451,
+   "warmup_ms": 1716,
+   "cuda_reserved_after_warmup_mib": 1222
+  },
+  "cpu_fallback_container_up_to_healthy_s": 19.4,
+  "single_host_stack_up_s": 19.7,
+  "note": "docker health checks run every 10 s, so docker 'healthy' lags the worker's own ready_after_ms"
+ },
+ "legacy_vs_extended": {
+  "sets": 20,
+  "v2_identical_to_gate_v2_run_apart_from_timings": 20,
+  "every_v3_to_v2_equals_v2_view": true
+ },
+ "backend_e2e": {
+  "single_host": {
+   "state": "ready",
+   "total_s": 2.12,
+   "checks": [
+    "no-token 401",
+    "idempotent request_id",
+    "foreign owner 404",
+    "tampered preview 404"
+   ],
+   "preview_status": 200
+  },
+  "worker_only": {
+   "state": "ready",
+   "total_s": 2.14,
+   "checks": [
+    "no-token 401",
+    "idempotent request_id",
+    "foreign owner 404",
+    "tampered preview 404"
+   ],
+   "preview_status": 200
+  }
+ },
+ "malformed": [
+  {
+   "name": "wrong_magic_bytes",
+   "status": 415,
+   "code": "UNSUPPORTED_MEDIA",
+   "expected": [
+    415,
+    "UNSUPPORTED_MEDIA"
+   ],
+   "exact": true,
+   "job_state": null
+  },
+  {
+   "name": "not_an_image",
+   "status": 415,
+   "code": "UNSUPPORTED_MEDIA",
+   "expected": [
+    415,
+    "UNSUPPORTED_MEDIA"
+   ],
+   "exact": true,
+   "job_state": null
+  },
+  {
+   "name": "truncated_jpeg",
+   "status": 202,
+   "code": null,
+   "expected": [
+    422,
+    "INVALID_INPUT"
+   ],
+   "exact": true,
+   "job_state": "failed"
+  },
+  {
+   "name": "header_claims_13000px",
+   "status": 413,
+   "code": "PAYLOAD_TOO_LARGE",
+   "expected": [
+    413,
+    "PAYLOAD_TOO_LARGE"
+   ],
+   "exact": true,
+   "job_state": null
+  },
+  {
+   "name": "nine_frames",
+   "status": 422,
+   "code": "PHOTO_LIMIT",
+   "expected": [
+    422,
+    "PHOTO_LIMIT"
+   ],
+   "exact": true,
+   "job_state": null
+  },
+  {
+   "name": "frame_over_12_mib",
+   "status": 413,
+   "code": "PAYLOAD_TOO_LARGE",
+   "expected": [
+    413,
+    "PAYLOAD_TOO_LARGE"
+   ],
+   "exact": true,
+   "job_state": null
+  },
+  {
+   "name": "byte_size_mismatch",
+   "status": 400,
+   "code": "INVALID_INPUT",
+   "expected": [
+    400,
+    "INVALID_INPUT"
+   ],
+   "exact": true,
+   "job_state": null
+  },
+  {
+   "name": "capture_not_json",
+   "status": 400,
+   "code": "INVALID_INPUT",
+   "expected": [
+    400,
+    "INVALID_INPUT"
+   ],
+   "exact": true,
+   "job_state": null
+  },
+  {
+   "name": "no_frames",
+   "status": 400,
+   "code": "INVALID_INPUT",
+   "expected": [
+    400,
+    "INVALID_INPUT"
+   ],
+   "exact": true,
+   "job_state": null
+  },
+  {
+   "name": "no_token",
+   "status": 401,
+   "code": null,
+   "expected": null,
+   "exact": true,
+   "job_state": null
+  },
+  {
+   "name": "expired_token",
+   "status": 401,
+   "code": null,
+   "expected": null,
+   "exact": true,
+   "job_state": null
+  },
+  {
+   "name": "proposal_version_x",
+   "status": 400,
+   "code": null,
+   "expected": null,
+   "exact": true,
+   "job_state": null
+  }
+ ],
+ "cancel": {
+  "queued": {
+   "state_before_cancel": "queued",
+   "state_after_cancel": "cancelled",
+   "final": "cancelled"
+  },
+  "running": {
+   "state_before_cancel": "running",
+   "state_after_cancel": "running",
+   "final": "cancelled",
+   "result_served": false,
+   "state_after_second_cancel": "cancelled"
+  },
+  "originals_removed": true
+ },
+ "restarts": {
+  "api_image_6697740": {
+   "gpu-worker-restart": {
+    "state": "ready",
+    "error_code": null,
+    "waited_ms": 4.7,
+    "served_by": "cuda",
+    "attempts": 1,
+    "originals_deleted": true,
+    "frames_on_disk": 0
+   },
+   "gpu-worker-kill": {
+    "state": "failed",
+    "error_code": "RECOGNITION_UNAVAILABLE",
+    "waited_ms": 2.9,
+    "served_by": "None",
+    "attempts": 1,
+    "originals_deleted": true,
+    "frames_on_disk": 0
+   },
+   "tunnel-restart": {
+    "state": "ready",
+    "error_code": null,
+    "waited_ms": 3414.5,
+    "served_by": "cpu",
+    "attempts": 1,
+    "originals_deleted": true,
+    "frames_on_disk": 0
+   },
+   "api-restart": {
+    "state": "ready",
+    "error_code": null,
+    "waited_ms": 14488.8,
+    "served_by": "cpu",
+    "attempts": 2,
+    "originals_deleted": true,
+    "frames_on_disk": 0
+   }
+  },
+  "api_image_5558893": {
+   "gpu-worker-kill": {
+    "state": "ready",
+    "error_code": null,
+    "waited_ms": 12316.6,
+    "served_by": "cpu",
+    "attempts": 2,
+    "originals_deleted": true,
+    "frames_on_disk": 0
+   },
+   "gpu-worker-restart": {
+    "state": "ready",
+    "error_code": null,
+    "waited_ms": 4.2,
+    "served_by": "cuda",
+    "attempts": 1,
+    "originals_deleted": true,
+    "frames_on_disk": 0
+   },
+   "gpu-worker-kill-no-fallback": {
+    "state": "ready",
+    "error_code": null,
+    "waited_ms": 12690.0,
+    "served_by": "cuda",
+    "attempts": 2,
+    "originals_deleted": true,
+    "frames_on_disk": 0
+   },
+   "api-restart": {
+    "state": "ready",
+    "error_code": null,
+    "waited_ms": 14334.1,
+    "served_by": "cpu",
+    "attempts": 2,
+    "originals_deleted": true,
+    "frames_on_disk": 0
+   }
+  },
+  "note": "each case: an 8-photo scan, the action as soon as the API reports running; originals = rows of scan_jobs and files under /data/scans/<id>/frames"
+ },
+ "tunnel": {
+  "key_options": "restrict,port-forwarding,permitopen=gpu-worker:7317",
+  "forward_to_worker_health": "HTTP 200",
+  "forward_to_other_port": "administratively prohibited",
+  "command_execution": "refused (no shell)",
+  "unpinned_host_key": "Host key verification failed",
+  "api_reaches_worker_without_tunnel": false,
+  "published_ports": [
+   "127.0.0.1:7418 (API)",
+   "127.0.0.1:7417 (GPU worker)"
+  ]
+ },
+ "daily_quota": "scan 31 of one guest session in 24 h: 429 RATE_LIMIT, retryable false (30 such refusals in a first 60-scan attempt; the series then used one session per 25 scans)"
+}
