@@ -666,13 +666,19 @@ def inside_observed_walls(centre: np.ndarray, yaw_deg: float, width: float, dept
     return out
 
 
-def hint_scale(values: list[float | None], observed: list[float], plausible: tuple[float, float] = (0.6, 1.6)) -> float | None:
+def hint_scale(values: list[float | None], observed: list[float], plausible: tuple[float, float] = (0.6, 1.6),
+               axes: int = 2) -> float | None:
     """Scale from the person's room lengths, using only axes whose two opposite walls were observed.
 
     The person does not know which axis the reconstruction calls x, so lengths are assigned to observed axes
     one-to-one: every value to at most one axis and every axis to at most one value. Among assignments whose
     ratios are all plausible, the one with the most pairs wins, then the most consistent ratios (two lengths of
     one room must give the same scale), then the ratio closest to 1. A value with no observed axis is unused.
+
+    A length is used only when the lengths left over can cover every axis that was not observed: one typed length
+    with one observed axis may just as well be the other side of the room. Assigning it anyway was a coin flip; on
+    60 synthetic rooms the wrong side tripled the observed room-size error (0.155 -> 0.658 m median) while the scale
+    was reported as user_reference. Such a hint is not used and the scale stays unverified.
     """
     import itertools
 
@@ -681,8 +687,8 @@ def hint_scale(values: list[float | None], observed: list[float], plausible: tup
     best = None
     for n in range(min(len(values), len(observed)), 0, -1):
         for chosen in itertools.permutations(values, n):
-            for axes in itertools.combinations(observed, n):
-                ratios = [v / a for v, a in zip(chosen, axes)]
+            for lengths in itertools.combinations(observed, n):
+                ratios = [v / a for v, a in zip(chosen, lengths)]
                 if not all(plausible[0] < r < plausible[1] for r in ratios):
                     continue
                 logs = [math.log(r) for r in ratios]
@@ -690,7 +696,7 @@ def hint_scale(values: list[float | None], observed: list[float], plausible: tup
                 if best is None or key < best[0]:
                     best = (key, float(math.exp(np.mean(logs))))
         if best is not None:
-            return best[1]
+            return best[1] if len(values) - n >= axes - len(observed) else None
     return None
 
 

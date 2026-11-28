@@ -165,12 +165,28 @@ def test_room_hint_rescales():
     polygon = proposal["room"]["floor_polygon_xz"]
     sides = [s["status"] for s in proposal["room"]["sides"]]
     longest = polygon[2]["x"] if sides[1] == sides[3] == "observed" else polygon[2]["z"]
+    # Both lengths typed: one observed axis takes the one that fits it, the other is the unobserved side.
     capture = {"schema_version": 2, "request_id": "3f2b8c1e-5d4a-4c7b-9e21-0a6f4d2c8b17",
                "frames": [{"frame_id": f"f{i}", "order": i, "source": "camera", "byte_size": 1} for i in range(len(CAMERAS))],
-               "room_hint": {"width_m": round(longest * 1.1, 3)}}
+               "room_hint": {"width_m": round(longest * 1.1, 3), "depth_m": round(longest * 0.75, 3)}}
     scaled, _ = _run(capture)
     assert scaled["calibration"]["scale_method"] == "user_reference"
     assert abs(scaled["calibration"]["scale_factor"] - 1.1) < 0.02
+    assert not any(w["code"] == "scale_unverified" for w in scaled["warnings"])
+
+
+def test_one_typed_length_with_one_observed_axis_keeps_the_monocular_scale():
+    # Only one pair of walls is observed, and the single typed length may be the other side of the room: using it
+    # would be a guess, so the scale stays monocular and unverified.
+    proposal, _ = _run()
+    capture = {"schema_version": 2, "request_id": "3f2b8c1e-5d4a-4c7b-9e21-0a6f4d2c8b17",
+               "frames": [{"frame_id": f"f{i}", "order": i, "source": "camera", "byte_size": 1} for i in range(len(CAMERAS))],
+               "room_hint": {"width_m": round(_observed_long_axis(proposal) * 1.1, 3)}}
+    kept, _ = _run(capture)
+    assert kept["calibration"]["scale_method"] == "monocular_metric_prior"
+    assert kept["calibration"]["scale_factor"] == 1.0
+    assert any(w["code"] == "scale_unverified" for w in kept["warnings"])
+    assert kept["objects"] == proposal["objects"]
 
 
 def _observed_long_axis(proposal):
@@ -255,6 +271,10 @@ def test_hint_scale_assignment():
     assert math.isclose(hint_scale([4.4, 3.3], [4.0, 3.0]), 1.1)  # both axes, consistent assignment
     assert math.isclose(hint_scale([3.3, 4.4], [4.0, 3.0]), 1.1)  # order of the typed values does not matter
     assert hint_scale([9.0], [4.0]) is None and hint_scale([4.0], []) is None and hint_scale([None, None], [4.0]) is None
+    # One length, one observed axis: it may belong to the unobserved one, so it is not used.
+    assert hint_scale([4.4], [4.0]) is None and hint_scale([4.4, None], [4.0]) is None
+    # One length, both axes observed: it must be one of them (the closer ratio).
+    assert math.isclose(hint_scale([4.4], [4.0, 3.0]), 1.1)
 
 
 def test_position_uncertainty_includes_the_room_frame():
