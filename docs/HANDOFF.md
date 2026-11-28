@@ -4,7 +4,7 @@
 
 BUG-11: the public API reported healthy, while preflights from `https://le.codes` to both planner routes and the upload route returned 405 without CORS headers. The web planner now falls back to a fixed LeCodes server relay when the direct request receives no response. It preserves Rust validation, token handling and client route checks. A real Chromium LeCodes player run produced a suggestion through a local Rust API with CORS disabled. All ten app flows and two unit suites passed. To reproduce against the running local stack, configure its public API URL in the test project and run `lecodes test prep/labs/e2e/browser-planner.flow.json --entry main.ts --no-flows --web --width 390 --height 844`.
 
-Browser photo upload still needs the exact preview origin enabled on the public API. SSH and permission to apply that change were requested. Physical iPhone testing and hosted-model availability remain unverified.
+LeCodes checkpoint #8, «Подключить планировщик в браузере», contains the relay from `fb0b871`. The hosted editor in a clean browser redirects to sign-in. The Chromium evidence above is from the local LeCodes player. Browser photo upload still needs the exact preview origin enabled on the public API. The owner approved that isolated change, and SSH is waiting for interactive authentication. Physical iPhone testing and hosted-model availability remain unverified.
 
 ## Team preview, 2026-11-29
 
