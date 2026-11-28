@@ -15,6 +15,19 @@ The LeCodes app and its platform backend are released with `lecodes publish`. Th
 4. In the LeCodes project set the keys `MOVELOGIC_API_SECRET` (secret) and `PUBLIC_MOVELOGIC_API=https://<domain>` with `lecodes secrets set` (owner only), then push.
 5. From a phone outside the host's network: open the app, scan a room, confirm the scan reaches `ready`.
 
+## Browser preview
+
+The browser sends an `OPTIONS` preflight before a cross-origin scan upload because the request carries an `Authorization` header. Configure `MOVELOGIC_CORS_ORIGINS` with the exact browser origin shown in the request, such as `https://le.codes` for the LeCodes editor, then recreate the API service to load the setting. The configured origins are comma-separated scheme/host/port values. Native Viewer requests do not need browser CORS.
+
+```sh
+curl -i -X OPTIONS https://<domain>/api/v2/scans \
+  -H 'Origin: https://le.codes' \
+  -H 'Access-Control-Request-Method: POST' \
+  -H 'Access-Control-Request-Headers: authorization,content-type'
+```
+
+Expect HTTP 200, an `Access-Control-Allow-Origin` header matching the request's origin and an `Access-Control-Allow-Headers` header allowing Authorization. An origin absent from the allowlist must get no `Access-Control-Allow-Origin` header. A passing `/ready` only checks the server's dependencies and is independent of this preflight.
+
 ## Operations
 
 - Logs: `docker compose logs -f api vision` (no photos, tokens or EXIF are logged).

@@ -170,6 +170,13 @@ pub enum Workers {
 impl Harness {
     /// `None` when no test database is configured.
     pub async fn start(workers: Workers) -> Option<Self> {
+        Self::start_with_origins(workers, vec![]).await
+    }
+
+    pub async fn start_with_origins(
+        workers: Workers,
+        cors_origins: Vec<reqwest::header::HeaderValue>,
+    ) -> Option<Self> {
         let Some(url) = std::env::var("MOVELOGIC_TEST_DATABASE_URL")
             .ok()
             .filter(|url| !url.is_empty())
@@ -199,7 +206,7 @@ impl Harness {
             api_secret: SECRET.to_vec(),
             data_dir: data_dir.path().to_path_buf(),
             public_url: base.clone(),
-            cors_origins: vec![],
+            cors_origins,
             vision: VisionConfig {
                 origin,
                 worker_key: WORKER_KEY.into(),

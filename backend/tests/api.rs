@@ -24,6 +24,62 @@ fn previews_of(status: &Value) -> Vec<(String, String)> {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn browser_scan_preflight_allows_only_the_configured_origin() {
+    use reqwest::header::{
+        ACCESS_CONTROL_ALLOW_HEADERS, ACCESS_CONTROL_ALLOW_METHODS, ACCESS_CONTROL_ALLOW_ORIGIN,
+        ACCESS_CONTROL_REQUEST_HEADERS, ACCESS_CONTROL_REQUEST_METHOD, ORIGIN, VARY,
+    };
+
+    let origin = "https://le.codes";
+    let Some(h) = Harness::start_with_origins(Workers::Off, vec![origin.parse().unwrap()]).await
+    else {
+        return;
+    };
+    let route = format!("{}/api/v2/scans", h.base);
+    for (site, allowed) in [(origin, true), ("https://other.example", false)] {
+        let response = h
+            .http
+            .request(Method::OPTIONS, &route)
+            .header(ORIGIN, site)
+            .header(ACCESS_CONTROL_REQUEST_METHOD, "POST")
+            .header(ACCESS_CONTROL_REQUEST_HEADERS, "authorization,content-type")
+            .send()
+            .await
+            .unwrap();
+        assert!(response.status().is_success());
+        let headers = response.headers();
+        if allowed {
+            assert_eq!(headers[ACCESS_CONTROL_ALLOW_ORIGIN], origin);
+            assert!(
+                headers[ACCESS_CONTROL_ALLOW_METHODS]
+                    .to_str()
+                    .unwrap()
+                    .contains("POST")
+            );
+            assert!(
+                headers[ACCESS_CONTROL_ALLOW_HEADERS]
+                    .to_str()
+                    .unwrap()
+                    .contains("authorization")
+            );
+            assert!(headers[VARY].to_str().unwrap().contains("origin"));
+        } else {
+            assert!(!headers.contains_key(ACCESS_CONTROL_ALLOW_ORIGIN));
+        }
+    }
+    let response = h
+        .http
+        .post(&route)
+        .header(ORIGIN, origin)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(response.headers()[ACCESS_CONTROL_ALLOW_ORIGIN], origin);
+    h.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn scan_reaches_ready_with_result_and_previews() {
     let Some(h) = Harness::start(Workers::On).await else {
         return;
