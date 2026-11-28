@@ -17,3 +17,5 @@ Where the time goes (extended run, medians of stage timings): 1 photo: segmentat
 Extended content of the 40 v3 answers: 228 objects, of which 36 extended-only (v2 has no class for them) and 11 v2 objects refined (for example armchair over a v2 chair). Before commit `b0eccaa` there were 41 extended objects; 4 dining tables and 1 desk stood on top of a v2 table (a second copy of the same table) and are now dropped. These counts are not precision or recall: COCO has no labels for most of these classes.
 
 Cold start: imports 1.2 s plus models load and warm-up 4.4-4.8 s in the benchmark process. The container's own start (weights sha256 check, then the same) is reported in docs/CHANGES.md.
+
+v2 parity with the code before integration: the stage K code (`f334ab1`) on the same 40 sets (Seg Medium, GPU, v2): 32 answers byte for byte identical to the final code's v2 answers apart from timings; the other 8 differ only in one photo's floor, which the old fallback "found" 0.08 m to -0.005 m below the camera and the final code reports as `not_found` (commit `6cfaa24`). 3 of the 40 old answers failed the v2 schema (negative camera height); the final code has none.
