@@ -73,4 +73,3 @@ CPU vs CUDA, Medium, 50 val images at 0.35: 45/50 images with equal counts, 123 
 | rf-detr-seg-medium | 37.8 | 63.3 | 72.5 | 57.0 | 63.8 | 0.61 | 1.22 | 59.4/62.4/70.4/46.0 | 0.789 |
 
 Medium minus Nano mask AP on test, paired bootstrap 95% interval: 1.1 to 3.5 points. Test split runs: 1 before stage C, 2 in stage C; configurations seen on test: rf-detr-seg-nano @0.35 fp32 (E00, twice), rf-detr-seg-medium @0.35 fp32.
-

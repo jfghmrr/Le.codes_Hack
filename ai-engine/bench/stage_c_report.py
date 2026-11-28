@@ -271,7 +271,7 @@ def md(r: dict) -> str:
     out += ["", f"Medium minus Nano mask AP on test, paired bootstrap 95% interval: {pct(ci[0])} to {pct(ci[1])} "
             f"points. Test split runs: {v['before_stage_c']} before stage C, {v['stage_c_runs']} in stage C; "
             f"configurations seen on test: {', '.join(v['configs_seen_on_test'])}.", ""]
-    return "\n".join(out) + "\n"
+    return "\n".join(out).rstrip() + "\n"
 
 
 def main() -> None:
