@@ -9,6 +9,8 @@ COPY models.json fetch_models.py ./
 RUN mkdir -p /models && .venv/bin/python -I fetch_models.py && chmod -R a+rX /models
 COPY worker.py ./
 COPY movelogic_cv ./movelogic_cv
+# Keep the source readable by the runtime user even when the build context is private.
+RUN chmod a+r /app/worker.py && chmod -R a+rX /app/movelogic_cv
 USER 65534:65534
 EXPOSE 7317
 HEALTHCHECK --interval=10s --timeout=3s --start-period=120s --retries=12 \
