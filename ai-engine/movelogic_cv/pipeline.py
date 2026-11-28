@@ -385,7 +385,7 @@ class Reconstructor:
             "kind": "scene_proposal",
             "level": level,
             "quality": "complete" if complete else "partial",
-            "pipeline": {"version": VERSION, "device": "cpu", "models": models, "timings_ms": {}},
+            "pipeline": {"version": VERSION, "device": self._device(), "models": models, "timings_ms": {}},
             "frames": frames_json,
             "observations": observations_json[:160],
             "room": {"floor_polygon_xz": polygon, "height_m": round(float(np.clip(height, 1.8, 6.0)), 3),
@@ -397,6 +397,11 @@ class Reconstructor:
                             "reference_frame_id": by_index[reference].frame_id if reference is not None else None},
             "warnings": unique_warnings[:64],
         }
+
+    def _device(self) -> str:
+        """Where inference ran, from the model adapters ("cpu" for test doubles that do not say)."""
+        labels = {str(getattr(m, "device_label", "cpu"))[:32] for m in (self.segmenter, self.depth_estimator)}
+        return labels.pop() if len(labels) == 1 else "+".join(sorted(labels))[:32]
 
     @staticmethod
     def _room(theta: float, votes, cameras: np.ndarray, interior: np.ndarray, margin: float = 0.3) -> RoomRect:

@@ -59,11 +59,15 @@ class State:
 def default_factory():
     import torch
 
-    from .models import DepthEstimator, Segmenter
+    from .models import DepthEstimator, Segmenter, config_from_env, resolve_device
     from .pipeline import Reconstructor
 
     torch.set_num_threads(max(1, min(32, int(os.getenv("MOVELOGIC_TORCH_THREADS", "4")))))
-    return Reconstructor(Segmenter(), DepthEstimator())
+    config = config_from_env()
+    device = resolve_device(config.device)
+    log.info("models: %s threshold %.2f on %s (requested %s)", config.seg_model, config.seg_threshold, device,
+             config.device)
+    return Reconstructor(Segmenter(config.seg_threshold, device, config.seg_model), DepthEstimator(device))
 
 
 def create_app(factory=default_factory, load_in_background: bool = True) -> FastAPI:

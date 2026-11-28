@@ -11,7 +11,56 @@
           "path": "rfdetr/rf-detr-seg-nano.pt",
           "url": "https://repo.roboflow.com/rfdetr/rf-detr-seg-n-ft.pth",
           "bytes": 134545398,
-          "md5": "9995497791d0ff1664a1d9ddee9cfd20"
+          "md5": "9995497791d0ff1664a1d9ddee9cfd20",
+          "sha256": "a44613a4ecd6b5ba61a62002c600b0b6cb7a9da2936a45317ec4b62c635fb99b"
+        }
+      ]
+    },
+    {
+      "name": "rf-detr-seg-small",
+      "role": "segmentation",
+      "experimental": true,
+      "license": "Apache-2.0",
+      "license_source": "https://github.com/roboflow/rf-detr/blob/develop/README.md#license (README License table, read 2026-11-28: 'RF-DETR-Seg, every size (Nano through 2XLarge)' is Apache 2.0); checkpoint URL and md5 from rfdetr 1.12.1 rfdetr/assets/model_weights.py",
+      "files": [
+        {
+          "path": "rfdetr/rf-detr-seg-small.pt",
+          "url": "https://repo.roboflow.com/rfdetr/rf-detr-seg-s-ft.pth",
+          "bytes": 135042342,
+          "md5": "0a2a3006381d0c42853907e700eadd08",
+          "sha256": "6de3da31b2572cac214a1c76cce4a92a13966d56390ac2b3a3de9a8dc2b2bca3"
+        }
+      ]
+    },
+    {
+      "name": "rf-detr-seg-medium",
+      "role": "segmentation",
+      "experimental": true,
+      "license": "Apache-2.0",
+      "license_source": "https://github.com/roboflow/rf-detr/blob/develop/README.md#license (README License table, read 2026-11-28: 'RF-DETR-Seg, every size (Nano through 2XLarge)' is Apache 2.0); checkpoint URL and md5 from rfdetr 1.12.1 rfdetr/assets/model_weights.py",
+      "files": [
+        {
+          "path": "rfdetr/rf-detr-seg-medium.pt",
+          "url": "https://repo.roboflow.com/rfdetr/rf-detr-seg-m-ft.pth",
+          "bytes": 143024058,
+          "md5": "a49af1562c3719227ad43d0ca53b4c7a",
+          "sha256": "3ad325094735f431aee9962a8d204d68eb5bfc393d53e7e836e70998fef5ea58"
+        }
+      ]
+    },
+    {
+      "name": "rf-detr-seg-large",
+      "role": "segmentation",
+      "experimental": true,
+      "license": "Apache-2.0",
+      "license_source": "https://github.com/roboflow/rf-detr/blob/develop/README.md#license (README License table, read 2026-11-28: 'RF-DETR-Seg, every size (Nano through 2XLarge)' is Apache 2.0); checkpoint URL and md5 from rfdetr 1.12.1 rfdetr/assets/model_weights.py",
+      "files": [
+        {
+          "path": "rfdetr/rf-detr-seg-large.pt",
+          "url": "https://repo.roboflow.com/rfdetr/rf-detr-seg-l-ft.pth",
+          "bytes": 145055866,
+          "md5": "275f7b094909544ed2841c94a677d07e",
+          "sha256": "ca7b7c630ba22496067cc4f034c4e70c8e47fd7adcea04c3a49aa8c1755cbe6b"
         }
       ]
     },
