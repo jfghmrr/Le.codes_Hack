@@ -68,8 +68,16 @@ comparable with AP figures that other papers report on full COCO.
 torchvision versions (PyTorch cu134 index) and fetches the weights; `gpu/smoke_test.py` checks CUDA and runs both
 production models forward. The worker picks the device with `MOVELOGIC_DEVICE=cpu|cuda|auto` (default `cpu`), the
 segmenter with `MOVELOGIC_SEG_MODEL` (default `rf-detr-seg-nano`; also `rf-detr-seg-small|medium|large`) and
-the score threshold with `MOVELOGIC_SEG_THRESHOLD` (default 0.35). `pipeline.device` reports where it ran, for
-example `cuda:NVIDIA GeForce RTX 4090`.
+the score threshold with `MOVELOGIC_SEG_THRESHOLD`; unset, it is the selected model's registry value (Nano 0.35,
+Small 0.36, Medium 0.35, Large 0.33, chosen on val in stage C). `pipeline.device` reports where it ran, for
+example `cuda:NVIDIA GeForce RTX 4090`. Inference stays fp32 with the TF32 matmul that importing rfdetr enables on
+CUDA; fp16/bf16/autocast were measured and not adopted, so there is no precision variable.
+
+Stage C result (`results/detector-stage-c-2026-11-28.md`): the GPU candidate profile is
+`MOVELOGIC_DEVICE=cuda MOVELOGIC_SEG_MODEL=rf-detr-seg-medium` (threshold 0.35 from the registry). It is not the
+production default; the production profile stays CPU + Nano. Reproduce the runs with `gpu/run_stage_c.sh`, the
+threshold grid with `coco_bench.py ops`, the paired bootstrap with `coco_bench.py bootstrap`, and the tables with
+`stage_c_report.py RESULTS_DIR results/detector-stage-c-2026-11-28`.
 
 ## Capturing a real room for `real_bench.py`
 

@@ -390,8 +390,10 @@ def operating_points(per_image_dets: dict, gts_by_image: dict, thresholds) -> di
 
 
 def choose_threshold(operating: dict, reference: dict, max_recall_drop: float = 0.03) -> str | None:
-    """Stage C rule, fixed before the challengers ran: the highest micro F1 among thresholds whose per-class recall
-    is no more than `max_recall_drop` below the reference's and whose FP per image is not above the reference's."""
+    """Stage C rule: the highest micro F1 among thresholds whose per-class recall is no more than `max_recall_drop`
+    below the reference's and whose FP per image is not above the reference's; ties go to the lower threshold.
+    Written after the coarse val sweeps (0.2-0.6) of all four sizes and before the fine grid was computed; the 3-point
+    recall floor was set by the task before any challenger ran."""
     allowed = []
     for key, op in operating.items():
         recall_ok = all(op["per_class"][c]["recall"] is not None and reference["per_class"][c]["recall"] is not None
@@ -416,7 +418,7 @@ def ops(args) -> None:
     Path(args.out).write_text(json.dumps({"dets": Path(args.dets).name, "split": args.split, "grid": grid,
                                           "reference": {"file": Path(args.reference).name,
                                                         "threshold": args.reference_threshold},
-                                          "rule": choose_threshold.__doc__.split("Stage C rule, ")[1].strip(),
+                                          "rule": " ".join(choose_threshold.__doc__.split()),
                                           "chosen": chosen, "operating_points": operating}, indent=1) + "\n")
     for key, op in operating.items():
         print(key, op["micro"], op["fp_per_image"], {c: op["per_class"][c]["recall"] for c in CLASSES})
