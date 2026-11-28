@@ -152,3 +152,21 @@ def test_threshold_rule_respects_recall_floor_and_fp_ceiling():
     operating["0.36"] = _op(0.62, 0.55, [0.54, 0.71, 0.66, 0.46])  # same F1: the lower threshold wins the tie
     assert cb.choose_threshold(operating, reference) == "0.35"
     assert cb.choose_threshold({"0.30": operating["0.30"]}, reference) is None
+
+
+def test_bootstrap_of_one_category_uses_only_that_class():
+    images = [{"id": 1, "width": 40, "height": 40}]
+    chair, bed = rle(0, 0, 10, 10), rle(20, 20, 30, 30)
+    anns = [{"id": 1, "image_id": 1, "category_id": cb.CLASS_ID["chair"], "bbox": [0, 0, 10, 10], "area": 100,
+             "iscrowd": 0, "segmentation": {"size": chair["size"], "counts": chair["counts"].decode()}},
+            {"id": 2, "image_id": 1, "category_id": cb.CLASS_ID["bed"], "bbox": [20, 20, 10, 10], "area": 100,
+             "iscrowd": 0, "segmentation": {"size": bed["size"], "counts": bed["counts"].decode()}}]
+    wrong = rle(0, 30, 8, 38)
+    dets = [{"image_id": 1, "category_id": cb.CLASS_ID["chair"], "bbox": [0, 0, 10, 10], "score": 0.9,
+             "segmentation": {"size": chair["size"], "counts": chair["counts"].decode()}},
+            {"image_id": 1, "category_id": cb.CLASS_ID["bed"], "bbox": [0, 30, 8, 8], "score": 0.8,  # misses the bed
+             "segmentation": {"size": wrong["size"], "counts": wrong["counts"].decode()}}]
+    assert [a["id"] for a in cb.only_category(anns, "bed")] == [2] and len(cb.only_category(dets, "bed")) == 1
+    assert cb.only_category(anns, None) == anns
+    assert cb.coco_eval(images, cb.only_category(anns, "chair"), cb.only_category(dets, "chair"))["segm"]["AP"] == 1.0
+    assert cb.coco_eval(images, cb.only_category(anns, "bed"), cb.only_category(dets, "bed"))["segm"]["AP"] == 0.0

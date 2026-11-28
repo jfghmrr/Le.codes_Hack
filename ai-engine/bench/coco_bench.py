@@ -444,16 +444,26 @@ def ops(args) -> None:
     print("chosen", chosen)
 
 
+def only_category(anns_or_dets: list[dict], category: str | None) -> list[dict]:
+    """Ground truth or detections of one benchmark class (all when `category` is None): AP of that class alone."""
+    if category is None:
+        return anns_or_dets
+    return [a for a in anns_or_dets if a["category_id"] == CLASS_ID[category]]
+
+
 def bootstrap(args) -> None:
     rows = load_manifest(Path(args.manifest), args.split)
     gt_images, gt_anns, _ = load_ground_truth(Path(args.coco), rows)
+    gt_anns = only_category(gt_anns, args.category)
     evaluators = {}
     for path in args.dets:
         dets = json.loads(Path(path).read_text())["dets"]
         evaluators[Path(path).name.removesuffix(".dets.json")] = segm_evaluator(
-            gt_images, gt_anns, [{k: v for k, v in d.items() if k != "category"} for d in dets])
+            gt_images, gt_anns, only_category([{k: v for k, v in d.items() if k != "category"} for d in dets],
+                                              args.category))
     result = paired_bootstrap(evaluators, [im["id"] for im in gt_images], args.resamples, args.seed)
     result["split"] = args.split
+    result["category"] = args.category
     Path(args.out).write_text(json.dumps(result, indent=1) + "\n")
     print(json.dumps(result["runs"]))
 
@@ -785,6 +795,7 @@ def main() -> None:
     b.add_argument("--manifest", default="")
     b.add_argument("--split", choices=("val", "test"), default="val")
     b.add_argument("--resamples", type=int, default=200)
+    b.add_argument("--category", choices=CLASSES, help="mask AP of this class only (default: all classes)")
     b.add_argument("--seed", type=int, default=0)
     b.add_argument("--out", required=True)
     o = sub.add_parser("ops", help="fine threshold grid on a saved run and the stage C threshold rule")
