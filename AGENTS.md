@@ -14,6 +14,8 @@ Keep these documents current after every substantive change: update ARCHITECTURE
 
 ## Rules
 
+- **Work independently:** do not start subagents or run parallel agent workflows.
+
 - **Language:** UI copy in Russian; project docs in English (README and STATUS stay Russian for the team and jury); reply to the user in English.
 - **Git:** identity `coder-smookki <medved3loy@yandex.ru>` (repo config). Commit titles in Russian, one short line, no body, no co-author trailer. Work on `movelogic-v2` or a feature branch and push the work branch. Never push to `pre-hackathon`, never force-push, never rewrite history without the user's explicit OK.
 - **LeCodes:** never run `lecodes publish` or change project secrets without the user's explicit OK; `lecodes push` to the preview backend is fine once the app compiles and tests pass. The runtime is not a browser or Node: use only APIs that exist in `.lecodes/types` (generate with `lecodes update --local --no-shells --no-cli`).

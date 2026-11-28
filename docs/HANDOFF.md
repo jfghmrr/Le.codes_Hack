@@ -1,5 +1,9 @@
 # MoveLogic handoff
 
+## Team preview, 2026-11-29
+
+LeCodes team project `d31kfe9p` has development checkpoint #7, «Обновить проверку комнат», from client revision `0ce3b5f`. A fresh download matched all 120 versioned app and test files. LeCodes compiled the app and passed all ten standard flows and two unit suites before the upload. The existing cloud design files were retained. The checkpoint is for preview. Production and LeStore were untouched.
+
 ## CPU-only contest decision, 2026-11-29
 
 The contest deployment uses the permanent CPU worker. The temporary RTX 4090 rental ends at 20:00 MSK on 29 November. Stop heavy GPU tasks by 15:00, verify the permanent CPU deployment by 17:00 and run the app with the GPU host entirely unreachable by 18:00. The submission deadline remains 19:59 MSK. These gates supersede the earlier GPU rollout proposal below.
