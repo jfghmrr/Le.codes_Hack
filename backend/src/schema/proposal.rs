@@ -1975,4 +1975,63 @@ mod tests {
             assert_eq!(no_objects, v2["objects"].as_array().unwrap().is_empty());
         }
     }
+
+    /// Real CV worker answers (contracts/fixtures/worker: GPU profile, extended categories on, 1/3/6/8 unrelated
+    /// photos), each answered as v3 and as v2 for the same photos. The API accepts both, and the v2 a v2 client is
+    /// served from the stored v3 equals the worker's own v2 answer apart from the measured timings. Extra answers
+    /// (for example a whole benchmark run) can be checked the same way with MOVELOGIC_PROPOSAL_DIR=<dir of
+    /// *.v3.json/*.v2.json pairs>.
+    #[test]
+    fn real_worker_answers_validate_and_down_convert_like_the_worker() {
+        let fixtures = format!(
+            "{}/../contracts/fixtures/worker",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        let mut dirs = vec![std::path::PathBuf::from(fixtures)];
+        if let Ok(extra) = std::env::var("MOVELOGIC_PROPOSAL_DIR") {
+            dirs.push(extra.into());
+        }
+        let mut pairs = 0;
+        for dir in dirs {
+            let mut names: Vec<_> = std::fs::read_dir(&dir)
+                .expect("proposal directory")
+                .map(|entry| entry.unwrap().path())
+                .filter(|path| path.to_string_lossy().ends_with(".v3.json"))
+                .collect();
+            names.sort();
+            for v3_path in names {
+                let v2_path = std::path::PathBuf::from(
+                    v3_path.to_string_lossy().replace(".v3.json", ".v2.json"),
+                );
+                let read = |path: &std::path::Path| -> Value {
+                    serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+                };
+                let (v3, v2) = (read(&v3_path), read(&v2_path));
+                let frames: Vec<String> = ids(&v3, "frames", "frame_id");
+                let frames: Vec<&str> = frames.iter().map(String::as_str).collect();
+                let name = v3_path.display().to_string();
+                let stored = validate_answer(v3.to_string().as_bytes(), &frames, Version::V3)
+                    .unwrap_or_else(|e| panic!("{name}: {}", e.0));
+                assert_eq!(stored["schema_version"], 3, "{name}");
+                assert!(
+                    validate_answer(v3.to_string().as_bytes(), &frames, Version::V2).is_err(),
+                    "{name}: v3 must not be stored for a v2 request"
+                );
+                let stored_v2 = validate_answer(v2.to_string().as_bytes(), &frames, Version::V2)
+                    .unwrap_or_else(|e| panic!("{name} (v2): {}", e.0));
+                let without_timings = |mut doc: Value| {
+                    doc["pipeline"]["timings_ms"] = json!({});
+                    doc
+                };
+                assert_eq!(
+                    without_timings(serve(&stored, Version::V2).unwrap()),
+                    without_timings(stored_v2.clone()),
+                    "{name}: served v2 differs from the worker's v2 answer"
+                );
+                assert_eq!(serve(&stored, Version::V3).unwrap(), stored, "{name}");
+                pairs += 1;
+            }
+        }
+        assert!(pairs >= 4, "only {pairs} worker answers checked");
+    }
 }
