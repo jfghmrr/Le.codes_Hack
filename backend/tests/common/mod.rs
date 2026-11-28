@@ -82,9 +82,16 @@ pub struct Call {
 pub struct FakeVision {
     script: Arc<Mutex<VecDeque<(Duration, u16, Value)>>>,
     calls: Arc<Mutex<Vec<Call>>>,
+    /// `/health` status; `None` means "ready".
+    health: Arc<Mutex<Option<&'static str>>>,
 }
 
 impl FakeVision {
+    /// What `/health` reports from now on ("ready", "loading", "failed").
+    pub fn set_health(&self, status: &'static str) {
+        *self.health.lock().unwrap() = Some(status);
+    }
+
     /// Answers the next reconstruction with `status` and `body` instead of
     /// the golden proposal.
     pub fn then(&self, status: u16, body: Value) {
@@ -104,7 +111,10 @@ impl FakeVision {
         let router = Router::new()
             .route(
                 "/health",
-                get(|| async { Json(json!({"status": "ready"})) }),
+                get(|State(fake): State<FakeVision>| async move {
+                    let status = fake.health.lock().unwrap().unwrap_or("ready");
+                    Json(json!({"status": status}))
+                }),
             )
             .route("/v2/reconstruct", post(reconstruct))
             .route("/v2/progress/{job_id}", get(progress))
@@ -172,6 +182,8 @@ pub struct Harness {
     pub base: String,
     pub http: reqwest::Client,
     pub vision: FakeVision,
+    /// The fallback worker, when the harness was started with one.
+    pub fallback: Option<FakeVision>,
     pub data_dir: tempfile::TempDir,
     app: App,
     key: TokenKey,
@@ -207,6 +219,20 @@ impl Harness {
         cors_origins: Vec<reqwest::header::HeaderValue>,
         proposal_version: Version,
     ) -> Option<Self> {
+        Self::start_full(workers, cors_origins, proposal_version, false).await
+    }
+
+    /// With a second fake worker as `MOVELOGIC_VISION_FALLBACK_ORIGIN`.
+    pub async fn start_with_fallback(workers: Workers) -> Option<Self> {
+        Self::start_full(workers, vec![], Version::V2, true).await
+    }
+
+    async fn start_full(
+        workers: Workers,
+        cors_origins: Vec<reqwest::header::HeaderValue>,
+        proposal_version: Version,
+        with_fallback: bool,
+    ) -> Option<Self> {
         let Some(url) = std::env::var("MOVELOGIC_TEST_DATABASE_URL")
             .ok()
             .filter(|url| !url.is_empty())
@@ -227,6 +253,11 @@ impl Harness {
 
         let vision = FakeVision::default();
         let origin = vision.clone().serve().await;
+        let fallback = with_fallback.then(FakeVision::default);
+        let fallback_origin = match &fallback {
+            Some(fake) => Some(fake.clone().serve().await),
+            None => None,
+        };
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());
         let data_dir = tempfile::tempdir().unwrap();
@@ -244,6 +275,7 @@ impl Harness {
                 timeout_per_frame: Duration::from_secs(1),
                 progress_interval: Duration::from_millis(50),
                 proposal_version,
+                fallback_origin,
             },
             worker: WorkerConfig {
                 concurrency: 1,
@@ -262,6 +294,7 @@ impl Harness {
             base,
             http: reqwest::Client::new(),
             vision,
+            fallback,
             data_dir,
             app,
             key: TokenKey::new(SECRET),

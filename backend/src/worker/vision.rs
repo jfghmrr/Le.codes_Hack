@@ -125,7 +125,21 @@ fn transport_failure(error: &reqwest::Error) -> Reply {
 }
 
 impl Vision {
+    /// The primary worker (`MOVELOGIC_VISION_ORIGIN`).
     pub fn new(config: &VisionConfig) -> Result<Self, reqwest::Error> {
+        Self::at(config, &config.origin)
+    }
+
+    /// The fallback worker (`MOVELOGIC_VISION_FALLBACK_ORIGIN`), if configured.
+    pub fn fallback(config: &VisionConfig) -> Result<Option<Self>, reqwest::Error> {
+        config
+            .fallback_origin
+            .as_deref()
+            .map(|origin| Self::at(config, origin))
+            .transpose()
+    }
+
+    fn at(config: &VisionConfig, origin: &str) -> Result<Self, reqwest::Error> {
         let client = Client::builder()
             .connect_timeout(Duration::from_secs(5))
             .redirect(redirect::Policy::none())
@@ -133,12 +147,16 @@ impl Vision {
             .build()?;
         Ok(Self {
             client,
-            origin: config.origin.as_str().into(),
+            origin: origin.into(),
             key: HeaderValue::from_str(&config.worker_key).expect("validated worker key"),
             timeout_base: config.timeout_base,
             timeout_per_frame: config.timeout_per_frame,
             proposal_version: config.proposal_version,
         })
+    }
+
+    pub fn origin(&self) -> &str {
+        &self.origin
     }
 
     /// The highest SceneProposal version asked of the worker.

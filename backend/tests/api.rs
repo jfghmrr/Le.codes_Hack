@@ -553,6 +553,69 @@ async fn transient_worker_errors_are_retried() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_ready_fallback_worker_takes_jobs_only_while_the_primary_is_not_ready() {
+    let Some(h) = Harness::start_with_fallback(Workers::On).await else {
+        return;
+    };
+    let fallback = h.fallback.clone().expect("fallback worker");
+    let owner = h.token("session-a", None);
+    let ready = |h: &Harness| {
+        let http = h.http.clone();
+        let url = format!("{}/ready", h.base);
+        async move {
+            http.get(url)
+                .send()
+                .await
+                .unwrap()
+                .json::<Value>()
+                .await
+                .unwrap()
+        }
+    };
+
+    // Primary ready: the fallback is not used.
+    let (body, frames) = pair(41);
+    let (_, queued) = h.submit(&owner, &body, &frames).await;
+    let done = h.wait(&owner, queued["scan_id"].as_str().unwrap()).await;
+    assert_eq!(done["state"], "ready", "{done}");
+    assert_eq!((h.vision.calls().len(), fallback.calls().len()), (1, 0));
+    let status = ready(&h).await;
+    assert_eq!(
+        (
+            status["status"].as_str(),
+            status["fallback_worker"].as_str()
+        ),
+        (Some("ready"), Some("ready"))
+    );
+
+    // Primary failed (for example the GPU host is down): one attempt, sent to the fallback only.
+    h.vision.set_health("failed");
+    let (body, frames) = pair(42);
+    let (_, queued) = h.submit(&owner, &body, &frames).await;
+    let scan_id = queued["scan_id"].as_str().unwrap().to_owned();
+    let done = h.wait(&owner, &scan_id).await;
+    assert_eq!(done["state"], "ready", "{done}");
+    assert_eq!((h.vision.calls().len(), fallback.calls().len()), (1, 1));
+    assert_eq!(h.attempts(&scan_id).await, 1);
+    assert_eq!(fallback.calls()[0].key.as_deref(), Some(WORKER_KEY));
+
+    // Both not ready: the job goes to the primary as before and its failure is a bounded, retried attempt.
+    fallback.set_health("loading");
+    h.vision.then(
+        503,
+        json!({"error": {"code": "RECOGNITION_UNAVAILABLE", "retryable": true, "message": "models failed"}}),
+    );
+    let (body, frames) = pair(43);
+    let (_, queued) = h.submit(&owner, &body, &frames).await;
+    let scan_id = queued["scan_id"].as_str().unwrap().to_owned();
+    let done = h.wait(&owner, &scan_id).await;
+    assert_eq!(done["state"], "ready", "{done}");
+    assert_eq!(h.attempts(&scan_id).await, 2);
+    assert_eq!((h.vision.calls().len(), fallback.calls().len()), (3, 1));
+    h.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn permanent_and_exhausted_failures_end_the_job() {
     let Some(h) = Harness::start(Workers::On).await else {
         return;

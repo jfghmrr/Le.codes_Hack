@@ -36,6 +36,11 @@ pub struct VisionConfig {
     /// version asked of the worker. 3 lets it answer with extended
     /// categories, stored as they are and down-converted for v2 clients.
     pub proposal_version: Version,
+    /// `MOVELOGIC_VISION_FALLBACK_ORIGIN` (unset by default): a second
+    /// worker, typically the CPU one, used for an attempt only when the
+    /// primary does not report `ready` and this one does. Same worker key
+    /// and timeouts.
+    pub fallback_origin: Option<String>,
 }
 
 /// The job runner inside this process.
@@ -119,11 +124,22 @@ impl Config {
                 "MOVELOGIC_WORKER_KEY must be at least {MIN_WORKER_KEY_LEN} visible ASCII characters"
             ));
         }
+        let origin = base_url(
+            "MOVELOGIC_VISION_ORIGIN",
+            &get("MOVELOGIC_VISION_ORIGIN").unwrap_or_else(|| "http://127.0.0.1:7317".into()),
+        )?;
+        let fallback_origin = match get("MOVELOGIC_VISION_FALLBACK_ORIGIN") {
+            Some(url) => Some(base_url("MOVELOGIC_VISION_FALLBACK_ORIGIN", &url)?),
+            None => None,
+        };
+        if fallback_origin.as_deref() == Some(origin.as_str()) {
+            return Err(ConfigError(
+                "MOVELOGIC_VISION_FALLBACK_ORIGIN must differ from MOVELOGIC_VISION_ORIGIN".into(),
+            ));
+        }
         let vision = VisionConfig {
-            origin: base_url(
-                "MOVELOGIC_VISION_ORIGIN",
-                &get("MOVELOGIC_VISION_ORIGIN").unwrap_or_else(|| "http://127.0.0.1:7317".into()),
-            )?,
+            origin,
+            fallback_origin,
             worker_key,
             timeout_base: seconds(&get, "MOVELOGIC_VISION_TIMEOUT_S", 60, 1..=3600)?,
             timeout_per_frame: seconds(&get, "MOVELOGIC_VISION_TIMEOUT_PER_FRAME_S", 30, 0..=600)?,
@@ -272,6 +288,32 @@ mod tests {
             vars.insert("MOVELOGIC_CV_PROPOSAL_VERSION", bad.into());
             assert!(load(&vars).is_err(), "{bad:?}");
         }
+    }
+
+    #[test]
+    fn fallback_worker_origin_is_optional_and_distinct() {
+        let mut vars = base();
+        assert_eq!(load(&vars).unwrap().vision.fallback_origin, None);
+        vars.insert("MOVELOGIC_VISION_FALLBACK_ORIGIN", " ".into());
+        assert_eq!(load(&vars).unwrap().vision.fallback_origin, None);
+        vars.insert(
+            "MOVELOGIC_VISION_FALLBACK_ORIGIN",
+            "http://vision-cpu:7317/".into(),
+        );
+        assert_eq!(
+            load(&vars).unwrap().vision.fallback_origin.as_deref(),
+            Some("http://vision-cpu:7317")
+        );
+        vars.insert(
+            "MOVELOGIC_VISION_FALLBACK_ORIGIN",
+            "http://127.0.0.1:7317".into(),
+        );
+        assert!(load(&vars).is_err(), "same origin as the primary");
+        vars.insert(
+            "MOVELOGIC_VISION_FALLBACK_ORIGIN",
+            "ftp://vision-cpu".into(),
+        );
+        assert!(load(&vars).is_err());
     }
 
     #[test]
