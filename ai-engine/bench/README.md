@@ -62,6 +62,55 @@ python -I bench/coco_bench.py parity cpu.dets.json cuda.dets.json
 COCO numbers are single-image detection metrics on Flickr photos. They are not room-level recall and are not
 comparable with AP figures that other papers report on full COCO.
 
+## Extended categories (`lvis_bench.py`, `coco_bench.py --class-set indoor6`, stage E)
+
+Per-class detection on single COCO 2017 photos for classes beyond the four v2 categories. Results:
+`results/extended-categories-2026-11-28.md` (tables) and `.json` (numbers only); runs: `gpu/run_stage_e.sh`.
+
+- COCO indoor-6: `coco_bench.py --class-set indoor6` adds COCO `tv` and `refrigerator` (renamed television and
+  refrigerator) to the four classes. Frozen manifest `manifests/coco-indoor6-v1.jsonl`, sha256
+  `ed65e2c1afc6acfd95b5648e17ad2721beb3b1d4a3543ae9809f8c0ea8945c24`: 1196 val2017 images with any of the six
+  classes, val 585 (television 118, refrigerator 64 instances), test 611 (television 170, refrigerator 62). The
+  split salt is the indoor-4 one, so every image has the same split in both benchmarks. The default class set stays
+  `indoor4` and reproduces the indoor-4 manifest.
+- LVIS v1 val: `lvis_v1_val.json` from `dl.fbaipublicfiles.com/LVIS/lvis_v1_val.json.zip` (zip sha256
+  `5cae9a3c79aadb667550c2b5dcf7f4d86e059a41ec91ef690225b667e28e9ba5`; annotations CC BY 4.0, images keep their
+  Flickr licences, internal evaluation only). Seventeen LVIS categories are evaluated, mapped by name: armchair,
+  wardrobe, cabinet, cupboard, bookcase, dresser, desk, television_set, refrigerator, sofa, chair, bed, table,
+  dining_table, coffee_table, stool, ottoman. LVIS v1 has no nightstand and no chest-of-drawers category, wardrobe
+  has no annotation in val, and "dresser" is WordNet dresser.n.05 ("a cabinet with shelves").
+- Manifest `manifests/lvis-furniture-v1.jsonl`, sha256 `50577630a37c54c40ddb5ce06e6d428fe9150fc2c31e0f196d621cf69d0cb602`:
+  4946 images where at least one of these classes is verified (annotated or in `neg_category_ids`), with image
+  sha256, source (`val2017` or `train2017`), positive counts, negative and not-exhaustive labels. Split by the same
+  salted image-id hash: val 2489 images (614 from val2017), test 2457 (627). `manifest` downloads the 3705
+  train2017 images it needs from `images.cocodataset.org` into the data directory; nothing enters Git.
+- Federated protocol (as in the LVIS evaluation): a class is scored only on images where it is verified; there an
+  unmatched detection is a false positive, except on images listing the class as not exhaustive, where it is
+  ignored. Matching is COCO-style greedy in score order; AP is the 101-point COCO interpolation over IoU 0.50:0.95
+  (box, and mask when the run has masks); the operating point is precision/recall at box IoU 0.5. A false positive
+  covering a ground truth of another evaluated class is counted in `confused_with`, and `agnostic_precision` counts
+  those as correct furniture. Federated precision is only measured on verified images and is not the precision on
+  arbitrary rooms.
+- Detectors: `--detector owlv2|gdino|rf-detr-seg-nano|rf-detr-seg-medium`, `--prompts v1|v2`, `--nms-iou`,
+  `--masks sam2` (SAM 2.1 hiera-tiny on boxes with score >= `--mask-min-score`). RF-DETR is evaluated only on
+  `--source val2017` images, because it was trained on COCO train2017. OWLv2 base ensemble was fine-tuned on LVIS
+  base classes (scenic OWL-ViT README), so its LVIS numbers for these classes are not zero-shot.
+- Rules, fixed before any detector ran on LVIS (`lvis_bench.decide`): on val, at each class's best-F1 threshold,
+  "category" needs >= 30 val instances, precision >= 0.70 and recall >= 0.40 (and a SceneDocument category),
+  "subtype" precision >= 0.50 and recall >= 0.25, "obstacle" class-agnostic precision >= 0.70; anything else, or
+  fewer than 30 instances, is "none". Prompts and thresholds are chosen on val only; test is run once.
+- `extended` runs the worker's extended pass end to end (`Segmenter.detect` + `ExtendedDetector.from_rules`) and
+  checks on `--check-v2` images that the v2 instances equal a plain `Segmenter.__call__`.
+
+```sh
+python -I bench/lvis_bench.py manifest --lvis LVIS/lvis_v1_val.json --coco COCO_DIR --out /tmp/check.jsonl
+python -I bench/lvis_bench.py run --lvis LVIS/lvis_v1_val.json --coco COCO_DIR --split val --detector owlv2 --masks sam2 --out R.json --save-dets D.json
+python -I bench/lvis_bench.py run ... --split test --thresholds-from R.json --out T.json
+python -I bench/lvis_bench.py extended --lvis ... --coco COCO_DIR --split val --source val2017 --out E.json
+python -I bench/coco_bench.py run --class-set indoor6 --coco COCO_DIR --split val --model rf-detr-seg-medium --sweep --out C.json
+python -I bench/extended_report.py RESULTS_DIR --out bench/results/extended-categories-2026-11-28
+```
+
 ## GPU environment
 
 `gpu/setup_server_env.sh SRC_DIR` builds a CUDA venv from `uv.lock` with the CUDA builds of the locked torch and

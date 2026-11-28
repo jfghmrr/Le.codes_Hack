@@ -43,7 +43,8 @@ Rust API (Axum, Tokio, SQLx)  ── internal HTTP + worker key ──►  Pytho
 | Module | Role |
 |---|---|
 | `imageio.py` | sniff JPEG/PNG/WebP, decode with pixel limit, EXIF orientation, focal length → intrinsics, sharpness/brightness flags, near-duplicate hash |
-| `models.py` | worker model settings from env (device, RF-DETR Seg variant, threshold with per-model registry defaults), RF-DETR adapter (masks, COCO name → category, duplicate suppression; benchmark-only options for precision, suppression IoU, antialias, input size and batched calls), depth adapter (planar Z in metres; benchmark-only precision option), mask → polygon |
+| `models.py` | worker model settings from env (device, RF-DETR Seg variant, threshold with per-model registry defaults), RF-DETR adapter (masks, COCO name → category, duplicate suppression; benchmark-only options for precision, suppression IoU, antialias, input size and batched calls), depth adapter (planar Z in metres; benchmark-only precision option), mask → polygon; stage E experimental adapters: `Segmenter.detect` (v2 + extra RF-DETR classes in one pass), `OpenVocabDetector` (OWLv2 / Grounding DINO), `BoxMasker` (SAM 2.1), `ExtendedDetector` |
+| `categories.py` | extended class map (detector label → canonical category → subtype → catalog asset, with evidence and thresholds), `MOVELOGIC_EXTENDED_CATEGORIES` flag, invariants checked at import |
 | `geometry.py` | back-projection, normals, floor RANSAC (lowest supported horizontal plane), Manhattan walls, ceiling, object boxes with prior completion, floor contact fallback |
 | `registration.py` | SIFT + mutual ratio matching, depth-lifted 3D points, 2-point RANSAC similarity between floor frames, essential-matrix yaw blended into each pair's rotation, spanning tree of photos |
 | `fusion.py` | association across photos (Hungarian, one observation per photo per object), merging, wall votes |

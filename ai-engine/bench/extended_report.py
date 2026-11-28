@@ -3,6 +3,7 @@
     python -I bench/extended_report.py RESULTS_DIR --out bench/results/extended-categories-2026-11-28
 
 Reads the result JSONs by the names gpu/run_stage_e.sh gives them and writes OUT.json (numbers only) and OUT.md.
+`--preamble FILE` inserts a hand-written findings section (Markdown) after the scope paragraph.
 """
 
 from __future__ import annotations
@@ -20,6 +21,8 @@ from movelogic_cv import categories as cat  # noqa: E402
 LVIS_RUNS = {  # file stem -> description
     "owl-v1-val": "OWLv2 base ensemble, prompts v1, SAM 2.1 tiny masks (val)",
     "owl-v2-val": "OWLv2 base ensemble, prompts v2 (val)",
+    "owl-v1-val-nonms": "OWLv2 base ensemble, prompts v1, no NMS (val)",
+    "owl-v1-val-nms07": "OWLv2 base ensemble, prompts v1, NMS at box IoU 0.7 (val)",
     "gd-v1-val": "Grounding DINO tiny, prompts v1, SAM 2.1 tiny masks, unchunked (val)",
     "gd-v1-val-chunk": "Grounding DINO tiny, prompts v1, SAM 2.1 tiny masks, chunked 16 (val)",
     "gd-v2-val": "Grounding DINO tiny, prompts v2 (val)",
@@ -106,7 +109,7 @@ def _f(v, digits=3) -> str:
     return "-" if v is None else (f"{v:.{digits}f}" if isinstance(v, float) else str(v))
 
 
-def markdown(s: dict) -> str:
+def markdown(s: dict, preamble: str = "") -> str:
     lines = ["# Extended furniture categories (stage E), 2026-11-28", "",
              "Single COCO 2017 photos with COCO or LVIS v1 labels, run on the RTX 4090 server. These are per-class "
              "detection numbers on photos, not room-level accuracy, and they say nothing about sizes, positions or "
@@ -114,6 +117,8 @@ def markdown(s: dict) -> str:
              "is not the precision on arbitrary rooms. OWLv2 base ensemble was fine-tuned on LVIS base classes "
              "(scenic README), so its LVIS numbers are not zero-shot. Classes with fewer than 30 val instances are "
              "reported but not decided on.", ""]
+    if preamble.strip():
+        lines += [preamble.strip(), ""]
     lines += ["## COCO indoor-6: RF-DETR's own television and refrigerator classes (threshold 0.35)", "",
               "| run | class | support | box AP | mask AP | P | R | F1 | missed |", "|---|---|---|---|---|---|---|---|---|"]
     for stem, r in s["coco_indoor6"].items():
@@ -153,10 +158,11 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("results")
     parser.add_argument("--out", required=True)
+    parser.add_argument("--preamble", default="")
     args = parser.parse_args()
     s = collect(Path(args.results))
     Path(args.out + ".json").write_text(json.dumps(s, indent=1) + "\n")
-    Path(args.out + ".md").write_text(markdown(s))
+    Path(args.out + ".md").write_text(markdown(s, Path(args.preamble).read_text() if args.preamble else ""))
     print(f"wrote {args.out}.json and {args.out}.md")
 
 

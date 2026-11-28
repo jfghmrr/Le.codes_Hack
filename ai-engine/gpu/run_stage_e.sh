@@ -32,6 +32,8 @@ run owl-v1-val --split val --detector owlv2 --prompts v1 --masks sam2
 run gd-v1-val-chunk --split val --detector gdino --prompts v1 --masks sam2
 run rfm-val2017 --split val --detector rf-detr-seg-medium --source val2017
 run owl-v2-val --split val --detector owlv2 --prompts v2
+run owl-v1-val-nonms --split val --detector owlv2 --prompts v1 --nms-iou 0
+run owl-v1-val-nms07 --split val --detector owlv2 --prompts v1 --nms-iou 0.7
 run gd-v2-val --split val --detector gdino --prompts v2
 
 # 3. the extended pass end to end (Segmenter.detect + ExtendedDetector.from_rules), val then test once
@@ -42,4 +44,4 @@ run owl-v1-test --split test --detector owlv2 --prompts v1 --masks sam2 --thresh
 ext ext-test-val2017 --split test --source val2017 --check-v2 627
 ext ext-test-all --split test --source all --check-v2 0
 
-$PY bench/extended_report.py $R --out $R/extended-categories
+$PY bench/extended_report.py $R --out $R/extended-categories --preamble bench/results/extended-categories-2026-11-28.findings.md
