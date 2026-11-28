@@ -2,6 +2,14 @@
 
 The LeCodes app and its platform backend are released with `lecodes publish`. This folder covers the MoveLogic Rust API, CV worker and PostgreSQL. The Caddy files are a standalone deployment example. The existing production API is behind shared Nginx, with its own Compose override and a loopback backend. Use the [existing production acceptance procedure](#existing-production-acceptance-procedure) for that installation.
 
+## Contest production profile: CPU only
+
+Use the existing Nginx installation and its local worker, with RF-DETR Seg Nano FP32 at 0.35 and Depth Anything V2 Metric Indoor Small. The base Compose worker explicitly selects CPU and disables experimental categories. Keep `MOVELOGIC_CV_PROPOSAL_VERSION=2` and leave `MOVELOGIC_VISION_FALLBACK_ORIGIN` empty for this single-worker deployment. The API must address the local `vision` service. Exclude the GPU and remote-worker overlays from this deployment.
+
+Before replacing any service, record its image digest and exact Compose files, preserve PostgreSQL and scan storage and verify a database backup on an isolated instance. After owner approval, replace only MoveLogic's worker and API using their existing project and file list. Verify the worker reports CPU and ready, run an actual scan with 1/3/6/8 frames, confirm preview access, and run the app with the temporary GPU endpoint entirely unreachable. Verify restart, queue recovery and existing project access. For rollback use the retained CPU/API images and prior configuration with the original volumes.
+
+The RTX 4090 is reserved for time-bounded research through 29 November 2026 at 20:00 MSK. Its previous staging results and the GPU overlays below are retained as research and optional reference. The contest service remains on permanent CPU infrastructure throughout judging.
+
 ## Requirements
 
 - A Linux host with Docker Engine + Compose v2.24+ (for `!reset`), ≥ 8 CPU cores and ≥ 8 GB RAM (the worker keeps two models in memory and runs on CPU).

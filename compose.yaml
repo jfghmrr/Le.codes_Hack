@@ -50,6 +50,9 @@ services:
     environment:
       MOVELOGIC_WORKER_KEY: ${MOVELOGIC_WORKER_KEY:?set MOVELOGIC_WORKER_KEY}
       MOVELOGIC_TORCH_THREADS: ${MOVELOGIC_TORCH_THREADS:-4}
+      MOVELOGIC_DEVICE: cpu
+      MOVELOGIC_SEG_MODEL: rf-detr-seg-nano
+      MOVELOGIC_EXTENDED_CATEGORIES: "0"
     expose:
       - '7317'
 volumes:
