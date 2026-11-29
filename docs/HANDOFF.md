@@ -1,5 +1,9 @@
 # MoveLogic handoff
 
+## Scan dimensions validation, 2026-11-29
+
+Correcting a rejected dimension revalidates the active dimension error. Editing and collapsing the section preserve unrelated scan errors. Compilation, the 22-step regression, a fixture-driven scan deletion error check, and all 13 app flows (577 steps) passed. Native camera errors were inspected in code; the native camera was not exercised.
+
 ## Assistant actions and preview, 2026-11-29
 
 The client previously turned deterministic planner results into a list of names and offered editor instructions as plain text. The chat now opens the door and window forms directly, offers relevant editor tools and places verified proposals in comparable cards. A card opens the existing editor as a read-only preview. The working variant changes only after confirmation. Stale proposals are removed and can be recalculated against current geometry.

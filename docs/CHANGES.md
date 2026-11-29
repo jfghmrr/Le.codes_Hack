@@ -2,6 +2,10 @@
 
 Times are Moscow time. The LeCodes48 contest stage starts on 2026-11-27 at 20:00; everything before that line is pre-hackathon preparation of the team's own prototype (see [prep/provenance.md](../prep/provenance.md)).
 
+## 2026-11-29 · Scan dimensions validation
+
+- Fixed the stale range error after correcting room dimensions. Valid input clears the active size error, and unrelated scan errors retain their original behavior. Compilation and all 13 app flows passed, including the new 22-step regression.
+
 ## 2026-11-29 · Assistant actions and preview
 
 - Added contextual chat actions, ranked layout cards, and previews in the existing editor. Linked the opening form back to the current chat and preserved its history across preview and confirmation.

@@ -43,7 +43,9 @@ function countHint(n: number): string {
 export function scanScreen(target?: ScanDestination, fromGallery = false) {
   const photos = signal<Photo[]>([])
   const notice = signal("")
-  const errorText = signal("")
+  const error = signal<{ source: "size" | "scan"; text: string } | null>(null)
+  const errorText = computed(() => error.value?.text ?? "")
+  const setScanError = (text: string) => { error.value = text ? { source: "scan", text } : null }
   const hintOn = signal(false)
   const tipsOn = signal(false)
   const privacyOn = signal(false)
@@ -67,11 +69,16 @@ export function scanScreen(target?: ScanDestination, fromGallery = false) {
     sizeFields.forEach((field, index) => { sizeDraft[index] = field.value; field.blur() })
     sizeFields = []
     refreshSize()
+    revalidateSize()
   }
   const measurements = () => {
     const fieldFor = (id: string, example: string, index: number) => TextField(id, example, { value: sizeDraft[index] })
       .style({ type: "decimal", minHeight: 51, borderRadius: 10, fontSize: 15, px: 14 })
-      .onChange(value => { sizeDraft[index] = value; refreshSize() })
+      .onChange(value => {
+        sizeDraft[index] = value
+        refreshSize()
+        revalidateSize()
+      })
     const width = fieldFor("hint-width", "4,6", 0)
     const depth = fieldFor("hint-depth", "3,8", 1)
     const height = fieldFor("hint-height", "2,7", 2)
@@ -126,7 +133,7 @@ export function scanScreen(target?: ScanDestination, fromGallery = false) {
     const shown = refused.slice(0, 2)
     if (refused.length > 2) shown.push(`Не подошли ещё ${refused.length - 2}`)
     if (overflow) shown.push(`Больше ${MAX_PHOTOS} снимков нельзя — не добавлено: ${overflow}`)
-    errorText.value = shown.join(". ")
+    setScanError(shown.join(". "))
     notice.value = accepted.length ? `Добавлено: ${photosText(accepted.length)}` : ""
   }
 
@@ -134,23 +141,23 @@ export function scanScreen(target?: ScanDestination, fromGallery = false) {
     const list = photos.peek()
     if (index < 0 || index >= list.length) { append([file], source); return }
     const reason = problemWith(file, MAX_TOTAL_BYTES - totalBytes() + list[index].file.size)
-    if (reason) { errorText.value = `${file.name || "Снимок"}: ${reason}`; return }
+    if (reason) { setScanError(`${file.name || "Снимок"}: ${reason}`); return }
     setPhotos(list.map((photo, i) => i === index ? { file, source } : photo))
-    errorText.value = ""
+    setScanError("")
     notice.value = `Снимок ${index + 1} заменён`
   }
 
   const removeAt = (index: number) => {
     setPhotos(photos.peek().filter((_, i) => i !== index))
-    errorText.value = ""
+    setScanError("")
     notice.value = "Снимок убран"
   }
 
   const pickFromGallery = async (replace: number | null = null) => {
-    errorText.value = ""
+    setScanError("")
     notice.value = ""
     if (replace === null && photos.peek().length >= MAX_PHOTOS) {
-      errorText.value = `Уже ${MAX_PHOTOS} снимков — уберите один, чтобы добавить другой.`
+      setScanError(`Уже ${MAX_PHOTOS} снимков — уберите один, чтобы добавить другой.`)
       return
     }
     try {
@@ -164,7 +171,7 @@ export function scanScreen(target?: ScanDestination, fromGallery = false) {
       if (files.length) append(files, "gallery")
       else notice.value = "Выбор отменён"
     } catch {
-      errorText.value = "Не удалось открыть галерею."
+      setScanError("Не удалось открыть галерею.")
     }
   }
 
@@ -224,10 +231,10 @@ export function scanScreen(target?: ScanDestination, fromGallery = false) {
 
   const openCamera = async (retake: number | null = null) => {
     if (!camera) return
-    errorText.value = ""
+    setScanError("")
     notice.value = ""
     if (retake === null && photos.peek().length >= MAX_PHOTOS) {
-      errorText.value = `Уже ${MAX_PHOTOS} снимков — уберите один, чтобы снять другой.`
+      setScanError(`Уже ${MAX_PHOTOS} снимков — уберите один, чтобы снять другой.`)
       return
     }
     retakeAt.value = retake
@@ -240,8 +247,8 @@ export function scanScreen(target?: ScanDestination, fromGallery = false) {
       let denied = false
       try { denied = (await permissions.query("camera")) === "denied" } catch { denied = false }
       cameraDenied.value = denied
-      errorText.value = denied ? "Нет доступа к камере. Разрешите его в настройках или выберите снимки из галереи."
-        : "Камера не открылась. Выберите снимки из галереи."
+      setScanError(denied ? "Нет доступа к камере. Разрешите его в настройках или выберите снимки из галереи."
+        : "Камера не открылась. Выберите снимки из галереи.")
     }
   }
   const retake = (index: number) => { if (camera) void openCamera(index); else void pickFromGallery(index) }
@@ -277,13 +284,19 @@ export function scanScreen(target?: ScanDestination, fromGallery = false) {
     return { ok: true, hint: Object.keys(hint).length ? hint : null }
   }
 
+  function revalidateSize() {
+    if (error.peek()?.source !== "size") return
+    const checked = roomHint()
+    error.value = "error" in checked ? { source: "size", text: checked.error } : null
+  }
+
   const send = () => {
-    errorText.value = ""
+    setScanError("")
     notice.value = ""
     const list = photos.peek()
-    if (!list.length) { errorText.value = "Добавьте хотя бы один снимок."; return }
+    if (!list.length) { setScanError("Добавьте хотя бы один снимок."); return }
     const checked = roomHint()
-    if ("error" in checked) { errorText.value = checked.error; return }
+    if ("error" in checked) { error.value = { source: "size", text: checked.error }; return }
     const frames: FrameUpload[] = list.map((photo, i) => ({ frame_id: `f${i}`, file: photo.file, source: photo.source }))
     void Router.push(processingScreen({ kind: "new", frames, roomHint: checked.hint, target }))
   }
@@ -298,9 +311,9 @@ export function scanScreen(target?: ScanDestination, fromGallery = false) {
     dropping.value = true
     try {
       await deleteScan(scan.scan_id)
-    } catch (error) {
-      if (!(error instanceof ApiError && error.code === "NOT_FOUND")) {
-        errorText.value = describeError(error, "Не удалось удалить скан. Попробуйте ещё раз.")
+    } catch (failure) {
+      if (!(failure instanceof ApiError && failure.code === "NOT_FOUND")) {
+        setScanError(describeError(failure, "Не удалось удалить скан. Попробуйте ещё раз."))
         dropping.value = false
         askDrop.value = false
         return

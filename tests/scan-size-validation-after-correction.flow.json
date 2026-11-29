@@ -1,0 +1,28 @@
+{
+  "name": "scan-size-validation-after-correction",
+  "steps": [
+    {"tap": "welcome-continue", "expect": {"screen": "spaces"}},
+    {"tap": "open-scan", "expect": {"screen": "scan"}},
+    {"tap": "scan-pick", "pick": [{"name": "qa-room.png", "width": 640, "height": 480}], "expect": {"node": "photo-0"}},
+    {"tap": "room-hint-toggle", "expect": {"node": "hint-width"}},
+    {"type": "hint-width", "text": "0,5"},
+    {"tap": "scan-send", "expect": {"screen": "scan", "text": "Ширина и длина — от 1 до 30 м."}},
+    {"type": "hint-width", "text": "4,6", "expect": {"text": "Ширина 4,60 м", "notText": "Ширина и длина — от 1 до 30 м."}},
+    {"tap": "room-hint-toggle", "expect": {"text": "Ширина 4,60 м", "notNode": "hint-width", "notText": "Ширина и длина — от 1 до 30 м."}},
+    {"tap": "room-hint-toggle", "expect": {"node": "hint-width"}},
+    {"type": "hint-width", "text": "0.5", "expect": {"notText": "Ширина и длина — от 1 до 30 м."}},
+    {"type": "hint-depth", "text": "31"},
+    {"tap": "scan-send", "expect": {"screen": "scan", "text": "Ширина и длина — от 1 до 30 м."}},
+    {"type": "hint-width", "text": "4.6", "expect": {"text": "Ширина и длина — от 1 до 30 м."}},
+    {"type": "hint-depth", "text": "3,8", "expect": {"notText": "Ширина и длина — от 1 до 30 м."}},
+    {"tap": "room-hint-toggle", "expect": {"text": "4,6 × 3,8 м", "notNode": "hint-depth", "notText": "Ширина и длина — от 1 до 30 м."}},
+    {"tap": "room-hint-toggle", "expect": {"node": "hint-width", "text": "4,6 × 3,8 м"}},
+    {"type": "hint-width", "text": "0.8"},
+    {"tap": "scan-send", "expect": {"screen": "scan", "text": "Ширина и длина — от 1 до 30 м."}},
+    {"tap": "scan-add-gallery", "pick": [{"name": "bad.heic", "text": "not an image"}],
+      "expect": {"text": "bad.heic: формат не подходит, нужен JPEG, PNG или WebP"}},
+    {"type": "hint-width", "text": "4.6", "expect": {"text": "bad.heic: формат не подходит, нужен JPEG, PNG или WebP"}},
+    {"tap": "room-hint-toggle", "expect": {"text": "4,6 × 3,8 м", "notNode": "hint-width"}},
+    {"expect": {"text": "bad.heic: формат не подходит, нужен JPEG, PNG или WebP", "notText": "Ширина и длина — от 1 до 30 м."}}
+  ]
+}
