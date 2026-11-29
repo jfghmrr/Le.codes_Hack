@@ -5,7 +5,7 @@ import { apiBase, deleteScan } from "./api/rust"
 import { openSceneEditor } from "./editor"
 import { proposalToDraft } from "./scene/convert"
 import { roomBounds } from "./scene/geometry"
-import type { Category, ProposalFrame, ScanStatus, SceneDocument, SceneObject } from "./scene/types"
+import type { Category, ProposalFrame, ProposalObservation, ScanStatus, SceneDocument, SceneObject } from "./scene/types"
 import { appendRoomScan, createSpace } from "./server/spaces.server"
 import type { ScanDestination } from "./server/types"
 import { FilterChip, IconButton, PrimaryButton, SecondaryButton, TextField, card, color, label, radius, space } from "./ui"
@@ -74,6 +74,8 @@ export function reviewScreen(input: ReviewInput) {
   const mode = signal<"idle" | "add" | "merge">("idle")
   const wall = signal<number | null>(null)
   const frameAt = signal(0)
+  const placement = signal<ProposalObservation | null>(null)
+  const placementError = signal("")
   const note = signal("")
   const inspectorError = signal("")
   const roomError = signal("")
@@ -173,7 +175,8 @@ export function reviewScreen(input: ReviewInput) {
     const s = scene.value, chosen = selected.value
     const items = observationsIn(frame).map(observation => {
       const owner = ownerOf(s, observation.observation_id)
-      const state: MaskState = owner === null ? "removed" : owner === chosen ? "selected" : "linked"
+      const state: MaskState = owner === null && observation.object_id !== null ? "removed"
+        : (owner !== null && owner === chosen) || placement.value?.observation_id === observation.observation_id ? "selected" : "linked"
       return { observation, state }
     })
     overlay.src = photoOverlay(frame, items)
@@ -185,6 +188,7 @@ export function reviewScreen(input: ReviewInput) {
     const hit = hitObservation(observationsIn(frame), (event.clientX - rect.left) / rect.width, (event.clientY - rect.top) / rect.height)
     const owner = hit ? ownerOf(scene.peek(), hit.observation_id) : null
     if (owner) select(owner)
+    else if (hit?.object_id === null) startPlacement(hit)
     else if (hit) note.value = "Этот предмет удалён из списка"
     else select(null)
   })
@@ -268,6 +272,7 @@ export function reviewScreen(input: ReviewInput) {
   }
   // Only the selected object drags, so a swipe that starts on another object still scrolls the page.
   plan.onTouchStart(event => {
+    if (placement.peek()) return
     const id = selected.peek()
     const point = pointOnPlan(event.clientX, event.clientY)
     const rect = plan.getBoundingClientRect()
@@ -298,7 +303,17 @@ export function reviewScreen(input: ReviewInput) {
   })
   plan.onClick(event => {
     const point = pointOnPlan(event.clientX, event.clientY)
-    if (point) select(hitPlan(scene.peek(), point))
+    if (!point) return
+    const observation = placement.peek()
+    if (!observation) { select(hitPlan(scene.peek(), point)); return }
+    if (objectsOf(scene.peek()).length >= MAX_OBJECTS) { placementError.value = "В комнате уже 40 предметов."; return }
+    const result = addObject(scene.peek(), observation.category, { id: observation.observation_id,
+      confidence: observation.category_confidence, point: { ...point, y: 0 } })
+    if (!result.placed) { placementError.value = "Здесь предмет не помещается. Выберите свободное место на плане."; return }
+    placement.value = null
+    placementError.value = ""
+    commit(result.scene, "Предмет добавлен по снимку. Сверьте категорию и размеры.")
+    select(result.id, true)
   })
 
   const swatch = (fill: string, stroke: string, text: string) => UIRow(
@@ -309,6 +324,10 @@ export function reviewScreen(input: ReviewInput) {
   const planCard = card(
     label("План", 20),
     plan,
+    UIColumn(label(() => placement.value ? `Нажмите на плане, где стоит предмет. Предполагаемая категория — ${categoryNames[placement.value.category].toLowerCase()}.` : "", 14),
+      errorLine(() => placementError.value, "unplaced-error"),
+      SecondaryButton("Отмена", "unplaced-cancel", () => { placement.value = null; placementError.value = "" }),
+    ).style({ display: () => placement.value ? "flex" : "none", gap: space.xs }),
     UIRow(swatch(color.accentSoft, color.accent, "выбран"), swatch(color.surface, color.warning, "оценка"),
       swatch(color.surfaceSecondary, color.textSecondary, "подтверждено")).style({ gap: space.md, flexWrap: "wrap" }),
     label(() => roomKnown() ? "Нажмите на предмет, чтобы выбрать его. Выбранный можно перетащить или двигать стрелками."
@@ -320,6 +339,8 @@ export function reviewScreen(input: ReviewInput) {
   const reveal = (target: UIColumn) => { body?.scrollToElement(target, { align: "start", offset: space.sm }) }
 
   function select(id: string | null, scroll = false) {
+    placement.value = null
+    placementError.value = ""
     selected.value = id
     mode.value = "idle"
     inspectorError.value = ""
@@ -401,7 +422,7 @@ export function reviewScreen(input: ReviewInput) {
     ).style({ gap: space.sm, alignItems: "center" }),
     label(() => { const o = current(); return o ? spreadText(o) : "" }, 13, color.warning)
       .style({ display: () => current() && spreadText(current()!) ? "flex" : "none" }),
-    label("Категория", 13, color.textSecondary),
+    label(() => current()?.category_confidence !== undefined ? "Предполагаемая категория" : "Категория", 13, color.textSecondary),
     label("Модель не уверена в категории. Сверьте предмет со снимком.", 13, color.warning)
       .style({ display: () => checkCategory() ? "flex" : "none" }),
     UIRow(pickableCategories.map(category => FilterChip(categoryNames[category], `cat-${category}`,
@@ -450,6 +471,19 @@ export function reviewScreen(input: ReviewInput) {
       : `${categoryNames[category]} не нашёл свободного места — передвиньте его.`)
     select(result.id, true)
   }
+  function startPlacement(observation: ProposalObservation) {
+    if (!roomKnown(scene.peek())) {
+      problem.value = "Укажите размер комнаты, чтобы поставить предмет на план."
+      reveal(roomCard)
+      return
+    }
+    if (objectsOf(scene.peek()).length >= MAX_OBJECTS) { note.value = "В комнате уже 40 предметов — больше добавить нельзя."; return }
+    select(null)
+    placementError.value = ""
+    placement.value = observation
+    reveal(planCard)
+  }
+  const unplaced = proposal.observations.filter(observation => observation.object_id === null)
   const listCard = card(
     UIRow(label("Предметы", 20).style({ flex: 1 }), label(() => objectsSummary(objectsOf(scene.value).length), 14, color.textSecondary)
       .named("objects-count")).style({ alignItems: "center", gap: space.xs }),
@@ -470,6 +504,24 @@ export function reviewScreen(input: ReviewInput) {
           borderColor: () => selected.value === object.object_id ? color.accent : color.border,
           backgroundColor: () => selected.value === object.object_id ? color.accentSoft : color.surface }))
     }).style({ gap: space.xs }),
+    UIColumn(keyed(
+      () => unplaced.filter(observation => !ownerOf(scene.value, observation.observation_id)).map(observation => observation.observation_id).join(","),
+      () => {
+        const pending = unplaced.filter(observation => !ownerOf(scene.peek(), observation.observation_id))
+        if (!pending.length) return []
+        return [label("Требуют ручного позиционирования", 16),
+          label("Сверьте находки со снимками. Один предмет может быть виден на нескольких кадрах.", 13, color.textSecondary),
+          ...pending.map(observation => {
+            const index = frames.findIndex(frame => frame.frame_id === observation.frame_id)
+            return UIRow(
+              label(`${categoryNames[observation.category]}? · Снимок ${index + 1}`, 14).style({ flex: 1, minWidth: 0 }),
+              SecondaryButton("К снимку", `unplaced-photo-${observation.observation_id}`, () => { showFrame(index); reveal(photoCard) }),
+              SecondaryButton("На план", `unplaced-place-${observation.observation_id}`, () => startPlacement(observation)),
+            ).style({ gap: space.xs, flexWrap: "wrap", alignItems: "center" })
+          })]
+      },
+    )).style({ gap: space.xs }),
+    label("Двери и окна добавляются вручную в редакторе, в разделе «Двери и окна».", 13, color.textSecondary),
     UIColumn(SecondaryButton("Добавить предмет", "add-object", () => { mode.value = "add" }, "plus"))
       .style({ display: () => mode.value === "add" ? "none" : "flex" }),
     UIColumn(

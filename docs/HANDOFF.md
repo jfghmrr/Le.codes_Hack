@@ -1,5 +1,9 @@
 # MoveLogic handoff
 
+## Scan stabilization, 2026-11-29
+
+The scan review now retains unplaced detections for manual positioning. Processing has one cancel entry point with separate server-cancel and background choices. Verified the LeCodes build, five targeted scan/review flows, two unit suites, and 31 Python tests. A local CPU run completed all stages on five MuSHRoom iPhone RGB frames, with one reference and four registered frames. It returned an uncalibrated partial proposal. The production readiness endpoint answered, while its current model configuration and the reported iPhone capture remain unverified.
+
 ## Editor collision repair and drag selection, 2026-11-29
 
 Reproduced permissive partial collision edits and an old drag committing after selection changed. Partial repairs now require improved clearance with no worsening, and a selection change invalidates the gesture. A focused headless controller check verified node restoration, unchanged history after a refused or cancelled drag, route replay, final waypoints, and loop cleanup. Native 3D and touch remain unverified.

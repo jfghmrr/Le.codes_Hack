@@ -93,6 +93,14 @@ export function toApiError(error: unknown): ApiError {
   return new ApiError("INTERNAL", false, 0, error instanceof Error ? error.message : String(error))
 }
 
+/** The LeCodes fetch response has no headers. Use conservative delays for known admission failures. */
+export function scanRetryDelay(error: ApiError): number {
+  if (error.code !== "RATE_LIMIT" || !error.retryable) return 0
+  if (error.message === "scans already in progress") return 10_000
+  if (error.message === "too many uploads in progress") return 2_000
+  return 30_000
+}
+
 const COPY: Record<string, string> = {
   INVALID_INPUT: "Сервер не принял данные. Проверьте их и повторите.",
   UNSUPPORTED_MEDIA: "Не удалось прочитать снимок. Подойдут JPEG, PNG или WebP.",
@@ -320,14 +328,25 @@ function checkFrames(frames: FrameUpload[]) {
 }
 
 /** request_id of the last upload that failed with a retryable error, reused when the same frames are sent again. */
-let pendingUpload: { key: string; request_id: string } | null = null
+let pendingUpload: { frames: FrameUpload[]; hint: string; request_id: string } | null = null
+let activeUpload: Promise<ScanStatus> | null = null
 
 export type FrameUpload = { frame_id: string; file: File; source: "camera" | "gallery" | "ar" }
 export async function submitScan(frames: FrameUpload[], roomHint: ScanCapture["room_hint"] | null): Promise<ScanStatus> {
   checkFrames(frames)
   const room_hint = roomHintOf(roomHint)
-  const key = JSON.stringify([frames.map(frame => [frame.frame_id, frame.source, frame.file.name, frame.file.size]), room_hint ?? null])
-  const request_id = pendingUpload && pendingUpload.key === key ? pendingUpload.request_id : uuidV4()
+  const hint = JSON.stringify(room_hint ?? null)
+  const same = pendingUpload?.hint === hint && pendingUpload.frames.length === frames.length
+    && frames.every((frame, i) => {
+      const previous = pendingUpload?.frames[i]
+      return previous?.frame_id === frame.frame_id && previous.source === frame.source && previous.file === frame.file
+    })
+  if (activeUpload) {
+    if (same) return activeUpload
+    throw new ApiError("RATE_LIMIT", true, 429, "too many uploads in progress")
+  }
+  const request_id = same && pendingUpload ? pendingUpload.request_id : uuidV4()
+  pendingUpload = { frames: [...frames], hint, request_id }
   const capture: ScanCapture = {
     schema_version: 2,
     request_id,
@@ -340,16 +359,19 @@ export async function submitScan(frames: FrameUpload[], roomHint: ScanCapture["r
     for (const frame of frames) data.append("frame", frame.file, frame.frame_id)
     return data
   }
-  try {
-    const { response, base } = await send("POST", `/api/v2/scans${proposalQuery()}`, form, UPLOAD_TIMEOUT_MS, [200, 202])
-    const status = readStatus(response, base)
-    pendingUpload = null
-    return status
-  } catch (error) {
-    const failure = toApiError(error)
-    pendingUpload = failure.retryable ? { key, request_id } : null
-    throw failure
-  }
+  activeUpload = (async () => {
+    try {
+      const { response, base } = await send("POST", `/api/v2/scans${proposalQuery()}`, form, UPLOAD_TIMEOUT_MS, [200, 202])
+      const status = readStatus(response, base)
+      pendingUpload = null
+      return status
+    } catch (error) {
+      const failure = toApiError(error)
+      if (!failure.retryable) pendingUpload = null
+      throw failure
+    } finally { activeUpload = null }
+  })()
+  return activeUpload
 }
 
 export async function getScan(scan_id: string): Promise<ScanStatus> {
@@ -389,18 +411,22 @@ const TERMINAL = new Set(["ready", "failed", "cancelled"])
  * Resolves with the terminal status, or with the last status seen once isCurrent() turns false (it rejects with
  * CANCELLED if no status came before that). A non-retryable error, or the 8th retryable failure in a row, rejects.
  */
-export async function waitForScan(scan_id: string, options: { onUpdate: (status: ScanStatus) => void; isCurrent: () => boolean }): Promise<ScanStatus> {
+export async function waitForScan(scan_id: string, options: { onUpdate: (status: ScanStatus) => void; isCurrent: () => boolean; initial?: ScanStatus }): Promise<ScanStatus> {
   scanPath(scan_id)
-  let last: ScanStatus | null = null
+  let last: ScanStatus | null = options.initial ?? null
+  if (last && TERMINAL.has(last.state)) return last
+  if (last) await sleep(pollDelay(last.poll_after_ms), options.isCurrent)
   let failures = 0
   while (options.isCurrent()) {
     let status: ScanStatus | null = null
+    let throttleDelay = 0
     try {
       status = await getScan(scan_id)
     } catch (error) {
       const failure = toApiError(error)
       failures++
       if (!failure.retryable || failures >= MAX_POLL_FAILURES) throw failure
+      throttleDelay = scanRetryDelay(failure)
     }
     if (status) {
       failures = 0
@@ -409,7 +435,7 @@ export async function waitForScan(scan_id: string, options: { onUpdate: (status:
       options.onUpdate(status)
       if (TERMINAL.has(status.state)) return status
     }
-    await sleep(status ? pollDelay(status.poll_after_ms) : backoffDelay(failures), options.isCurrent)
+    await sleep(status ? pollDelay(status.poll_after_ms) : Math.max(throttleDelay, backoffDelay(failures)), options.isCurrent)
   }
   if (last) return last
   throw new ApiError("CANCELLED", false, 0, "polling stopped before the first status")

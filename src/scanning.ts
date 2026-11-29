@@ -1,13 +1,13 @@
 /** Processing of a scan: upload, the real CV stages from ScanStatus, queue position, elapsed time, stop waiting
  *  (the job keeps running), cancel, and resuming after the app is reopened (the active scan_id is kept on the device). */
-import { ApiError, cancelScan, submitScan, waitForScan, type FrameUpload } from "./api/rust"
+import { ApiError, cancelScan, scanRetryDelay, submitScan, toApiError, waitForScan, type FrameUpload } from "./api/rust"
 import { validateProposal } from "./scene/validate"
 import type { ScanCapture, ScanStage, ScanStatus } from "./scene/types"
 import { describeError, plural, scanFailure } from "./review-copy"
 import { reviewScreen } from "./review"
 import type { ScanDestination } from "./server/types"
 import { keyed } from "./review-ui"
-import { PrimaryButton, ScreenHeader, SecondaryButton, TextButton, card, color, icon, label, space } from "./ui"
+import { PrimaryButton, ScreenHeader, SecondaryButton, card, color, icon, label, space } from "./ui"
 
 const ACTIVE_KEY = "movelogic.scan.active.v2"
 
@@ -76,6 +76,7 @@ export function processingScreen(input: ProcessingInput) {
   const status = signal<ScanStatus | null>(null)
   const errorText = signal("")
   const askCancel = signal(false)
+  const retryAt = signal(0), retryAllowed = signal(true)
   const cancelling = signal(false)
   const startedAt = signal(Date.now())
   const now = signal(Date.now())
@@ -121,11 +122,14 @@ export function processingScreen(input: ProcessingInput) {
   }
 
   const run = async () => {
+    if (!retryAllowed.peek() || Date.now() < retryAt.peek()) return
     const mine = ++generation
     const current = () => alive && mine === generation
     errorText.value = ""
     askCancel.value = false
+    retryAt.value = 0
     try {
+      let initial: ScanStatus | undefined
       if (!scanId) {
         if (input.kind !== "new") return
         phase.value = "upload"
@@ -137,9 +141,10 @@ export function processingScreen(input: ProcessingInput) {
         known.value = true
         if (!current()) return
         adopt(created)
+        initial = created
       }
       phase.value = "wait"
-      const final = await waitForScan(scanId, { isCurrent: current, onUpdate: next => { if (current()) adopt(next) } })
+      const final = await waitForScan(scanId, { isCurrent: current, initial, onUpdate: next => { if (current()) adopt(next) } })
       if (!current()) return
       adopt(final)
       finish(final)
@@ -149,6 +154,18 @@ export function processingScreen(input: ProcessingInput) {
         forgetScan(scanId)
         errorText.value = "Скан не найден: его удалили или срок хранения истёк. Снимите комнату заново."
         phase.value = "failed"
+        return
+      }
+      const failure = toApiError(error)
+      if (failure.code === "RATE_LIMIT") {
+        const delay = scanRetryDelay(failure)
+        now.value = Date.now()
+        retryAt.value = Date.now() + delay
+        retryAllowed.value = failure.retryable
+        errorText.value = !failure.retryable ? "Достигнут лимит сканирований. Снимки останутся на экране съёмки."
+          : failure.message === "scans already in progress" ? "Предыдущее сканирование ещё выполняется. Вернитесь к снимкам, чтобы продолжить его, если оно доступно."
+          : "Сервис занят. Повторить можно после паузы."
+        phase.value = "error"
         return
       }
       errorText.value = input.kind === "new" && !scanId
@@ -179,7 +196,7 @@ export function processingScreen(input: ProcessingInput) {
     }
   }
 
-  const resend = () => { scanId = null; known.value = false; status.value = null; void run() }
+  const resend = () => { retryAllowed.value = true; retryAt.value = 0; scanId = null; known.value = false; status.value = null; void run() }
 
   const spinner = UIRow(icon("loader", color.accent, 26)).style({ width: 26, height: 26 })
   const headline = () => {
@@ -239,25 +256,24 @@ export function processingScreen(input: ProcessingInput) {
   ).style({ gap: space.md })
 
   const waiting = UIColumn(
-    UIColumn(
-      UIColumn(SecondaryButton("Отменить", "processing-cancel", () => { askCancel.value = true }).style({ minHeight: 52 }))
-        .style({ display: () => known.value && !askCancel.value ? "flex" : "none" }),
-      card(
-        label("Остановить обработку? Результат не сохранится.", 15),
-        UIRow(
-          PrimaryButton("Да, отменить", "processing-cancel-yes", () => { void cancel() }).style({ flex: 1 }),
-          SecondaryButton("Нет", "processing-cancel-no", () => { askCancel.value = false }).style({ flex: 1 }),
-        ).style({ gap: space.xs }),
-      ).style({ display: () => askCancel.value ? "flex" : "none" }),
-      TextButton("Прекратить ожидание", "processing-stop", leave),
-    ).style({ gap: space.xs }),
+    UIColumn(SecondaryButton("Отменить", "processing-cancel", () => { askCancel.value = true }).style({ minHeight: 52 }))
+      .style({ display: () => askCancel.value ? "none" : "flex" }),
+    card(
+      label(() => known.value ? "Что сделать с обработкой?" : "Снимки отправляются. Если покинуть экран, загрузка может завершиться в фоне.", 15),
+      UIColumn(PrimaryButton("Отменить обработку", "processing-cancel-yes", () => { void cancel() }, "trash"))
+        .style({ display: () => known.value && !cancelling.value ? "flex" : "none" }),
+      UIColumn(SecondaryButton("Уйти, продолжить в фоне", "processing-stop", leave))
+        .style({ display: () => cancelling.value ? "none" : "flex" }),
+      SecondaryButton("Остаться", "processing-cancel-no", () => { askCancel.value = false }),
+    ).style({ display: () => askCancel.value ? "flex" : "none", gap: space.xs }),
   ).style({ gap: space.sm, display: () => active() ? "flex" : "none" })
 
   const backTitle = input.kind === "new" ? "К снимкам" : "Назад"
   const problem = card(
     label(() => errorText.value, 15, color.error).named("processing-error"),
     UIColumn(PrimaryButton("Повторить", "processing-retry", () => { void run() }, "replace"))
-      .style({ display: () => phase.value === "error" ? "flex" : "none" }),
+      .style({ display: () => phase.value === "error" && retryAllowed.value && now.value >= retryAt.value ? "flex" : "none" }),
+    label(() => retryAt.value > now.value ? `Повтор через ${Math.ceil((retryAt.value - now.value) / 1000)} с` : "", 13, color.textSecondary),
     UIColumn(PrimaryButton("Отправить снова", "processing-resend", resend, "replace"))
       .style({ display: () => phase.value === "failed" && input.kind === "new" ? "flex" : "none" }),
     UIColumn(SecondaryButton("Отменить обработку", "processing-cancel-error", () => { void cancel() }, "trash"))
@@ -280,7 +296,7 @@ export function processingScreen(input: ProcessingInput) {
   ).named("scan-processing").style({ backgroundColor: color.background, pt: "safe-top", pb: "safe-bottom" })
     .onOpen(() => {
       alive = true
-      ticker = setInterval(() => { if (active()) now.value = Date.now() }, 1000)
+      ticker = setInterval(() => { if (active() || retryAt.peek() > now.peek()) now.value = Date.now() }, 1000)
       spin = spinner.animateTo({ transform: ["rotate(0deg)", "rotate(360deg)"], duration: 950, easing: "linear", loop: true })
       if (!started) { started = true; void run() }
       else if (phase.peek() === "wait") void run()

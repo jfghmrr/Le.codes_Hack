@@ -7,7 +7,7 @@ import { ACCESS_CELL, roomAccessibility } from "../src/scene/accessibility"
 import { demoScene } from "../src/scene/demo"
 import { interpretResult, prepareRoute } from "../src/planner"
 import { confirmObjectGeometry, confirmRoomGeometry, moveTo, resize as editorResize, withRoom } from "../src/editor-model"
-import { moveBy as moveReviewObject, resize as resizeReviewObject, setCategory, setRoomName } from "../src/review-model"
+import { addObject as addReviewObject, moveBy as moveReviewObject, resize as resizeReviewObject, setCategory, setRoomName } from "../src/review-model"
 import { layoutCandidates } from "../src/recommendations"
 import { asksForAlternative, newDialogue, readGoal, understand } from "../src/assistant-intent"
 import { sceneView } from "../src/server/scene"
@@ -440,6 +440,17 @@ export function runSceneCases(s: Suite) {
   s.group("proposals", () => proposalCases(s))
   s.group("statuses", () => statusCases(s))
   s.group("geometry", () => geometryCases(s))
+  s.group("manual placement of a photo observation", () => {
+    const scene = demoScene()
+    const observation = { id: "f1-o9", confidence: 0.61, point: { x: 1, y: 0, z: 3 } }
+    const result = addReviewObject(scene, "chair", observation)
+    const object = result.scene.rooms[0].objects.find(item => item.object_id === result.id)
+    s.check("manual placement succeeds at a free point", result.placed)
+    s.equal("keeps observation and tentative geometry", [object?.position, object?.observation_ids, object?.category_confidence, object?.geometry_status],
+      [observation.point, [observation.id], observation.confidence, "prior"])
+    const outside = addReviewObject(scene, "chair", { ...observation, point: { x: -1, y: 0, z: 3 } })
+    s.check("rejects positioning outside the room without mutating the original", !outside.placed && outside.scene === scene)
+  })
   s.group("editor overlap recovery", () => {
     const room = demoScene().rooms[0]
     room.openings = []

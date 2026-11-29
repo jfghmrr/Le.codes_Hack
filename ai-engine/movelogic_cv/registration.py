@@ -283,7 +283,22 @@ def register(features: dict[int, Features], priority: dict[int, float], rng: np.
             if est is not None and est.accepted:
                 pairs[(i, j)] = est
     degree = {i: sum(e.inliers for (a, b), e in pairs.items() if i in (a, b)) for i in indices}
-    reference = max(indices, key=lambda i: (degree[i], priority.get(i, 0.0), -i))
+    neighbors: dict[int, list[int]] = {i: [] for i in indices}
+    for i, j in pairs:
+        neighbors[i].append(j)
+        neighbors[j].append(i)
+    sizes: dict[int, int] = {}
+    for i in indices:
+        if i in sizes:
+            continue
+        component, pending = {i}, [i]
+        while pending:
+            for j in neighbors[pending.pop()]:
+                if j not in component:
+                    component.add(j)
+                    pending.append(j)
+        sizes.update((j, len(component)) for j in component)
+    reference = max(indices, key=lambda i: (sizes[i], degree[i], priority.get(i, 0.0), -i))
     placed: dict[int, tuple[Similarity, PairEstimate | None]] = {reference: (Similarity.identity(), None)}
     while True:  # Prim's maximum spanning tree on inlier counts
         best = None

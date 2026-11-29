@@ -1,5 +1,9 @@
 # MoveLogic architecture
 
+## Scan stabilization, 2026-11-29
+
+The scan client waits for the first scheduled poll after the upload response and coalesces repeated upload attempts for the same frames. Rust quotas still apply. The CPU worker selects a reference from the largest accepted registration component. Detections without reliable in-room placement cross the existing proposal boundary as observations with no object ID.
+
 Contest integration, 2026-11-27. See [LOGIC.md](LOGIC.md) for rules and workflows, [CHANGES.md](CHANGES.md) for verification, [contracts/README.md](../contracts/README.md) for the data contracts.
 
 ## Components

@@ -186,7 +186,10 @@
        "quality": {
         "sharpness": 44.1,
         "brightness": 0.15,
-        "flags": ["dark", "blurry"]
+        "flags": [
+         "dark",
+         "blurry"
+        ]
        },
        "floor": {
         "status": "found",
@@ -425,6 +428,45 @@
         "touches_border"
        ],
        "object_id": "o3"
+      },
+      {
+       "observation_id": "f1-o9",
+       "frame_id": "f1",
+       "category": "chair",
+       "category_confidence": 0.52,
+       "bbox": [
+        0.0,
+        0.5,
+        0.09,
+        0.8
+       ],
+       "mask": {
+        "format": "polygon",
+        "points": [
+         [
+          0.0,
+          0.51
+         ],
+         [
+          0.09,
+          0.5
+         ],
+         [
+          0.09,
+          0.8
+         ],
+         [
+          0.0,
+          0.79
+         ]
+        ],
+        "area_fraction": 0.019
+       },
+       "depth_median_m": 2.0,
+       "flags": [
+        "unplaced"
+       ],
+       "object_id": null
       }
      ],
      "room": {
@@ -666,6 +708,29 @@
    "expect": {
     "screen": "review",
     "text": "Комната восстановлена по 2 снимкам из 2"
+   }
+  },
+  {
+   "client": "phone",
+   "expect": {
+    "node": "unplaced-place-f1-o9",
+    "text": "Требуют ручного позиционирования"
+   }
+  },
+  {
+   "client": "phone",
+   "tap": "unplaced-place-f1-o9",
+   "expect": {
+    "node": "unplaced-cancel",
+    "text": "Нажмите на плане"
+   }
+  },
+  {
+   "client": "phone",
+   "tap": "unplaced-cancel",
+   "expect": {
+    "notNode": "unplaced-cancel",
+    "node": "unplaced-place-f1-o9"
    }
   },
   {

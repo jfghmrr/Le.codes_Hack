@@ -1,5 +1,9 @@
 # Change history
 
+## Scan stabilization, 2026-11-29
+
+Unplaced detections remain visible in review. Registration chooses a reference from the largest connected set. The client avoids redundant scan requests, respects rate-limit cooldowns and distinguishes background processing from cancellation. Verified five targeted flows, two unit suites, 31 Python tests and a five-frame local CPU run.
+
 Times are Moscow time. The LeCodes48 contest stage starts on 2026-11-27 at 20:00; everything before that line is pre-hackathon preparation of the team's own prototype (see [prep/provenance.md](../prep/provenance.md)).
 
 ## 2026-11-29 · Editor collision repair and drag selection

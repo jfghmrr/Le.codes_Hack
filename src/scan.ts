@@ -290,7 +290,15 @@ export function scanScreen(target?: ScanDestination, fromGallery = false) {
     error.value = "error" in checked ? { source: "size", text: checked.error } : null
   }
 
+  let openingProcessing = false
   const send = () => {
+    if (openingProcessing) return
+    const existing = activeScan()
+    if (existing) {
+      resume.value = existing
+      setScanError("Сначала продолжите или удалите незавершённый скан.")
+      return
+    }
     setScanError("")
     notice.value = ""
     const list = photos.peek()
@@ -298,7 +306,9 @@ export function scanScreen(target?: ScanDestination, fromGallery = false) {
     const checked = roomHint()
     if ("error" in checked) { error.value = { source: "size", text: checked.error }; return }
     const frames: FrameUpload[] = list.map((photo, i) => ({ frame_id: `f${i}`, file: photo.file, source: photo.source }))
-    void Router.push(processingScreen({ kind: "new", frames, roomHint: checked.hint, target }))
+    openingProcessing = true
+    void Promise.resolve(Router.push(processingScreen({ kind: "new", frames, roomHint: checked.hint, target })))
+      .catch(() => { openingProcessing = false })
   }
 
   const continueScan = () => {
@@ -451,6 +461,7 @@ export function scanScreen(target?: ScanDestination, fromGallery = false) {
     footer,
   ).named("scan").style({ backgroundColor: color.background, pb: "safe-bottom" })
     .onOpen(() => {
+      openingProcessing = false
       resume.value = activeScan()
       askDrop.value = false
       onResize(device.width)

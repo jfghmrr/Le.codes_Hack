@@ -1,5 +1,5 @@
 /** Unit cases for src/api/rust.ts that need no network: error mapping, copy, base URL, ids, delays, token cache. */
-import { ApiError, apiBase, backoffDelay, createTokenCache, errorFromResponse, errorMessage, expiryMs, normalizeApiBase, pollDelay,
+import { ApiError, apiBase, backoffDelay, createTokenCache, errorFromResponse, errorMessage, expiryMs, normalizeApiBase, pollDelay, scanRetryDelay,
   setApiBaseOverride, toApiError, uuidV4, withAuthRetry } from "../src/api/rust"
 import type { Suite } from "./suite"
 
@@ -68,6 +68,9 @@ export function runErrorCases(s: Suite) {
   s.equal("poll delay, high jitter", pollDelay(4000, () => 1), 4400)
   s.equal("poll delay floor", pollDelay(0, () => 0.5), 500)
   s.equal("poll delay cap", pollDelay(120000, () => 0.5), 60000)
+  s.equal("scan cooldown follows active job quota", scanRetryDelay(new ApiError("RATE_LIMIT", true, 429, "scans already in progress")), 10000)
+  s.equal("unknown rate limiter gets a cooldown", scanRetryDelay(new ApiError("RATE_LIMIT", true, 429)), 30000)
+  s.equal("daily limit is not automatically retried", scanRetryDelay(new ApiError("RATE_LIMIT", false, 429, "daily scan limit reached")), 0)
   s.equal("backoff after the first failure", backoffDelay(1, () => 0.5), 1000)
   s.equal("backoff after the third failure", backoffDelay(3, () => 0.5), 4000)
   s.equal("backoff cap", backoffDelay(6, () => 0.5), 20000)

@@ -1,0 +1,142 @@
+{
+ "name": "scan-processing-actions",
+ "fixtures": {
+  "auth.server.ts#apiToken": {
+   "json": {
+    "ok": true,
+    "result": {
+     "token": "mlt1.eyJ2IjoxfQ.test",
+     "expires_at": 4102444800,
+     "api_base": "https://api.movelogic.test"
+    }
+   }
+  },
+  "*/api/v2/scans": {
+   "status": 202,
+   "json": {
+    "schema_version": 2,
+    "scan_id": "6d0c4a7e-2f1b-4e8a-9c3d-5b7e1a2f9c04",
+    "frames_total": 2,
+    "created_at": "2026-11-27T12:00:00Z",
+    "updated_at": "2026-11-27T12:00:00Z",
+    "error": null,
+    "previews": [],
+    "state": "queued",
+    "stage": null,
+    "queue_position": 0,
+    "poll_after_ms": 30000,
+    "result": null
+   }
+  },
+  "*/api/v2/scans/6d0c4a7e-2f1b-4e8a-9c3d-5b7e1a2f9c04": {
+   "status": 200,
+   "json": {
+    "schema_version": 2,
+    "scan_id": "6d0c4a7e-2f1b-4e8a-9c3d-5b7e1a2f9c04",
+    "frames_total": 2,
+    "created_at": "2026-11-27T12:00:00Z",
+    "updated_at": "2026-11-27T12:00:00Z",
+    "error": null,
+    "previews": [],
+    "state": "queued",
+    "stage": null,
+    "queue_position": 0,
+    "poll_after_ms": 30000,
+    "result": null
+   }
+  },
+  "*/api/v2/scans/6d0c4a7e-2f1b-4e8a-9c3d-5b7e1a2f9c04/cancel": {
+   "json": {
+    "schema_version": 2,
+    "scan_id": "6d0c4a7e-2f1b-4e8a-9c3d-5b7e1a2f9c04",
+    "frames_total": 2,
+    "created_at": "2026-11-27T12:00:00Z",
+    "updated_at": "2026-11-27T12:00:00Z",
+    "error": null,
+    "previews": [],
+    "state": "cancelled",
+    "stage": null,
+    "poll_after_ms": 0,
+    "result": null
+   }
+  }
+ },
+ "steps": [
+  {
+   "tap": "welcome-continue",
+   "expect": {
+    "screen": "spaces"
+   }
+  },
+  {
+   "tap": "open-scan",
+   "expect": {
+    "screen": "scan"
+   }
+  },
+  {
+   "tap": "scan-pick",
+   "pick": [
+    {
+     "name": "room.png",
+     "width": 640,
+     "height": 480
+    }
+   ],
+   "expect": {
+    "text": "1 из 8"
+   }
+  },
+  {
+   "tap": "scan-send",
+   "expect": {
+    "node": "processing-cancel",
+    "notNode": "processing-stop"
+   }
+  },
+  {
+   "tap": "processing-cancel",
+   "expect": {
+    "node": "processing-cancel-yes"
+   }
+  },
+  {
+   "expect": {
+    "node": "processing-stop"
+   }
+  },
+  {
+   "tap": "processing-stop",
+   "expect": {
+    "screen": "scan",
+    "node": "resume-scan"
+   }
+  },
+  {
+   "tap": "resume-scan",
+   "expect": {
+    "node": "processing-cancel"
+   }
+  },
+  {
+   "tap": "processing-cancel",
+   "expect": {
+    "node": "processing-cancel-yes"
+   }
+  },
+  {
+   "tap": "processing-cancel-yes",
+   "expect": {
+    "node": "processing-done",
+    "text": "Обработка отменена"
+   }
+  },
+  {
+   "tap": "processing-done",
+   "expect": {
+    "screen": "scan",
+    "notNode": "resume-scan"
+   }
+  }
+ ]
+}

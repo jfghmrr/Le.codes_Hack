@@ -99,3 +99,20 @@ def test_weak_geometry_is_not_accepted():
     assert not few.accepted
     weak_ratio = PairEstimate(Similarity.identity(), inliers=30, candidates=200, residual_m=0.01, spread_m=1.0)
     assert not weak_ratio.accepted
+
+
+def test_reference_prefers_largest_connected_group(monkeypatch):
+    from movelogic_cv import registration
+
+    frames = {i: object() for i in range(5)}
+    ids = {frame: i for i, frame in frames.items()}
+    support = {(0, 1): 100, (2, 3): 20, (3, 4): 20}
+
+    def estimate(a, b, rng):
+        count = support.get((ids[a], ids[b]))
+        return PairEstimate(Similarity.identity(), count, count, 0.05, 1.0) if count else None
+
+    monkeypatch.setattr(registration, "estimate_pair", estimate)
+    reference, placed = registration.register(frames, {}, np.random.default_rng(0))
+    assert reference == 3
+    assert set(placed) == {2, 3, 4}

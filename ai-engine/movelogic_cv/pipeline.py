@@ -299,9 +299,11 @@ class Reconstructor:
         fused.sort(key=lambda o: (CATEGORY_ORDER[o.category], float(world.apply_xz(o.centre)[0])))
         for n, obj in enumerate(fused):
             oid = f"o{n}"
+            item, item_warnings = _object_json(obj, oid, frame)
+            if not _centre_in_room(item, frame):
+                continue  # keep its original masks as unplaced observations, without invented coordinates
             for m in obj.members:
                 observation_object[m.observation_id] = oid
-            item, item_warnings = _object_json(obj, oid, frame)
             objects_json.append(item)
             warnings.extend(item_warnings)
         warnings.extend(_duplicate_warnings(objects_json, lambda o: o["category"]))
@@ -401,11 +403,11 @@ class Reconstructor:
             "quality": "complete" if complete else "partial",
             "pipeline": {"version": VERSION, "device": self._device(), "models": models, "timings_ms": {}},
             "frames": frames_json,
-            "observations": observations_json[:160],
+            "observations": observations_json,
             "room": {"floor_polygon_xz": polygon, "height_m": round(float(np.clip(height, 1.8, 6.0)), 3),
                      "height_source": height_source, "sides": sides, "geometry_status": room_status,
                      "uncertainty_m": round(0.1 + 0.08 * max(x_size, z_size, 0.0) * k_s, 3) if floor_found else 1.0},
-            "objects": objects_json[:40],
+            "objects": objects_json,
             "calibration": {"scale_method": scale_method if floor_found else "none", "scale_factor": round(scale_factor, 4),
                             "intrinsics_source": "mixed" if len(intrinsics_sources) > 1 else intrinsics_sources.pop(),
                             "reference_frame_id": by_index[reference].frame_id if reference is not None else None},
@@ -437,10 +439,12 @@ class Reconstructor:
         ext_objects, ext_warnings, owner = [], [], {}
         for n, obj in enumerate(fused):
             oid = f"e{n}"
-            for m in obj.members:
-                owner[m.observation_id] = oid
             rule = rule_for(obj.category)
             item, item_warnings = _object_json(obj, oid, frame)
+            if not _centre_in_room(item, frame):
+                continue
+            for m in obj.members:
+                owner[m.observation_id] = oid
             # The extended class map and its size ranges are checked on single photos only (stage E), and these items
             # are often wall-mounted or built in: never claim more than a partial estimate for them.
             if item["geometry_status"] == "estimated":
@@ -515,6 +519,11 @@ class Reconstructor:
         return Similarity(1.0, 0.0, -room.offsets[0], -room.offsets[1]).compose(Similarity(1.0, -room.theta, 0.0, 0.0))
 
 
+def _centre_in_room(item: dict, frame: _Frame) -> bool:
+    x, z = item["position"]["x"], item["position"]["z"]
+    return frame.reference is None or (0 <= x <= frame.size[0] and 0 <= z <= frame.size[1])
+
+
 def _object_json(obj: FusedObject, oid: str, frame: _Frame) -> tuple[dict, list[dict]]:
     """One fused object in the contract world frame, and its object-scoped warnings."""
     k_s, world = frame.scale, frame.world
@@ -544,7 +553,11 @@ def _object_json(obj: FusedObject, oid: str, frame: _Frame) -> tuple[dict, list[
     if obj.status == "prior":
         warnings.append({"code": "object_from_prior", "object_id": oid})
     x, z = centre
-    if not (-0.05 <= x <= frame.size[0] + 0.05 and -0.05 <= z <= frame.size[1] + 0.05):
+    angle = math.radians(yaw)
+    hx = (abs(math.cos(angle)) * width + abs(math.sin(angle)) * depth) / 2
+    hz = (abs(math.sin(angle)) * width + abs(math.cos(angle)) * depth) / 2
+    if frame.reference is not None and (x - hx < -0.05 or z - hz < -0.05
+                                        or x + hx > frame.size[0] + 0.05 or z + hz > frame.size[1] + 0.05):
         warnings.append({"code": "object_outside_room", "object_id": oid})
     return item, warnings
 
@@ -725,6 +738,8 @@ def enforce_references(proposal: dict, max_objects: int = 40, max_observations: 
                 if ("object_id" not in w or w["object_id"] in kept) and ("frame_id" not in w or w["frame_id"] in frame_ids)]
     if not objects and not any(w["code"] == "no_objects" for w in warnings):
         warnings.append({"code": "no_objects"})
+    if "quality" in proposal and any(ob["object_id"] is None for ob in observations):
+        proposal["quality"] = "partial"
     proposal.update(objects=objects, observations=observations, warnings=warnings[:64])
     return proposal
 

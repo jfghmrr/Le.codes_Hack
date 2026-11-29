@@ -312,3 +312,36 @@ def test_mean_wall_angle_wraps_at_quarter_turns():
     # 89 and 1 degrees are 2 degrees apart on the 90-degree circle: the mean is 0, not 45.
     assert min(mean_wall_angle([(d(89), 1.0), (d(1), 1.0)]), d(90) - mean_wall_angle([(d(89), 1.0), (d(1), 1.0)])) < 1e-9
     assert math.isclose(mean_wall_angle([(d(100), 3.0), (d(4), 1.0)]), d(8.5), abs_tol=d(0.1))  # 100 == 10 (mod 90)
+
+
+def test_outlier_position_keeps_mask_as_an_unplaced_observation(monkeypatch):
+    from movelogic_cv import pipeline
+
+    original = pipeline._object_json
+
+    def outside(obj, oid, frame):
+        item, warnings = original(obj, oid, frame)
+        if obj.category == "chair":
+            item["position"]["x"] = -1.0
+        return item, warnings
+
+    monkeypatch.setattr(pipeline, "_object_json", outside)
+    models = FakeModels()
+
+    class Seg:
+        def __call__(self, image):
+            return models.segment(image)
+
+    class Depth:
+        max_depth = 20.0
+
+        def __call__(self, image, size):
+            return models.depth(image, size)
+
+    capture = {"schema_version": 2, "request_id": "3f2b8c1e-5d4a-4c7b-9e21-0a6f4d2c8b17",
+               "frames": [{"frame_id": "f0", "order": 0, "source": "camera", "byte_size": 1}]}
+    result = Reconstructor(Seg(), Depth()).run(capture, [("f0", models.frames[1])])
+    chairs = [entry for entry in result["observations"] if entry["category"] == "chair"]
+    assert chairs and all(entry["object_id"] is None and "unplaced" in entry["flags"] for entry in chairs)
+    assert not any(obj["category"] == "chair" for obj in result["objects"])
+    assert result["quality"] == "partial"

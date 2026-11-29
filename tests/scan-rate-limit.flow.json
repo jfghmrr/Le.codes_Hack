@@ -1,0 +1,16 @@
+{
+  "name": "scan-rate-limit",
+  "fixtures": {
+    "auth.server.ts#apiToken": {"json": {"ok": true, "result": {"token": "mlt1.test.test", "expires_at": 4102444800, "api_base": "https://api.movelogic.test"}}},
+    "*/api/v2/scans": {"status": 429, "json": {"error": {"code": "RATE_LIMIT", "retryable": true, "message": "scans already in progress"}}}
+  },
+  "steps": [
+    {"tap": "welcome-continue", "expect": {"screen": "spaces"}},
+    {"tap": "open-scan", "expect": {"screen": "scan"}},
+    {"tap": "scan-pick", "pick": [{"name": "room.png", "width": 640, "height": 480}], "expect": {"text": "1 из 8"}},
+    {"tap": "scan-send", "expect": {"screen": "scan-processing", "text": "Предыдущее сканирование ещё выполняется", "notNode": "processing-retry"}},
+    {"clock": "+11s"},
+    {"expect": {"node": "processing-retry"}},
+    {"tap": "processing-leave", "expect": {"screen": "scan", "text": "1 из 8"}}
+  ]
+}

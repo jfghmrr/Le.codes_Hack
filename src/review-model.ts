@@ -99,7 +99,9 @@ function freeSpot(object: SceneObject, others: SceneObject[], room: SceneRoom): 
 }
 
 /** A real item the CV missed, added by the person with a typical size (status "prior" until edited). */
-export function addObject(scene: SceneDocument, category: Category): { scene: SceneDocument; id: string; placed: boolean } {
+export function addObject(scene: SceneDocument, category: Category,
+  observation?: { id: string; confidence: number; point: SceneObject["position"] },
+): { scene: SceneDocument; id: string; placed: boolean } {
   const room = roomOf(scene)
   const bounds = roomBounds(room)
   const dimensions = typicalSize[category]
@@ -108,7 +110,14 @@ export function addObject(scene: SceneDocument, category: Category): { scene: Sc
     object_id: id, category, name: categoryNames[category],
     position: { x: cm(bounds.min_x + bounds.width / 2), y: 0, z: cm(bounds.min_z + bounds.depth / 2) }, yaw_deg: 0,
     dimensions, footprint_xz: footprintFor(dimensions), mobility: "movable", physical_kind: "existing",
-    observation_ids: [], geometry_status: "prior",
+    observation_ids: observation ? [observation.id] : [], geometry_status: "prior",
+    ...(observation ? { category_confidence: observation.confidence } : {}),
+  }
+  if (observation) {
+    const placed = { ...object, position: observation.point }
+    return fits(placed, room.objects, room)
+      ? { scene: withObjects(scene, objects => [...objects, placed]), id, placed: true }
+      : { scene, id, placed: false }
   }
   const spot = freeSpot(object, room.objects, room)
   const placed = spot ? { ...object, position: { ...object.position, ...spot } } : object

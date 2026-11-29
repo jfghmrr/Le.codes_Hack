@@ -1,5 +1,9 @@
 # MoveLogic logic, rules and invariants
 
+## Scan stabilization, 2026-11-29
+
+Unplaced detections can be positioned manually on the review plan. Their category and geometry are provisional and the chosen footprint must fit the room. The processing cancel menu offers server cancellation or leaving the scan to resume later. Retryable scan limits have a cooldown, and the daily limit remains non-retryable.
+
 Companion to [ARCHITECTURE.md](ARCHITECTURE.md). Data shapes and conventions are defined in [contracts/README.md](../contracts/README.md).
 
 ## Main scenario
