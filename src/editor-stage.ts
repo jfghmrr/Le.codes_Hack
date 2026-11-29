@@ -60,6 +60,7 @@ export class Stage {
   private suppressClick = false
   private dragging: { object: SceneObject } | null = null
   private ignoreGesture = false
+  private readonly poses = new Map<string, Pose>()
 
   constructor(private readonly handlers: StageHandlers, wide: boolean) {
     this.scene = new Scene({ skybox: color.sceneBackground, environmentIntensity: 17000, antialias: 2 })
@@ -202,8 +203,9 @@ export class Stage {
       view.object = object
       if (view.key !== key) { this.rebuild(view, object); view.key = key }
       if (this.dragging?.object.object_id !== object.object_id) {
-        view.root.position = [object.position.x, 0, object.position.z]
-        view.root.eulerAngles = [0, object.yaw_deg, 0]
+        const pose = this.poses.get(object.object_id)
+        view.root.position = [pose ? pose.x : object.position.x, 0, pose ? pose.z : object.position.z]
+        view.root.eulerAngles = [0, pose ? pose.yaw_deg : object.yaw_deg, 0]
       }
       view.root.visible = state.visible
       view.shape.raycast = state.visible
@@ -219,6 +221,7 @@ export class Stage {
 
   /** Direct pose for playback; the next `sync` restores the model's pose. */
   setPose(id: string, pose: Pose) {
+    this.poses.set(id, pose)
     const view = this.views.get(id)
     if (!view) return
     view.root.position = [pose.x, 0, pose.z]
@@ -246,6 +249,11 @@ export class Stage {
   clearRoute() {
     this.guide?.destroy()
     this.guide = null
+  }
+
+  /** Playback poses survive `sync` until cleared; the caller re-syncs afterwards. */
+  clearPoses() {
+    this.poses.clear()
   }
 
   // ---- Camera --------------------------------------------------------------------------------------------------

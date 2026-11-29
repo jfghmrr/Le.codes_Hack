@@ -1,3 +1,4 @@
+import { acceptWording, wordingField } from "./assistant-verify"
 import { repeatsPlan } from "./assistant-intent"
 import { addFromCatalog, angularDifference, formatNumber, moveTo, placementIssue, removeObject, rotateBy, sameScene, summarizeChanges, withRoom } from "./editor-model"
 import { explainFacts, newDialogue, understand, type Dialogue, type Goal, type Intent, type PlanIntent } from "./assistant-intent"
@@ -7,7 +8,7 @@ import { openingSpan, pointOnWall } from "./room"
 import { roomAccessibility } from "./scene/accessibility"
 import { geometryUsable, placeFootprint, polygonArea, roomBounds, signedDistance } from "./scene/geometry"
 import type { PointXZ, SceneDocument } from "./scene/types"
-import { assistantAvailable, classifyLayoutRequest } from "./server/assistant.server"
+import { assistantAvailable, classifyLayoutRequest, explainResult } from "./server/assistant.server"
 import { openSceneEditor, type EditorInput } from "./editor"
 import { roomOpeningsScreen } from "./room-openings"
 import { findCatalogItem } from "./catalog"
@@ -247,6 +248,7 @@ export function recommendationsScreen(original: SceneDocument, initial: SceneDoc
       }, 35)
     }
     messages.value = memory.messages
+    return message
   }
 
   const updateScene = (next: SceneDocument, applied = false) => {
@@ -306,6 +308,48 @@ export function recommendationsScreen(original: SceneDocument, initial: SceneDoc
     }, action.kind))
   }
 
+  /**
+   * Optional natural wording of an already verified deterministic reply. Returns `draft` when the model is off,
+   * unavailable, answers badly, or the scene/request changed meanwhile. Only verified facts are sent.
+   */
+  async function naturalText(id: number, question: string, draft: string, fresh: boolean, blocking = true): Promise<string> {
+    if (!useModel.peek()) return draft
+    const facts = memory.lastFacts
+    const names = (ids: string[] = []) => room.objects.filter(item => ids.includes(item.object_id)).map(item => item.name)
+    const payload = JSON.stringify({
+      sceneRevision: revision,
+      factsAreCurrent: fresh && !!facts && facts.revision === revision,
+      lastResult: facts ? { goal: facts.goal, outcome: facts.outcome, reason: facts.reason, objects: names(facts.ids), canRetry: facts.retry } : null,
+      protectedObjects: names(protectedIds.peek()),
+      roomObjects: room.objects.slice(0, 24).map(item => item.name),
+      shownVariants: results().length,
+      recentMessages: messages.peek().slice(-6).map(item => ({ role: item.role, text: item.text.slice(0, 160) })),
+    })
+    const startedRevision = revision
+    if (blocking) {
+      busy.value = true
+      phase.value = "Формулируем ответ…"
+    }
+    try {
+      const answer = await explainResult(question, payload, draft)
+      if (id !== generation) return draft
+      const wording = acceptWording(wordingField(answer), {
+        draft, routeFound: !!facts && facts.outcome === "found", names: room.objects.map(item => item.name),
+        facts: facts?.reason ?? "", protectedNames: names(protectedIds.peek()), variantCount: results().length,
+        startedRevision, currentRevision: revision,
+      })
+      if (!wording) return draft
+      // The verified reason always stays in the reply as written by the planner code.
+      const reason = facts?.reason
+      return reason && !wording.includes(reason.replace(/\.$/, "")) && draft.includes(reason.replace(/\.$/, ""))
+        ? `${wording}\n\nПричина по расчёту: ${reason}` : wording
+    } catch {
+      return draft
+    } finally {
+      if (blocking && id === generation) busy.value = false
+    }
+  }
+
   async function seek(text: string, repeat = false) {
     if (opening || busy.peek() || !text) return
     const id = ++generation
@@ -348,9 +392,14 @@ export function recommendationsScreen(original: SceneDocument, initial: SceneDoc
       }
     }
     if (intent.kind === "reply") {
-      speak("assistant", intent.topic === "keep" && parsed.keep.length
+      const base = intent.topic === "keep" && parsed.keep.length
         ? `Оставлю на месте: ${room.objects.filter(object => parsed.keep.includes(object.object_id)).map(object => object.name).join(", ")}.`
-        : failureNote ? `${failureNote} ${intent.text}` : intent.text, intent.topic === "unsupported" ? toolAction("Открыть редактор") : [])
+        : failureNote ? `${failureNote} ${intent.text}` : intent.text
+      // A clarifying question the model could not classify is rephrased in context; failures keep the single deterministic reply.
+      const rephrase = intent.topic === "unknown" && !failureNote && useModel.peek()
+      const finalText = rephrase ? await naturalText(id, text, base, true) : base
+      if (id !== generation) return
+      speak("assistant", finalText, intent.topic === "unsupported" ? toolAction("Открыть редактор") : [])
       return
     }
     if (intent.kind === "explain") {
@@ -358,7 +407,9 @@ export function recommendationsScreen(original: SceneDocument, initial: SceneDoc
       const facts = memory.lastFacts
       const sameProtection = !facts || JSON.stringify(facts.protectedIds ?? []) === JSON.stringify(protectedIds.peek())
       const answer = explainFacts(facts, sameProtection ? revision : -1, intent.topic, room)
-      speak("assistant", answer.text, answer.retry && (facts?.query || previousQuery) ? [{ kind: "retry", query: facts?.query || previousQuery }] : [])
+      const actions: ChatAction[] = answer.retry && (facts?.query || previousQuery) ? [{ kind: "retry", query: facts?.query || previousQuery }] : []
+      const worded = await naturalText(id, text, answer.text, sameProtection)
+      if (id === generation) speak("assistant", worded, actions)
       return
     }
     if (intent.kind === "view") {
@@ -445,7 +496,10 @@ export function recommendationsScreen(original: SceneDocument, initial: SceneDoc
         ? { kind: "retry" as const, query: "К стене", title: "Проверить место у стены" } : null
       const said = placementFailure && fallback ? `${placementFailure.replace(/\.$/, "")}. Хотите проверить место у стены?` : message
       note("refused", placementFailure || message)
-      speak("assistant", said,
+      // Discussing alternatives: the model may rephrase the verified reply; buttons stay deterministic.
+      const spoken = alternative || repeatsPlan(text) ? await naturalText(id, text, said, true) : said
+      if (id !== generation) return
+      speak("assistant", spoken,
         fallback ? [fallback, ...toolAction("Открыть редактор")] : toolAction("Открыть редактор"))
       return
     }
@@ -472,10 +526,21 @@ export function recommendationsScreen(original: SceneDocument, initial: SceneDoc
     for (const item of cards) shown.add(item.key)
     if (verified.length) {
       note("found")
-      speak("assistant", goal === "center" && (verified[0].benefit ?? 0) <= 0
+      const reply = speak("assistant", goal === "center" && (verified[0].benefit ?? 0) <= 0
         ? "Эти перестановки освобождают центр, но по оценке не увеличивают связную зону для прохода."
         : goal === "center" ? "Первый вариант даёт наибольший прирост связной зоны для прохода среди проверенных."
           : "Нашёл, куда можно поставить мебель. Откройте карточку, чтобы посмотреть план и маршрут.", [], cards)
+      if (useModel.peek() && cards.length) {
+        void naturalText(id, text, reply.text, true, false).then(worded => {
+          const visible = proposals.peek()
+          if (id !== generation || visible?.reply !== reply || worded === reply.text) return
+          const updated = { ...reply, text: worded }
+          if (pendingScroll === reply) pendingScroll = updated
+          proposals.value = { ...visible, reply: updated }
+          memory.messages = messages.peek().map(message => message === reply ? updated : message)
+          messages.value = memory.messages
+        })
+      }
     } else {
       const issue = failures.find(item => item.status === "error" || item.status === "invalid_response")
         ?? failures.find(item => item.status === "search_budget_exhausted") ?? failures.find(item => item.problem) ?? failures[0]

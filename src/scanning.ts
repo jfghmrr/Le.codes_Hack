@@ -82,6 +82,7 @@ export function processingScreen(input: ProcessingInput) {
   const now = signal(Date.now())
   const known = signal(scanId !== null)
   let generation = 0
+  let submitting = false
   let alive = false, started = false
   let ticker: number | undefined
   let spin: { cancel(): void } | undefined
@@ -122,7 +123,7 @@ export function processingScreen(input: ProcessingInput) {
   }
 
   const run = async () => {
-    if (!retryAllowed.peek() || Date.now() < retryAt.peek()) return
+    if (submitting || !retryAllowed.peek() || Date.now() < retryAt.peek()) return
     const mine = ++generation
     const current = () => alive && mine === generation
     errorText.value = ""
@@ -134,7 +135,9 @@ export function processingScreen(input: ProcessingInput) {
         if (input.kind !== "new") return
         phase.value = "upload"
         startedAt.value = Date.now()
-        const created = await submitScan(input.frames, input.roomHint)
+        submitting = true
+        let created: ScanStatus
+        try { created = await submitScan(input.frames, input.roomHint) } finally { submitting = false }
         // The job exists even if the person left meanwhile: keep it so the scan screen can offer to resume it.
         rememberScan(created, input.target)
         scanId = created.scan_id
@@ -273,7 +276,8 @@ export function processingScreen(input: ProcessingInput) {
     label(() => errorText.value, 15, color.error).named("processing-error"),
     UIColumn(PrimaryButton("Повторить", "processing-retry", () => { void run() }, "replace"))
       .style({ display: () => phase.value === "error" && retryAllowed.value && now.value >= retryAt.value ? "flex" : "none" }),
-    label(() => retryAt.value > now.value ? `Повтор через ${Math.ceil((retryAt.value - now.value) / 1000)} с` : "", 13, color.textSecondary),
+    label(() => retryAt.value > now.value ? `Фотографии и размеры сохранены. Повтор через ${Math.ceil((retryAt.value - now.value) / 1000)} с` : "",
+      13, color.textSecondary).named("processing-cooldown"),
     UIColumn(PrimaryButton("Отправить снова", "processing-resend", resend, "replace"))
       .style({ display: () => phase.value === "failed" && input.kind === "new" ? "flex" : "none" }),
     UIColumn(SecondaryButton("Отменить обработку", "processing-cancel-error", () => { void cancel() }, "trash"))

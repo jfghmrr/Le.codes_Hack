@@ -1,5 +1,9 @@
 # MoveLogic logic, rules and invariants
 
+## Assistant and shared previews, 2026-11-29
+
+The assistant starts from the most recently edited saved variant in a selected space. It reads the source capture belonging to that variant and checks the saved revision before applying a suggestion. Optional rewording updates the existing reply in place after route cards appear and discards a stale response.
+
 ## Scan stabilization, 2026-11-29
 
 Unplaced detections can be positioned manually on the review plan. Their category and geometry are provisional and the chosen footprint must fit the room. The processing cancel menu offers server cancellation or leaving the scan to resume later. Retryable scan limits have a cooldown, and the daily limit remains non-retryable.

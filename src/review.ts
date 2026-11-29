@@ -48,7 +48,7 @@ function spreadText(object: SceneObject): string {
   return parts.length ? `Погрешность: ${parts.join(", ")}` : ""
 }
 
-const poseNames = { reference: "опорный снимок", registered: "совмещён с остальными", unregistered: "не совмещён с остальными" }
+const poseNames = { reference: "опорный снимок", registered: "совмещён с остальными", unregistered: "не удалось определить положение относительно остальных, некоторые предметы могут отсутствовать на плане" }
 const flagNames: Record<string, string> = {
   blurry: "размыт", dark: "тёмный", overexposed: "пересвечен", duplicate: "повторяет другой", low_texture: "мало деталей", no_floor: "пол не виден",
 }
@@ -159,6 +159,7 @@ export function reviewScreen(input: ReviewInput) {
   const showFrame = (index: number) => {
     if (index < 0 || index >= frames.length || index === frameAt.peek()) return
     frameAt.value = index
+    revealThumb(index)
     const source = sourceOf(frames[index])
     photoState.value = source ? "loading" : "missing"
     photo.src = source ?? blank
@@ -196,28 +197,44 @@ export function reviewScreen(input: ReviewInput) {
   const photoCaption = () => photoState.value === "missing" ? "Снимок недоступен на устройстве — показаны только контуры"
     : photoState.value === "mismatch" ? "Снимок повёрнут иначе, чем при обработке, — контуры скрыты" : frameText(frames[frameAt.value])
 
+  // Equal 68×52 tiles with a fixed 2px frame (transparent when idle) so nothing shifts; the active one is
+  // outlined in the accent colour and slightly raised in opacity contrast against dimmed neighbours.
   const thumbs = frames.map((frame, i) => UIButton(
-    UIImage(sourceOf(frame) ?? blank).style({ width: 72, height: 54, borderRadius: 8, objectFit: "cover", backgroundColor: color.sceneBackground }),
-    label(`${i + 1}`, 12, color.surface).style({ position: "absolute", left: 6, bottom: 4, fontWeight: "700",
+    UIImage(sourceOf(frame) ?? blank).style({ width: 64, height: 48, borderRadius: 6, objectFit: "cover", backgroundColor: color.sceneBackground }),
+    label(`${i + 1}`, 12, color.surface).style({ position: "absolute", left: 6, bottom: 6, fontWeight: "700",
       backgroundColor: frameHasIssue(frame) ? color.warning : color.cameraBackground, px: 5, borderRadius: 4 }),
-  ).named(`frame-${i}`).onClick(() => showFrame(i)).style({ position: "relative", padding: 2, borderRadius: radius.control,
-    borderWidth: 2, borderColor: () => frameAt.value === i ? color.accent : color.surface, minWidth: 44, minHeight: 44 }))
+  ).named(`frame-${i}`).onClick(() => showFrame(i)).style({ position: "relative", width: 72, height: 56, flexShrink: 0,
+    borderRadius: radius.control, borderWidth: 2, borderColor: () => frameAt.value === i ? color.accent : "transparent",
+    opacity: () => frameAt.value === i ? 1 : 0.7, $pressed: { opacity: 0.85 } }))
+  const thumbStrip = UIScrollable(UIRow(thumbs).style({ gap: space.xs, alignItems: "center" }))
+    .style({ scrollDirection: "horizontal", flex: 1, showScrollbar: false, height: 60 })
+  const revealThumb = (index: number) => { thumbStrip.scrollToElement(thumbs[index], { align: "center" }) }
 
   const photoCard = card(
     UIRow(label("Снимки", 20).style({ flex: 1 }),
       label(() => `${frameAt.value + 1} из ${frames.length}`, 14, color.textSecondary).named("frame-counter")).style({ alignItems: "center" }),
-    UIColumn(photo, overlay).style({
-      width: "100%", position: "relative", overflow: "hidden", borderRadius: radius.control, backgroundColor: color.sceneBackground,
-      aspectRatio: () => frames[frameAt.value].width / frames[frameAt.value].height,
+    // A stable stage (45% of the screen height); the photo box inside keeps its aspect and fits it, so the photo,
+    // the outlines and the tap area always share one rectangle.
+    UIColumn(
+      UIColumn(photo, overlay).style({
+        position: "relative", overflow: "hidden", alignSelf: "center",
+        aspectRatio: () => frames[frameAt.value].width / frames[frameAt.value].height,
+        width: () => frames[frameAt.value].width >= frames[frameAt.value].height ? "100%" : undefined,
+        height: () => frames[frameAt.value].width >= frames[frameAt.value].height ? undefined : "100%",
+        maxWidth: "100%",
+      }),
+    ).style({
+      width: "100%", height: "45vh", maxHeight: 460, justifyContent: "center", overflow: "hidden",
+      borderRadius: radius.control, backgroundColor: color.sceneBackground,
     }),
     label(photoCaption, 13, () => photoState.value === "ready" || photoState.value === "loading" ? color.textSecondary : color.warning)
       .named("frame-caption"),
     UIRow(
       UIColumn(IconButton("Предыдущий снимок", "left", "frame-prev", () => showFrame(frameAt.peek() - 1)))
-        .style({ display: () => frameAt.value > 0 ? "flex" : "none" }),
-      UIScrollable(UIRow(thumbs).style({ gap: space.xs })).style({ scrollDirection: "horizontal", flex: 1, showScrollbar: false }),
+        .style({ opacity: () => frameAt.value > 0 ? 1 : 0.3 }),
+      thumbStrip,
       UIColumn(IconButton("Следующий снимок", "right", "frame-next", () => showFrame(frameAt.peek() + 1)))
-        .style({ display: () => frameAt.value < frames.length - 1 ? "flex" : "none" }),
+        .style({ opacity: () => frameAt.value < frames.length - 1 ? 1 : 0.3 }),
     ).style({ gap: space.xs, alignItems: "center", display: frames.length > 1 ? "flex" : "none" }),
     label("Нажмите на контур, чтобы выбрать предмет.", 13, color.textSecondary),
   )
@@ -789,7 +806,7 @@ export function reviewScreen(input: ReviewInput) {
     warningCards,
     UIColumn(leftColumn, rightColumn).style({ gap: space.md, alignItems: "flex-start", justifyContent: "space-between",
       flexDirection: () => wide.value ? "row" : "column" }),
-  ).style({ width: "100%", maxWidth: 1120, alignSelf: "center", padding: space.md, gap: space.md, pb: space.section })).style({ flex: 1 })
+  ).style({ width: "100%", maxWidth: 1120, alignSelf: "center", padding: space.md, gap: space.md, pb: space.md })).style({ flex: 1, flexGrow: 1, flexShrink: 1, minHeight: 0 })
 
   const header = UIColumn(UIRow(
     IconButton("Назад", "left", "review-back", () => Router.pop()),

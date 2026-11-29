@@ -1,5 +1,9 @@
 # Change history
 
+## Assistant and shared previews, 2026-11-29
+
+Integrated the latest LeCodes work. Fixed assistant variant selection, kept optional wording from blocking ready route cards, and reused editor furniture meshes in the thumbnail projection. New thumbnails include stored room height, openings and piece geometry. Old thumbnails can be reconstructed in batches from stored scenes.
+
 ## Scan stabilization, 2026-11-29
 
 Unplaced detections remain visible in review. Registration chooses a reference from the largest connected set. The client avoids redundant scan requests, respects rate-limit cooldowns and distinguishes background processing from cancellation. Verified five targeted flows, two unit suites, 31 Python tests and a five-frame local CPU run.

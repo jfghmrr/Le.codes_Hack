@@ -1,5 +1,9 @@
 # MoveLogic handoff
 
+## Assistant and shared previews, 2026-11-29
+
+The Git and LeCodes changes are integrated. Both assistant entry points select the most recently edited variant. Optional model wording leaves route cards immediately actionable. Isometric gallery and space thumbnails use the editor furniture parts and stored transforms. The saved variant refreshes the private thumbnail, and old publications continue using their immutable published snapshots. Thumbnail and assistant checks used LeCodes headless and a local database. Production model identity, permanent CPU host, the hosted test account and the physical iPhone remain unverified.
+
 ## Scan stabilization, 2026-11-29
 
 The scan review now retains unplaced detections for manual positioning. Processing has one cancel entry point with separate server-cancel and background choices. Verified the LeCodes build, five targeted scan/review flows, two unit suites, and 31 Python tests. A local CPU run completed all stages on five MuSHRoom iPhone RGB frames, with one reference and four registered frames. It returned an uncalibrated partial proposal. The production readiness endpoint answered, while its current model configuration and the reported iPhone capture remain unverified.

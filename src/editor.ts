@@ -747,6 +747,8 @@ class Editor implements EditorController {
       this.route = null
     }
     this.stage.clearRoute()
+    this.stage.clearPoses()
+    this.resync()
     if (this.mode.value === "plan") {
       this.mode.value = "edit"
       if (notify) this.notice.value = { text: "Можно продолжать правку", tone: "info" }

@@ -510,7 +510,10 @@ export const HeaderIconButton = (title: string, glyph: IconName, id: string, act
     .onLongPress(() => toast(title))
 
 export const TabHeader = (title: string, glyph: IconName, id: string, action: () => void) =>
-  UIColumn(UIRow(heading(title).style({ flex: 1, flexShrink: 1 }),
+  UIColumn(UIRow(
+    UIRow(heading(title).style({ flexShrink: 1 }))
+      .style({ px: 18, py: 6, borderRadius: 999, backgroundColor: color.accentSoft, flexShrink: 1, minWidth: 0, alignItems: "center" }),
+    UISpacer(),
     UIButton(icon(glyph, ink, 36)).named(id).onClick(action)
       .style({ width: 44, height: 48, alignItems: "center", justifyContent: "center", $pressed: { opacity: 0.6 } }),
   ).style({ width: "100%", maxWidth: 960, px: 24, alignSelf: "center", alignItems: "center", justifyContent: "space-between", height: 68 }))

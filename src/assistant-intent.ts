@@ -122,7 +122,7 @@ export function readGoal(text: string): Goal | null {
   if (/окн|подокон|место для работы|рабоч(?:ее|ую) (?:место|зону)|рабоч(?:ий|его) стол/.test(query)) return "window"
   if (/проход|двер|вход|выход|коридор/.test(query)) return "passage"
   if (/стен/.test(query)) return "wall"
-  if (/центр|больше мест|простор|освободи|свободн.*простран|раздвин|уют|улучш|расстанов|расстав/.test(query)) return "center"
+  if (/центр|больше мест|простор|освободи|свободн.*простран|раздвин|расстанов|расстав/.test(query)) return "center"
   return null
 }
 
@@ -140,6 +140,7 @@ export const asksForAlternative = (text: string) => {
     || /^(?:покажи|предложи|дай|давай)(?:\s+мне)?\s+(?:друг(?:ой|ую|ие)|еще(?: один| одну)?)[.!?\s]*$/.test(query)
     || /не нравится\s+(?:(?:первый|второй|третий|этот|данный|такой)\s+)?вариант/.test(query)
 }
+const vagueWish = /уютн|красив|(?:хочу|хотелось бы)\s+что-?(?:нибудь|то)\s+(?:измен|поменя)|не нравится\s+(?:моя\s+|наша\s+|эта\s+)?комнат|улучшить интерьер|как улучшить|что\s+(?:ты\s+)?(?:можешь|можно)\s+посоветовать|посоветуй/
 const action = /перестав|перемест|передвин|подвин|сдвин|постав|поверн|разверн|поменя|двиг/
 const reply = (topic: Extract<Intent, { kind: "reply" }>["topic"], text: string): Intent => ({ kind: "reply", topic, text })
 
@@ -153,6 +154,10 @@ function readIntent(query: string, room: SceneRoom, memory: Dialogue, selected?:
   const viewing = query.match(viewVariant)
   if (viewing) return { kind: "view", index: variantNumber[viewing[1]] }
   if (repeatPlan.test(query) && memory.plan) return { ...memory.plan, alternative: false }
+  // Vague wishes ("cosier", "what do you advise") are not a goal: ask what exactly to change, no calculation.
+  if (vagueWish.test(query) && !action.test(query) && !mentions(query, room).known &&
+    !/окн|стен|двер|проход|центр|простор|освободи|влево|вправо/.test(query))
+    return { kind: "question", text: "Что именно хотите изменить? Я могу освободить центр комнаты, расчистить проход к двери или доступ к окну, либо переставить конкретный предмет, например «переставь стол к окну»." }
   if (/^[а-яa-z]+[.!?]*$/.test(query) && !mentions(query, room).known &&
     !/окн|стен|центр|проход|простор|расстанов|влево|вправо|левее|правее|назад|вперед|полметра/.test(query))
     return reply("invalid", "Не удалось разобрать сообщение. Напишите, о каком предмете или части комнаты идёт речь.")
@@ -168,7 +173,9 @@ function readIntent(query: string, room: SceneRoom, memory: Dialogue, selected?:
     : "Какой предмет в комнате вы хотите переместить?" })
 
   const clauses = query.split(/(?:\s+и|[,;])\s+(?=(?:освободи|переставь|передвинь|поставь|поверни|добавь|удали|убери)\s)/)
-  if (clauses.length > 1) return { kind: "question", text: "Вижу несколько действий. С какого начнём?" }
+  const wishThenAction = clauses.length === 2 && vagueWish.test(clauses[0]) &&
+    !action.test(clauses[0]) && !readGoal(clauses[0])
+  if (clauses.length > 1 && !wishThenAction) return { kind: "question", text: "Вижу несколько действий. С какого начнём?" }
   const info = (topic: Extract<Intent, { kind: "info" }>["topic"], width?: number): Intent => ({ kind: "info", topic, ids, ...(width !== undefined ? { width } : {}) })
   if (/сколько[^?]*(?:свобод|мест)|свободн[^?]*площ/.test(query)) return info("free")
   if (/площад|квадратных метр/.test(query)) return info("area")

@@ -166,7 +166,14 @@ export function spacesPage() {
     }, 300)
   })
   const refresh = () => list.reload(true)
-  const open = (summary: SpaceSummary) => UIPager.push(spaceDetailScreen(summary.space_id, summary.title, () => { void refresh() }))
+  let openedAt = 0
+  const open = (summary: SpaceSummary) => {
+    // Ignore a second tap while the detail screen is still opening.
+    const now = Date.now()
+    if (now - openedAt < 700) return
+    openedAt = now
+    return UIPager.push(spaceDetailScreen(summary.space_id, summary.title, () => { void refresh() }))
+  }
   const hasItems = () => list.items.value.length > 0
   const openAssistant = () => { void Router.push(assistantHome()) }
   const openOffline = () => {
@@ -316,15 +323,19 @@ export function spaceDetailScreen(spaceId: string, initialTitle: string, changed
     }
   }
 
+  let opening = false
   const edit = async (variant: VariantSummary | null) => {
     const value = detail.peek()
-    if (!value) return
+    if (!value || opening) return
+    opening = true
     try {
       const capture = variant?.capture_id ? await getRoomScan(spaceId, variant.capture_id, true) : null
       await openSceneEditor({ space_id: spaceId, capture_id: capture?.capture_id,
         title: capture?.title ?? title.peek(), source: capture?.scene ?? value.source, variant, read_only: false })
     } catch (failure) {
       toast(describeError(failure, "Не удалось открыть редактор."))
+    } finally {
+      opening = false
     }
   }
 
@@ -350,17 +361,22 @@ export function spaceDetailScreen(spaceId: string, initialTitle: string, changed
     dialog.show()
   }
 
+  let removing = false
   const remove = async () => {
-    const sure = await confirmSheet({ id: "delete-space", title: "Удалить пространство?",
-      message: "Исходная сцена и все варианты удалятся. Это нельзя отменить.", confirm: "Удалить", destructive: true })
-    if (!sure) return
+    if (removing) return
+    removing = true
     try {
+      const sure = await confirmSheet({ id: "delete-space", title: "Удалить пространство?",
+        message: "Исходная сцена и все варианты удалятся. Это нельзя отменить.", confirm: "Удалить", destructive: true })
+      if (!sure) return
       await deleteSpace(spaceId)
       toast("Пространство удалено")
       changed()
       goBack()
     } catch (failure) {
       toast(describeError(failure, "Не удалось удалить пространство."))
+    } finally {
+      removing = false
     }
   }
 

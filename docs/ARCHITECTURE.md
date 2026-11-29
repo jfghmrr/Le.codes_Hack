@@ -1,5 +1,9 @@
 # MoveLogic architecture
 
+## Assistant and shared previews, 2026-11-29
+
+The editor mesh builder and isometric thumbnail share the same procedural furniture parts and palette. Private space thumbnails use the latest saved variant. Gallery thumbnails use the immutable published scene, including for legacy thumbnails. The compact list DTO carries room height, openings and furniture transforms. Geometry and route computation keep using the original scene footprint.
+
 ## Scan stabilization, 2026-11-29
 
 The scan client waits for the first scheduled poll after the upload response and coalesces repeated upload attempts for the same frames. Rust quotas still apply. The CPU worker selects a reference from the largest accepted registration component. Detections without reliable in-room placement cross the existing proposal boundary as observations with no object ID.
