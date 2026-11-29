@@ -6,13 +6,27 @@ import { publish } from "./server/gallery.server"
 import { planPreview } from "./server/scene"
 import type { RoomType } from "./server/types"
 import { Badge, Content, DetailScreen, ErrorState, Field, FilterChip, InteriorPreview, Notice, PrimaryButton, ScreenHeader, SecondaryButton,
-  SectionHeader, TextArea, TextField, caption, card, color, describeError, icon, label, roomTypeTitle, roomTypes, space } from "./ui"
+  TextArea, TextField, caption, card, color, describeError, icon, label, radius, roomTypeTitle, roomTypes, space } from "./ui"
 
 export type PublishScreenInput = { space_id: string; variant_id: string | null; scene: SceneDocument; title: string }
 
 const bullet = (glyph: "globe" | "lock", text: string) =>
   UIRow(icon(glyph, glyph === "globe" ? color.accentPressed : color.textSecondary, 18), label(text, 15).style({ flex: 1, flexShrink: 1 }))
     .style({ gap: space.xs, alignItems: "flex-start" })
+
+function visibilityDetails(title: string, id: string, glyph: "globe" | "lock", entries: string[]) {
+  const expanded = signal(false)
+  return card(
+    UIButton(UIRow(icon(glyph, color.accentPressed, 18),
+      label(title, 15).style({ flex: 1, flexShrink: 1, fontWeight: "600" }),
+      icon("chevronRight", color.textSecondary, 18).style({ transform: () => expanded.value ? "rotate(90deg)" : "rotate(0deg)" }),
+    ).style({ width: "100%", gap: space.xs, alignItems: "center", pointerEvents: "none" }))
+      .named(id).onClick(() => { expanded.value = !expanded.peek() }).style({ minHeight: 46, px: space.sm,
+        justifyContent: "center", borderRadius: radius.control, $pressed: { backgroundColor: color.surfaceSecondary } }),
+    UIColumn(entries.map(entry => bullet(glyph, entry))).named(`${id}-details`)
+      .style({ display: () => expanded.value ? "flex" : "none", px: space.sm, pb: space.sm, gap: space.xs }),
+  ).style({ padding: 0, gap: 0 })
+}
 
 export function publishScreen(input: PublishScreenInput): ReturnType<typeof UIScreen> {
   const title = TextField("publish-title", "Название публикации", { maxLength: 60, value: input.title.slice(0, 60) })
@@ -46,13 +60,16 @@ export function publishScreen(input: PublishScreenInput): ReturnType<typeof UISc
         previewError.value = failure instanceof RpcError && failure.status === 401 ? "Войдите, чтобы опубликовать." : describeError(failure)
       } finally { busy.value = false }
     }
-    const preview = DetailScreen("publication-preview", ScreenHeader("Предпросмотр", "publish-preview-back", () => Router.pop()), Content(720,
-      InteriorPreview(planPreview(input.scene), 240),
-      card(Badge(roomTypeTitle[type]), label(name, 25), caption(account.peek()?.nickname ?? "Автор"), text ? label(text, 15) : null),
-      Notice("Галерея получит копию плана, названия и описания. Изменения в личном проекте останутся отдельными.", "shield"),
-      ErrorState(() => previewError.value),
-      PrimaryButton(() => busy.value ? "Публикуем…" : "Подтвердить публикацию", "publish-submit", () => { void submit() }, "globe", () => busy.value),
-    ), true)
+    const preview = UIScreen(ScreenHeader("Предпросмотр", "publish-preview-back", () => Router.pop()),
+      UIScrollable(Content(720,
+        InteriorPreview(planPreview(input.scene), 240),
+        card(Badge(roomTypeTitle[type]), label(name, 25), caption(account.peek()?.nickname ?? "Автор"), text ? label(text, 15) : null),
+        Notice("Галерея получит копию плана, названия и описания. Изменения в личном проекте останутся отдельными.", "shield"),
+      )).named("publication-preview-scroll").style({ flex: 1 }),
+      Content(720, ErrorState(() => previewError.value),
+        PrimaryButton(() => busy.value ? "Публикуем…" : "Подтвердить публикацию", "publish-submit", () => { void submit() }, "globe", () => busy.value),
+      ).style({ flexShrink: 0, gap: space.xs, py: space.sm }),
+    ).named("publication-preview").style({ backgroundColor: color.background, pt: "safe-top", pb: "safe-bottom" })
     void Router.push(preview)
   }
 
@@ -67,18 +84,12 @@ export function publishScreen(input: PublishScreenInput): ReturnType<typeof UISc
   return DetailScreen("publish", ScreenHeader("Публикация в галерее", "publish-back"), Content(720,
     InteriorPreview(planPreview(input.scene), 240),
     unverifiedScale ? Notice("Размеры в плане оценены по фото. В галерее площадь будет показана как приблизительная.", "ruler", "warning") : null,
-    card(
-      SectionHeader("Станет публичным"),
-      bullet("globe", "План комнаты и расстановка мебели"),
-      bullet("globe", "Название, тип комнаты и описание"),
-      bullet("globe", "Ваш никнейм"),
-    ),
-    card(
-      SectionHeader("Останется приватным"),
-      bullet("lock", "Фото комнаты и их превью"),
-      bullet("lock", "Данные распознавания и точность оценок"),
-      bullet("lock", "Почта, исходный скан и другие варианты"),
-    ),
+    UIColumn(
+      visibilityDetails("Станет публичным", "publish-public", "globe",
+        ["План комнаты и расстановка мебели", "Название, тип комнаты и описание", "Ваш никнейм"]),
+      visibilityDetails("Останется приватным", "publish-private", "lock",
+        ["Фото комнаты и их превью", "Данные распознавания и точность оценок", "Почта, исходный скан и другие варианты"]),
+    ).style({ gap: space.xs }),
     Field("Название", title),
     UIColumn(label("Тип комнаты", 14).style({ fontWeight: "600" }),
       UIRow(roomTypes.map(type => FilterChip(roomTypeTitle[type], `publish-room-${type}`, () => roomType.value === type,

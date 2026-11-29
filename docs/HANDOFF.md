@@ -1,5 +1,9 @@
 # MoveLogic handoff
 
+## Phone interface fixes, 2026-11-29
+
+The release branch includes the twelve changes from the iPhone screenshots. The app rebuilt, TypeScript passed, and the final run passed all ten app flows and two unit suites. Headless renders verified the code caret and publication confirmation footer at 390×844 and 1024×768. A phone-sized headless flow exercised the manual form, focus shortcuts and editor overlays. Chromium sign-in passed at both viewport sizes. Browser runs of the wider manual and gallery scenarios did not reach their target screens. Check the iOS keyboard, live gallery touch targets and native 3D safe areas in the Viewer.
+
 ## Latest SVG interface pass, 2026-11-29
 
 Used the owner's `MoveLogic_V6_4_All 1.svg` to rebuild the main tabs, space cards, gallery, editor panel, photo review and assistant controls. The live scene, publication data and account state still determine the content shown. App compilation, TypeScript, ten app flows and two unit suites passed. Visual scenarios ran at 390×844 and 1024×768. The latest visual coverage and remaining deviations are recorded in [V64.md](V64.md); full pixel parity, native iPhone rendering and real email delivery were not verified.

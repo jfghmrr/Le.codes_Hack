@@ -19,7 +19,7 @@ function editProfileDialog(user: Me, saved: (profile: Profile) => void) {
   const busy = signal(false)
   const failure = signal("")
   const dialog = Dialog("profile-edit", "Профиль",
-    Field("Никнейм", nickname, "Виден в галерее рядом с вашими публикациями и комментариями."),
+    Field("Никнейм", nickname),
     Field("О себе", bio),
     ErrorState(() => failure.value),
     UIColumn(

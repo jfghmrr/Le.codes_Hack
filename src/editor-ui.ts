@@ -119,7 +119,7 @@ type Glyph = keyof typeof icons
 const glyph = (name: Glyph, tint: string | (() => string) = color.textPrimary, size = 20) =>
   UIImage(icons[name]).style({ width: size, height: size, tintColor: tint, flexShrink: 0 })
 
-const text = (value: string | (() => string), size = 15, tint: string | (() => string) = color.textPrimary, weight: "400" | "600" = "400") =>
+const text = (value: string | (() => string), size: number | (() => number) = 15, tint: string | (() => string) = color.textPrimary, weight: "400" | "600" = "400") =>
   UIText(value).style({ color: tint, fontSize: size, fontWeight: weight })
 
 const shown = (condition: () => boolean) => () => condition() ? "flex" as const : "none" as const
@@ -138,12 +138,13 @@ function tool(name: string, icon: Glyph, title: string, action: () => void, acti
 }
 
 /** 44 px high button with an icon and a short label. */
-function action(name: string, icon: Glyph | null, label: string | (() => string), run: () => void, kind: "primary" | "secondary" | "danger" = "secondary") {
+function action(name: string, icon: Glyph | null, label: string | (() => string), run: () => void, kind: "primary" | "secondary" | "danger" = "secondary", compact = () => false) {
   const tint = kind === "primary" ? color.surface : kind === "danger" ? color.error : color.textPrimary
-  return UIButton(UIRow(icon ? glyph(icon, tint, 18) : null, text(label, 14, tint, "600").style({ flexShrink: 1 }))
+  return UIButton(UIRow(icon ? glyph(icon, tint, 18).style({ display: shown(() => !compact()) }) : null,
+    text(label, () => compact() ? 12 : 14, tint, "600").style({ flexShrink: 1 }))
     .style({ gap: space.xs, alignItems: "center", justifyContent: "center", pointerEvents: "none" }))
     .named(name).onClick(run)
-    .style({ minHeight: 44, px: space.sm, borderRadius: radius.control, borderWidth: 1, alignItems: "center", justifyContent: "center",
+    .style({ minHeight: () => compact() ? 38 : 44, px: () => compact() ? space.xs : space.sm, borderRadius: radius.control, borderWidth: 1, alignItems: "center", justifyContent: "center",
       borderColor: kind === "primary" ? color.primary : color.border,
       backgroundColor: kind === "primary" ? color.primary : color.surface,
       $pressed: { backgroundColor: kind === "primary" ? color.primaryPressed : color.surfaceSecondary },
@@ -192,16 +193,16 @@ export function topBar(ctl: EditorController) {
         $focused: { borderColor: color.accentPressed, borderWidth: 2 } })
   const views = UIRow(segment("3d", "3D"), segment("2d", "2D"))
     .style({ borderRadius: radius.control, backgroundColor: color.surfaceSecondary, flexShrink: 0 })
-  return UIScrollable(UIColumn(
+  return UIColumn(UIColumn(
     UIRow(
       tool("editor-back", "back", "Назад", () => ctl.back()),
       UIColumn(
-        text(ctl.title, 21).named("editor-title").style({ lineClamp: 1, fontWeight: "700" }),
-        text(() => subtitle(ctl), 13, color.textSecondary).named("editor-subtitle").style({ lineClamp: 1 }),
+        text(ctl.title, () => ctl.wide.value ? 21 : 17).named("editor-title").style({ lineClamp: 1, fontWeight: "700" }),
+        text(() => subtitle(ctl), () => ctl.wide.value ? 13 : 11, color.textSecondary).named("editor-subtitle").style({ lineClamp: 1 }),
       ).style({ flex: 1, flexShrink: 1, gap: 2 }),
-      UIColumn(action("editor-save", "save", () => ctl.saving.value ? "Сохраняем…" : "Сохранить", () => ctl.askSave(), "primary"))
+      UIColumn(action("editor-save", "save", () => ctl.saving.value ? "Сохраняем…" : "Сохранить", () => ctl.askSave(), "primary", () => !ctl.wide.value))
         .style({ display: shown(canSave) }),
-      UIColumn(action("editor-publish", "share", "Опубликовать", () => ctl.publish(), "secondary"))
+      UIColumn(action("editor-publish", "share", "Опубликовать", () => ctl.publish(), "secondary", () => !ctl.wide.value))
         .style({ display: shown(canPublish) }),
     ).style({ gap: space.xs, alignItems: "center", flex: () => ctl.wide.value ? 1 : undefined, minWidth: 0 }),
     strip(
@@ -214,6 +215,7 @@ export function topBar(ctl: EditorController) {
     ).style({ width: () => ctl.wide.value ? 365 : "100%" }),
   ).style({ ...surfaceStyle, borderRadius: () => ctl.wide.value ? radius.card : 0, padding: space.xs, px: space.xl, gap: space.xs,
     flexDirection: () => ctl.wide.value ? "row" : "column", alignItems: () => ctl.wide.value ? "center" : "stretch" }))
+    .style({ backgroundColor: () => ctl.wide.value ? "transparent" : color.surface, pt: () => ctl.wide.value ? 0 : "safe-top" })
 }
 
 export function studioSidebar(ctl: EditorController, rooms: (() => void) | null, add: (() => void) | null, versions: (() => void) | null) {
@@ -427,7 +429,9 @@ export function mainPanel(ctl: EditorController, openVersions: () => void) {
     area(comparePanel(ctl), "compare"),
     area(planPanel(ctl), "plan"),
     editFooter(ctl),
-  ).named("editor-panel").style({ ...surfaceStyle, borderRadius: radius.sheet, flex: 1, overflow: "hidden" })
+  ).named("editor-panel").style({ ...surfaceStyle, borderRadius: radius.sheet, flex: 1, overflow: "hidden",
+    pb: () => ctl.wide.value ? 0 : "safe-bottom", borderBottomLeftRadius: () => ctl.wide.value ? radius.sheet : 0,
+    borderBottomRightRadius: () => ctl.wide.value ? radius.sheet : 0 })
 }
 
 // ---- Catalog ---------------------------------------------------------------------------------------------------
@@ -475,7 +479,9 @@ export function catalogSheet(ctl: EditorController) {
     text("Ничего не нашли. Измените запрос.", 14, color.textSecondary).style({ display: shown(() => items().length === 0) }),
     UIRow(() => items().map(card)).style({ gap: space.xs, flexWrap: "wrap", justifyContent: "space-between" }),
     noticeLine(ctl),
-  ).style({ padding: space.md, gap: space.sm })).named("catalog").style({ ...surfaceStyle, borderRadius: radius.sheet, flex: 1 })
+  ).style({ padding: space.md, gap: space.sm })).named("catalog").style({ ...surfaceStyle, borderRadius: radius.sheet, flex: 1,
+    pb: () => ctl.wide.value ? 0 : "safe-bottom", borderBottomLeftRadius: () => ctl.wide.value ? radius.sheet : 0,
+    borderBottomRightRadius: () => ctl.wide.value ? radius.sheet : 0 })
 }
 
 // ---- Dialogs ---------------------------------------------------------------------------------------------------

@@ -18,7 +18,7 @@ import type { PublicationSummary, SpaceDetail, SpaceQuery, SpaceSummary, Variant
 import { handleSessionLoss } from "./auth"
 import { fits, type Furniture, type Room } from "./room"
 import { parseMetres } from "./review-copy"
-import { ActionRow, Badge, CardGrid, Content, DetailScreen, Dialog, EmptyState, ErrorState, Field, FilterChip, ChipRow, IconButton, InlineLoading, InteriorCard,
+import { ActionRow, Badge, CardGrid, Content, DangerButton, DetailScreen, Dialog, EmptyState, ErrorState, Field, FilterChip, ChipRow, IconButton, InlineLoading, InteriorCard,
   HeaderIconButton, InteriorPreview, LoadFailed, MoreButton, Notice, PlanPreview, PrimaryButton, ProjectCard, ScreenHeader, SecondaryButton, SectionHeader, StatusBadge,
   TabHeader, TextButton, TextField, caption, card, color, confirmSheet, count, describeError, formatArea, formatDate, goBack, heading, isWide, label,
   muted, pagedList, space } from "./ui"
@@ -36,17 +36,56 @@ function newSpaceScreen() {
 }
 
 function manualSpaceScreen(fromChooser = false) {
-  const name = TextField("manual-name", "Моя комната", { value: "Моя комната", maxLength: 60 })
-  const dimension = (id: string, example: string) => TextField(id, example, { maxLength: 6 }).style({ type: "decimal" })
-  const width = dimension("manual-width", "4,60"), depth = dimension("manual-depth", "3,80"), height = dimension("manual-height", "2,65")
   const busy = signal(false), error = signal("")
+  const checked = signal(false)
+  const focused = signal("")
+  const required = (id: string, placeholder: string, validate: (value: string) => string,
+    options: Parameters<typeof TextField>[2] = {}) => {
+    const issue = signal("")
+    const field = TextField(id, placeholder, options).onChange(value => {
+      if (checked.peek()) issue.value = validate(value)
+    }).onFocus(() => { focused.value = id }).onBlur(() => {
+      if (focused.peek() === id) focused.value = ""
+    }).style({ borderColor: () => issue.value ? color.error : color.border,
+      $focused: { borderColor: color.accentPressed, borderWidth: 2 } })
+    return { field, issue, check: () => { issue.value = validate(field.value) } }
+  }
+  const name = required("manual-name", "Название комнаты", value => value.trim() ? "" : "Введите название.",
+    { value: "Моя комната", maxLength: 60 })
+  const dimension = (id: string, min: number, max: number, range: string) => {
+    const input = required(id, "Не указана", value => {
+      if (!value.trim()) return "Укажите размер."
+      const metres = parseMetres(value)
+      return metres !== null && metres >= min && metres <= max ? "" : range
+    }, { maxLength: 6 })
+    input.field.style({ type: "decimal", keyboardShrink: true, enterKey: "next" })
+    return input
+  }
+  const width = dimension("manual-width", 1, 30, "От 1 до 30 м.")
+  const depth = dimension("manual-depth", 1, 30, "От 1 до 30 м.")
+  const height = dimension("manual-height", 1.8, 6, "От 1,8 до 6 м.")
+  name.field.style({ enterKey: "next" }).onSubmit(() => width.field.focus())
+  width.field.onSubmit(() => depth.field.focus())
+  depth.field.onSubmit(() => height.field.focus())
+  height.field.style({ enterKey: "done" })
+  const entry = (title: string, input: ReturnType<typeof required>) =>
+    UIColumn(Field(title, input.field), caption(() => input.issue.value, color.error)
+      .style({ display: () => input.issue.value ? "flex" : "none" })).style({ gap: 4 })
   let submitted: { signature: string; id: string } | null = null
   const save = async () => {
     if (busy.peek()) return
-    const title = name.value.trim(), w = parseMetres(width.value), d = parseMetres(depth.value), h = parseMetres(height.value)
-    if (!title || w === null || d === null || h === null || w < 1 || w > 30 || d < 1 || d > 30 || h < 1.8 || h > 6) {
-      error.value = "Введите название, ширину и длину от 1 до 30 м, высоту от 1,8 до 6 м."; return
+    checked.value = true
+    const fields = [name, width, depth, height]
+    fields.forEach(input => input.check())
+    const firstInvalid = fields.find(input => input.issue.peek())
+    if (firstInvalid) {
+      error.value = "Проверьте отмеченные поля."
+      scroll.scrollToElement(firstInvalid.field)
+      return
     }
+    const title = name.field.value.trim()
+    const w = parseMetres(width.field.value), d = parseMetres(depth.field.value), h = parseMetres(height.field.value)
+    if (w === null || d === null || h === null) return
     const signature = JSON.stringify([title, w, d, h])
     if (submitted?.signature !== signature) submitted = { signature, id: `manual-${Date.now()}-${Math.random().toString(36).slice(2)}` }
     const source: SceneDocument = {
@@ -66,15 +105,26 @@ function manualSpaceScreen(fromChooser = false) {
     } catch (failure) { error.value = describeError(failure) }
     finally { busy.value = false }
   }
-  const screen = DetailScreen("manual-space", ScreenHeader("Создать вручную", "manual-space-back", () => Router.pop()), Content(600,
-    PlanPreview({ polygon: [{ x: 0, z: 0 }, { x: 4.6, z: 0 }, { x: 4.6, z: 3.8 }, { x: 0, z: 3.8 }], items: [] }, { height: 180 }),
-    Field("Название комнаты", name),
-    UIRow(UIColumn(Field("Ширина, м", width)).style({ flex: 1 }), UIColumn(Field("Длина, м", depth)).style({ flex: 1 })).style({ gap: space.sm }),
-    Field("Высота, м", height),
+  const decimalsFocused = () => ["manual-width", "manual-depth"].includes(focused.value)
+  const scroll = UIScrollable(Content(600,
+    PlanPreview({ polygon: [{ x: 0, z: 0 }, { x: 4.6, z: 0 }, { x: 4.6, z: 3.8 }, { x: 0, z: 3.8 }], items: [] }, { height: 142 }),
+    entry("Название комнаты", name),
+    UIRow(entry("Ширина, м", width).style({ flex: 1 }), entry("Длина, м", depth).style({ flex: 1 }))
+      .style({ gap: space.sm, alignItems: "flex-start" }),
+    entry("Высота, м", height),
     Notice("Введите фактические размеры. Двери, окна и мебель можно добавить в редакторе.", "ruler"),
     ErrorState(() => error.value),
     PrimaryButton(() => busy.value ? "Создаём…" : "Создать комнату", "manual-create", () => { void save() }, "right", () => busy.value),
-  ), true)
+  )).named("manual-space-scroll").style({ flex: 1, keyboardDismissMode: "none" })
+  const screen = UIScreen(
+    ScreenHeader("Создать вручную", "manual-space-back", () => Router.pop()), scroll,
+    Content(600, TextButton(() => focused.value === "manual-width" ? "Далее: длина" : "Далее: высота", "manual-next",
+      () => {
+        const next = focused.peek() === "manual-width" ? depth.field : height.field
+        next.focus()
+        scroll.scrollToElement(next)
+      }, "right")).style({ display: () => decimalsFocused() ? "flex" : "none", py: 0, flexShrink: 0 }),
+  ).named("manual-space").style({ backgroundColor: color.background, pt: "safe-top", pb: () => focused.value ? 0 : "safe-bottom" })
   return screen
 }
 
@@ -402,8 +452,8 @@ export function spaceDetailScreen(spaceId: string, initialTitle: string, changed
   const openActions = () => {
     const menu = Dialog("space-actions", "Действия с проектом", UIColumn(
       SecondaryButton("Переименовать", "space-rename", () => { menu.hide(); rename() }, "edit"),
-      SecondaryButton("Удалить пространство", "space-delete", () => { menu.hide(); void remove() }, "trash"),
-      SecondaryButton("Закрыть", "space-actions-close", () => menu.hide()),
+      DangerButton("Удалить пространство", "space-delete", () => { menu.hide(); void remove() }, "trash"),
+      TextButton("Закрыть", "space-actions-close", () => menu.hide()),
     ).style({ gap: space.xs }))
     menu.show()
   }

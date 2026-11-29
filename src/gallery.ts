@@ -9,9 +9,9 @@ import { addComment, deleteComment, getProfile, getPublication, listPublications
   unpublish } from "./server/gallery.server"
 import { listSpaces } from "./server/spaces.server"
 import type { CommentItem, GalleryBounds, Profile, PublicationDetail, PublicationQuery, PublicationSummary, RoomType } from "./server/types"
-import { Avatar, Badge, CardGrid, Content, DangerButton, DetailScreen, Dialog, EmptyState, ErrorState, FilterChip,
+import { Avatar, Badge, CardGrid, Content, DangerButton, DetailScreen, Dialog, EmptyState, ErrorState,
   IconButton, InlineLoading, InteriorCard, InteriorPreview, LoadFailed, MoreButton, Notice, PrimaryButton, ScreenHeader,
-  SecondaryButton, SectionHeader, TabHeader, TextArea, TextField, caption, card, color, confirmSheet, count,
+  SecondaryButton, SectionHeader, TabHeader, TextArea, TextButton, TextField, caption, card, color, confirmSheet, count,
   describeError, formatArea, formatDate, goBack, icon, isWide, label, muted, pagedList, radius, roomTypeTitle,
   space } from "./ui"
 
@@ -78,6 +78,44 @@ export function galleryPage() {
   })
   const guestFavorites = () => favoritesOnly.value && account.value === null
 
+  const pending = signal(new Set<string>())
+  const reactionKey = (id: string, kind: "like" | "favorite") => `${id}:${kind}`
+  const toggleReaction = async (id: string, kind: "like" | "favorite") => {
+    const reason = kind === "like" ? "Войдите, чтобы поставить отметку «нравится»." : "Войдите, чтобы сохранить публикацию."
+    const viewer = account.peek()
+    if (viewer === null) { signInPrompt(reason); return }
+    const key = reactionKey(id, kind)
+    if (pending.peek().has(key)) return
+    pending.value = new Set([...pending.peek(), key])
+    try {
+      const patch = kind === "like" ? await toggleLike(id) : await toggleFavorite(id)
+      if (account.peek()?.user_id !== viewer.user_id) return
+      if ("favorited" in patch) toast(patch.favorited ? "Сохранено в избранном" : "Убрано из избранного")
+      const updated = list.items.peek().map(item => item.publication_id === id ? { ...item, ...patch } : item)
+      list.items.value = favoritesOnly.peek() ? updated.filter(item => item.favorited) : updated
+    } catch (error) {
+      if (!needsAccount(error, reason)) toast(describeError(error))
+    } finally {
+      const remaining = new Set(pending.peek())
+      remaining.delete(key)
+      pending.value = remaining
+    }
+  }
+  const featuredActions = (post: PublicationSummary) => {
+    const control = (kind: "like" | "favorite", active: boolean, glyph: "heart" | "save", title: string) => {
+      const waiting = () => pending.value.has(reactionKey(post.publication_id, kind))
+      return IconButton(title, glyph, kind === "like" ? "gallery-featured-like" : "gallery-featured-save",
+        () => { void toggleReaction(post.publication_id, kind) }, active ? color.accentPressed : color.textPrimary).style({
+        opacity: () => waiting() ? 0.5 : 1, borderColor: active ? color.accentPressed : "transparent",
+        backgroundColor: active ? color.accentSoft : "transparent",
+      })
+    }
+    return UIRow(
+      control("like", post.liked, "heart", post.liked ? "Убрать отметку «нравится»" : "Нравится"),
+      control("favorite", post.favorited, "save", post.favorited ? "Убрать из избранного" : "Сохранить в избранное"),
+    ).style({ gap: 2, flexShrink: 0 })
+  }
+
   const body = UIColumn(() => {
     if (guestFavorites()) return [EmptyState("Избранное доступно после входа",
       "Войдите, чтобы сохранять публикации и видеть их на любом устройстве.", "save",
@@ -95,7 +133,7 @@ export function galleryPage() {
       .named("gallery-no-results")]
     return [
       ErrorState(() => list.error.value),
-      ...list.items.value.slice(0, 1).map(item => GalleryCard(item, true)),
+      ...list.items.value.slice(0, 1).map(item => GalleryCard(item, true, featuredActions(item))),
       CardGrid(list.items.value.slice(1).map(item => GalleryCard(item, false)), true),
       MoreButton(list, "gallery-more"),
     ]
@@ -126,9 +164,9 @@ export function galleryPage() {
   return screen
 }
 
-function GalleryCard(post: PublicationSummary, featured: boolean) {
+function GalleryCard(post: PublicationSummary, featured: boolean, actions?: UINode) {
   const height = featured ? 230 : 147
-  const failed = signal(false), liked = signal(post.liked), saved = signal(post.favorited)
+  const failed = signal(false)
   const area = formatArea(post.area_m2)
   const open = () => openPublication(post.publication_id)
   const cover = UIColumn(
@@ -139,14 +177,6 @@ function GalleryCard(post: PublicationSummary, featured: boolean) {
       .style({ position: "absolute", left: 14, top: 14, minWidth: 76, height: 26, borderRadius: 13,
         alignItems: "center", justifyContent: "center", backgroundColor: color.surface }) : null,
   ).style({ position: "relative", width: "100%", height, borderRadius: 14, overflow: "hidden" })
-  const set = async (kind: "like" | "favorite") => {
-    const reason = kind === "like" ? "Войдите, чтобы поставить отметку «нравится»." : "Войдите, чтобы сохранить публикацию."
-    if (account.peek() === null) { signInPrompt(reason); return }
-    try {
-      if (kind === "like") liked.value = (await toggleLike(post.publication_id)).liked
-      else saved.value = (await toggleFavorite(post.publication_id)).favorited
-    } catch (error) { if (!needsAccount(error, reason)) toast(describeError(error)) }
-  }
   return UIColumn(
     UIButton(cover).named(`publication-${post.publication_id}`).onClick(open).style({ width: "100%" }),
     UIRow(
@@ -154,13 +184,8 @@ function GalleryCard(post: PublicationSummary, featured: boolean) {
         label(post.title, featured ? 21 : 14).style({ fontWeight: featured ? "700" : "600", lineClamp: 1 }),
         label(featured ? `${post.author.nickname} · ${roomTypeTitle[post.room_type]}` : `${area} · ${post.author.nickname}`, featured ? 12 : 11, muted)
           .style({ lineClamp: 1 }),
-      ).style({ gap: 2, width: "100%", pointerEvents: "none" })).onClick(open).style({ flex: 1, alignItems: "stretch" }),
-      featured ? UIRow(
-        UIButton(icon("heart", () => liked.value ? color.accent : color.textPrimary, 21)).named("gallery-featured-like").onClick(() => { void set("like") })
-          .style({ width: 40, height: 44, alignItems: "center", justifyContent: "center" }),
-        UIButton(icon("save", () => saved.value ? color.accent : color.textPrimary, 20)).named("gallery-featured-save").onClick(() => { void set("favorite") })
-          .style({ width: 38, height: 44, alignItems: "center", justifyContent: "center" }),
-      ) : null,
+      ).style({ gap: 2, width: "100%", pointerEvents: "none" })).onClick(open).style({ flex: 1, minWidth: 0, alignItems: "stretch" }),
+      actions,
     ).style({ alignItems: "center" }),
   ).style({ gap: 8, width: "100%" })
 }
@@ -176,8 +201,20 @@ function reportDialog(publicationId: string) {
   const failure = signal("")
   const dialog = Dialog("report", "Пожаловаться",
     caption("Выберите причину. Жалобу получит команда MoveLogic."),
-    UIColumn(reportReasons.map(([code, title]) => FilterChip(title, `report-reason-${code}`, () => reason.value === code,
-      () => { reason.value = code }))).style({ gap: space.xs }),
+    UIColumn(reportReasons.map(([code, title]) => {
+      const selected = () => reason.value === code
+      return UIButton(UIRow(
+        UIColumn(UIColumn().style({ width: 8, height: 8, borderRadius: 4,
+          backgroundColor: () => selected() ? color.accentPressed : "transparent" }))
+          .style({ width: 19, height: 19, borderRadius: 10, borderWidth: 1, flexShrink: 0,
+            borderColor: () => selected() ? color.accentPressed : muted, alignItems: "center", justifyContent: "center" }),
+        label(title, 14).style({ flex: 1, flexShrink: 1, fontWeight: "600" }),
+      ).style({ alignItems: "center", gap: space.sm, width: "100%", pointerEvents: "none" }))
+        .named(`report-reason-${code}`).onClick(() => { reason.value = code; failure.value = "" })
+        .style({ minHeight: 44, px: space.sm, py: 4, borderRadius: radius.small,
+          backgroundColor: () => selected() ? color.accentSoft : color.surfaceSecondary,
+          $focused: { borderWidth: 1, borderColor: color.accentPressed } })
+    })).style({ gap: 4 }),
     ErrorState(() => failure.value),
     UIColumn(
       PrimaryButton(() => busy.value ? "Отправляем…" : "Отправить жалобу", "report-send", () => {
@@ -192,7 +229,7 @@ function reportDialog(publicationId: string) {
           else failure.value = describeError(error)
         }).finally(() => { busy.value = false })
       }, "flag", () => busy.value),
-      SecondaryButton("Отмена", "report-cancel", () => dialog.hide()),
+      TextButton("Отмена", "report-cancel", () => dialog.hide()),
     ).style({ gap: space.xs }))
   dialog.show()
 }
@@ -205,10 +242,10 @@ function commentRow(comment: CommentItem, remove: (comment: CommentItem) => void
         caption(formatDate(comment.created_at))).style({ gap: space.xs, alignItems: "center" }),
       comment.reply_to_id ? caption(parent ? `Ответ для ${parent.author.nickname}` : "Ответ на комментарий") : null,
       label(comment.text, 15),
-      reply ? SecondaryButton("Ответить", `reply-comment-${comment.comment_id}`, reply).style({ alignSelf: "flex-start" }) : null,
+      reply ? TextButton("Ответить", `reply-comment-${comment.comment_id}`, reply).style({ alignSelf: "flex-start", px: 0, py: 0 }) : null,
     ).style({ flex: 1, flexShrink: 1, gap: 2 }),
-    comment.own ? IconButton("Удалить комментарий", "trash", `delete-comment-${comment.comment_id}`, () => remove(comment), color.error) : null,
-  ).style({ gap: space.sm, alignItems: "flex-start", py: space.xs })
+    comment.own ? IconButton("Удалить комментарий", "trash", `delete-comment-${comment.comment_id}`, () => remove(comment), color.error).style({ borderWidth: 0, backgroundColor: "transparent" }) : null,
+  ).style({ gap: space.xs, alignItems: "flex-start", pt: space.xs, borderTopWidth: 1, borderColor: color.border })
 }
 
 export function publicationScreen(publicationId: string) {
@@ -337,29 +374,34 @@ export function publicationScreen(publicationId: string) {
   const commentsBlock = (full = false) => {
     const reply = full ? replies : inlineReply
     return card(
-    SectionHeader("Комментарии", UIRow(() => [Badge(String(comments.value.length))])),
-    UIColumn(() => comments.value.length
-      ? (full ? comments.value : comments.value.slice(-3)).map(comment => commentRow(comment,
-        item => { void removeComment(item) }, comments.value.find(parent => parent.comment_id === comment.reply_to_id),
-        full && account.value ? () => { reply.value = comment } : undefined))
-      : [caption("Комментариев пока нет.")]).style({ gap: 2 }),
-    UIColumn(() => {
-      if (account.value === null) return [Notice("Комментарии могут оставлять вошедшие пользователи.", "lock"),
-        SecondaryButton("Войти по почте", "comment-signin", () => openSignIn("code"), "mail")]
-      const field = TextArea(full ? "discussion-text" : "comment-text", "Ваш комментарий", 500)
-      return [UIColumn(caption(() => `Ответ для ${reply.value?.author.nickname ?? ""}`),
-        SecondaryButton("Отменить ответ", "comment-cancel-reply", () => { reply.value = null }))
-        .style({ display: () => reply.value ? "flex" : "none", gap: space.xs }), field, ErrorState(() => commentError.value),
-        PrimaryButton(() => sending.value ? "Отправляем…" : "Отправить", full ? "discussion-send" : "comment-send",
-          () => { void send(field, reply) }, "send", () => sending.value)]
-    }).style({ gap: space.xs }),
-    !full ? SecondaryButton("Открыть обсуждение", "publication-discussion", () => {
-      replies.value = null
-      commentError.value = ""
-      void Router.push(DetailScreen("discussion", ScreenHeader("Обсуждение", "discussion-back", () => Router.pop()),
-        Content(640, label(detail.peek()?.publication.title ?? "Публикация", 22), commentsBlock(true)), true))
-    }, "comment") : null,
-    ).named(full ? "discussion-comments" : "comments")
+      UIRow(label("Комментарии", 18).style({ flex: 1 }),
+        UIRow(() => [Badge(String(comments.value.length))])).style({ alignItems: "center", gap: space.xs }),
+      UIColumn(() => comments.value.length
+        ? (full ? comments.value : comments.value.slice(-3)).map(comment => commentRow(comment,
+          item => { void removeComment(item) }, comments.value.find(parent => parent.comment_id === comment.reply_to_id),
+          full && account.value ? () => { reply.value = comment } : undefined))
+        : [caption("Комментариев пока нет.")]).style({ gap: space.xs }),
+      UIColumn(() => {
+        if (account.value === null) return [caption("Комментарии доступны после входа."),
+          TextButton("Войти по почте", "comment-signin", () => openSignIn("code"), "mail").style({ alignSelf: "flex-start", px: 0 })]
+        const field = TextArea(full ? "discussion-text" : "comment-text", "Ваш комментарий", 500).style({ minHeight: 64, maxHeight: 180 })
+        return [
+          UIRow(caption(() => `Ответ для ${reply.value?.author.nickname ?? ""}`).style({ flex: 1, flexShrink: 1 }),
+            TextButton("Отменить ответ", "comment-cancel-reply", () => { reply.value = null }).style({ px: 6, py: 0 }),
+          ).style({ display: () => reply.value ? "flex" : "none", gap: 4, alignItems: "center",
+            pl: space.xs, borderRadius: radius.small, backgroundColor: color.surfaceSecondary }),
+          field, ErrorState(() => commentError.value),
+          PrimaryButton(() => sending.value ? "Отправляем…" : "Отправить", full ? "discussion-send" : "comment-send",
+            () => { void send(field, reply) }, "send", () => sending.value).style({ minHeight: 44, alignSelf: "flex-end" }),
+        ]
+      }).style({ gap: 6 }),
+      !full ? TextButton("Открыть обсуждение", "publication-discussion", () => {
+        replies.value = null
+        commentError.value = ""
+        void Router.push(DetailScreen("discussion", ScreenHeader("Обсуждение", "discussion-back", () => Router.pop()),
+          Content(640, label(detail.peek()?.publication.title ?? "Публикация", 22), commentsBlock(true)), true))
+      }, "comment").style({ alignSelf: "flex-start", px: 0 }) : null,
+    ).named(full ? "discussion-comments" : "comments").style({ gap: space.xs })
   }
 
   const body = UIColumn(() => {
@@ -390,7 +432,6 @@ export function publicationScreen(publicationId: string) {
         ).style({ flexGrow: isWide() ? 1 : 0, flexShrink: 1, flexBasis: isWide() ? 0 : "auto", gap: space.sm }),
       ).style({ gap: space.lg, flexDirection: isWide() ? "row" : "column" }),
       value.description ? card(SectionHeader("Описание"), label(value.description, 16)) : null,
-      Notice("В публикации только план и расстановка. Фото, данные распознавания и почта автора не публикуются.", "shield"),
       commentsBlock(),
       publication.own ? DangerButton("Снять с публикации", "publication-unpublish", () => { void withdraw() }, "trash") : null,
     ]

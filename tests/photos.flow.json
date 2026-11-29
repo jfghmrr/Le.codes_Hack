@@ -11,7 +11,7 @@
     { "tap": "scan-back", "expect": { "screen": "spaces", "node": "tabbar" } },
     { "tap": "add-space", "expect": { "screen": "new-space", "node": "new-space-camera" } },
     { "tap": "new-space-manual", "expect": { "screen": "manual-space", "node": "manual-create" } },
-    { "tap": "manual-create", "expect": { "text": "Введите название, ширину и длину" } },
+    { "tap": "manual-create", "expect": { "text": "Укажите размер." } },
     { "tap": "manual-space-back", "expect": { "screen": "new-space" } },
     { "tap": "new-space-camera", "expect": { "screen": "scan", "notNode": "tabbar" } },
     { "tap": "scan-back", "expect": { "screen": "new-space" } },

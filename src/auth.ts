@@ -150,10 +150,13 @@ export function signInScreen(mode: SignInMode, done: (user: Me) => void) {
 
   const email = TextField("signin-email", "Ваша почта", { type: "email", maxLength: 254 })
   const digitsShown = signal("")
+  const codeFocused = signal(false)
   const code = TextField("signin-code", "6 цифр", { type: "number", maxLength: 6 })
     .onChange(value => { digitsShown.value = value.replace(/\D/g, "").slice(0, 6) })
-    .style({ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "transparent", color: "transparent",
-      placeholderColor: "transparent", borderWidth: 0, $focused: { borderWidth: 1, borderColor: color.accent } })
+    .onFocus(() => { codeFocused.value = true })
+    .onBlur(() => { codeFocused.value = false })
+    .style({ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, opacity: 0.02, color: "transparent",
+      backgroundColor: "transparent", placeholderColor: "transparent", borderWidth: 0, $focused: { borderWidth: 0 }, enterKey: "done" })
   const password = TextField("signin-password", "Пароль", { type: "password", maxLength: 128 })
   const newPassword = TextField("password-new", "Не короче 8 символов", { type: "password", maxLength: 128 })
 
@@ -195,6 +198,7 @@ export function signInScreen(mode: SignInMode, done: (user: Me) => void) {
     localStorage.setItem(passwordOfferKey(user), "1")
     step.value = "set-password"
   })
+  code.onSubmit(() => { void verify() })
   const savePassword = () => run(async () => {
     if (newPassword.value.length < 8) { error.value = "Пароль должен быть не короче 8 символов."; return }
     await setPassword(newPassword.value)
@@ -223,10 +227,17 @@ export function signInScreen(mode: SignInMode, done: (user: Me) => void) {
     ).style({ gap: space.md, display: shown("email") }),
     UIColumn(
       heading("Проверьте почту"), caption("Введите шестизначный код из письма."),
-      UIColumn(UIRow(Array.from({ length: 6 }, (_, index) => UIColumn(label(() => digitsShown.value[index] ?? "–", 20))
-        .style({ flex: 1, minHeight: 56, borderRadius: radius.small, borderWidth: 1, borderColor: color.border,
-          backgroundColor: color.surface, alignItems: "center", justifyContent: "center" })))
-        .style({ gap: space.xs, pointerEvents: "none" }), code).style({ position: "relative" }),
+      UIColumn(code, UIRow(Array.from({ length: 6 }, (_, index) => {
+        const current = () => codeFocused.value && index === Math.min(digitsShown.value.length, 5)
+        return UIColumn(
+          label(() => digitsShown.value[index] ?? (current() ? "" : "–"), 20),
+          UIColumn().style({ display: () => current() ? "flex" : "none", position: "absolute",
+            left: () => digitsShown.value.length === 6 ? "70%" : "50%", top: 17, width: 2, height: 22,
+            backgroundColor: color.accentPressed, borderRadius: 1 }),
+        ).named(`signin-digit-${index + 1}`).style({ flex: 1, minHeight: 56, borderRadius: radius.small, borderWidth: 1,
+          borderColor: () => current() ? color.accentPressed : color.border,
+          backgroundColor: color.surface, alignItems: "center", justifyContent: "center", pointerEvents: "none" })
+      })).style({ gap: space.xs, pointerEvents: "none" })).style({ position: "relative" }),
       caption(() => `Код отправлен на ${sentTo.value}. Он действует 10 минут.`),
       PrimaryButton(busyLabel("Войти", "Проверяем…"), "signin-verify", () => { void verify() }, "check", () => busy.value),
       TextButton(() => secondsLeft() > 0 ? `Новый код через ${secondsLeft()} с` : "Отправить код ещё раз", "signin-resend",

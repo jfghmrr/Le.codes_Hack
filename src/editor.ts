@@ -191,11 +191,13 @@ class Editor implements EditorController {
     }
     const barBottom = signal(0)
     const side = (height: () => number) => ({
-      left: () => this.wide.value ? undefined : 0, right: () => this.wide.value ? 16 : 0, bottom: "safe-bottom" as const, pb: 0,
+      left: () => this.wide.value ? undefined : 0, right: () => this.wide.value ? 16 : 0,
+      bottom: () => this.wide.value ? "safe-bottom" as const : 0, pb: 0,
       top: () => this.wide.value ? Math.max(96, barBottom.value + 12) : undefined, width: () => this.wide.value ? 274 : undefined,
       height: () => this.wide.value ? undefined : height(),
     })
-    const bar = UIWidget(topBar(this)).style({ top: "safe-top", left: () => this.wide.value ? 12 : 0, right: () => this.wide.value ? 12 : 0 })
+    const bar = UIWidget(topBar(this)).style({ top: () => this.wide.value ? "safe-top" as const : 0,
+      left: () => this.wide.value ? 12 : 0, right: () => this.wide.value ? 12 : 0 })
     const panel = UIWidget(mainPanel(this, () => {
       if (!this.input.space_id) { this.toggleCompare(); return }
       void getSpace(this.input.space_id, true).then(detail => { void Router.push(spaceHistoryScreen(detail)) },

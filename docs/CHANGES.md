@@ -250,3 +250,9 @@ Everything below ran from a fresh `git archive HEAD` export at `adbcb8d` outside
 - Uploaded client revision `0ce3b5f` to the MoveLogic team project as development checkpoint #7. Verified LeCodes compilation, ten app flows, two unit suites and a fresh download of 120 matching files. Retained the existing design workspace files.
 - BUG-11: added a web player fallback for real Rust planner requests through the project's LeCodes server. The fixed routes use the existing token and send no photos. A Chromium run with CORS disabled returned a real suggestion and kept the requested furniture in place. TypeScript, compilation, the ten regular flows and two unit suites passed. Public scan upload still requires the preview origin on the deployed API.
 - Rebuilt the main tab headers, cards, gallery, profile, photo controls, assistant composer and 3D editor panel from the owner's latest V6.4 vector export. Shared CTA height and alignment follow the SVG measurements. Read back mobile and tablet snapshots and passed all ten app flows, both unit suites, TypeScript and LeCodes compilation.
+
+### Phone interface fixes (2026-11-29)
+
+- Added a moving code indicator, inline dimension validation and a keyboard shortcut to the next measurement. Attached the publication confirmation to the bottom, made the visibility sections expandable, and adjusted the editor toolbar and panel for phone safe areas.
+- Routed featured gallery reactions through the shared feed state after server acknowledgement. Differentiated report and project actions, compacted comments and removed the two requested notices.
+- TypeScript and app compilation passed. Final run: 10 app flows and 2 unit suites passed. Headless renders at 390×844 and 1024×768 and Chromium sign-in at both sizes passed. The native iPhone keyboard and renderer need a device check. The first full run exposed an intermittent timestamp tie in the existing gallery pagination test.
