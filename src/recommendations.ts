@@ -1,5 +1,6 @@
+import { repeatsPlan } from "./assistant-intent"
 import { addFromCatalog, angularDifference, formatNumber, moveTo, placementIssue, removeObject, rotateBy, sameScene, summarizeChanges, withRoom } from "./editor-model"
-import { newDialogue, understand, type Dialogue, type Goal, type Intent, type PlanIntent } from "./assistant-intent"
+import { explainFacts, newDialogue, understand, type Dialogue, type Goal, type Intent, type PlanIntent } from "./assistant-intent"
 import { answerFromScene, modelContext, modelFailure, validateModelIntent } from "./assistant-context"
 import { prepareRoute, requestRoute, type RouteOutcome, type RoutePlan, type RouteRequest } from "./planner"
 import { openingSpan, pointOnWall } from "./room"
@@ -137,12 +138,12 @@ export function candidatesFor(source: SceneDocument, current: SceneDocument, int
   }
 
   const object = room.objects.find(item => item.object_id === ids[0])
-  if (!object) return { candidates: [] }
+  if (!object) return { candidates: [], failure: "Этого предмета нет на текущем плане комнаты: возможно, он удалён. Назовите предмет ещё раз." }
   let draft = room
   let location: string
   if (goal === "swap") {
     const other = room.objects.find(item => item.object_id === ids[1] && item.object_id !== object.object_id)
-    if (!other) return { candidates: [] }
+    if (!other) return { candidates: [], failure: `Для обмена с «${object.name}» не найден второй предмет на плане. Назовите два разных предмета.` }
     draft = { ...room, objects: room.objects.map(item => item === object ? { ...item, position: other.position }
       : item === other ? { ...item, position: object.position } : item) }
     for (const item of draft.objects.filter(item => ids.includes(item.object_id))) {
@@ -308,7 +309,10 @@ export function recommendationsScreen(original: SceneDocument, initial: SceneDoc
   async function seek(text: string, repeat = false) {
     if (opening || busy.peek() || !text) return
     const id = ++generation
-    lastQuery = text
+    const previousQuery = lastQuery
+    // "Try again" repeats the earlier request; the retry button must carry that request, not the phrase itself.
+    lastQuery = repeatsPlan(text) && memory.plan && previousQuery ? previousQuery : text
+    let failureNote = ""
     retryModel.value = ""
     if (!repeat) speak("user", text)
     const parsed = understand(text, room, memory)
@@ -329,24 +333,46 @@ export function recommendationsScreen(original: SceneDocument, initial: SceneDoc
           if (id !== generation) return
           if (outcome === false) {
             retryModel.value = text
-            speak("assistant", "Ответ языковой модели не прошёл проверку. Работаю в ограниченном режиме.")
+            failureNote = "Ответ языковой модели не прошёл проверку."
           } else if (outcome) intent = outcome
         } catch (error) {
           if (id !== generation) return
           retryModel.value = text
-          speak("assistant", modelFailure(error))
+          failureNote = modelFailure(error)
         }
         if (id !== generation) return
         busy.value = false
       } else {
-        speak("assistant", "Работаю в ограниченном режиме. Назовите предмет или укажите зону, которую хотите изменить.")
-        return
+        intent = { kind: "reply", topic: "unknown",
+          text: "Не совсем понятно, что нужно сделать. Например: «освободи центр комнаты» или «переставь стол к окну». Что выберете?" }
       }
     }
     if (intent.kind === "reply") {
       speak("assistant", intent.topic === "keep" && parsed.keep.length
         ? `Оставлю на месте: ${room.objects.filter(object => parsed.keep.includes(object.object_id)).map(object => object.name).join(", ")}.`
-        : intent.text, intent.topic === "unsupported" ? toolAction("Открыть редактор") : [])
+        : failureNote ? `${failureNote} ${intent.text}` : intent.text, intent.topic === "unsupported" ? toolAction("Открыть редактор") : [])
+      return
+    }
+    if (intent.kind === "explain") {
+      lastQuery = previousQuery
+      const facts = memory.lastFacts
+      const sameProtection = !facts || JSON.stringify(facts.protectedIds ?? []) === JSON.stringify(protectedIds.peek())
+      const answer = explainFacts(facts, sameProtection ? revision : -1, intent.topic, room)
+      speak("assistant", answer.text, answer.retry && (facts?.query || previousQuery) ? [{ kind: "retry", query: facts?.query || previousQuery }] : [])
+      return
+    }
+    if (intent.kind === "view") {
+      lastQuery = previousQuery
+      const shownResults = results()
+      const picked = shownResults[intent.index - 1]
+      if (!picked) {
+        speak("assistant", shownResults.length
+          ? `Сейчас показано вариантов: ${shownResults.length}. Варианта номер ${intent.index} нет.`
+          : "Пока нет рассчитанных вариантов. Скажите, что переставить, и я их проверю.")
+        return
+      }
+      speak("assistant", `Открываю вариант ${intent.index}.`)
+      void openResult(picked, false)
       return
     }
     if (intent.kind === "question") {
@@ -378,16 +404,21 @@ export function recommendationsScreen(original: SceneDocument, initial: SceneDoc
     lastSearch = search
     memory.plan = intent
     proposals.value = null
+    const planIds = intent.ids
+    const note = (outcome: "found" | "refused" | "route_failed", reason?: string, retry = false, status?: string) => {
+      memory.lastFacts = { revision, query: lastQuery, goal, ids: planIds, outcome, retry, protectedIds: [...protectedIds.peek()], ...(reason ? { reason } : {}), ...(status ? { status } : {}) }
+    }
+    const refuse = (message: string, actions: ChatAction[] = []) => { note("refused", message); speak("assistant", message, actions) }
     if (goal === "passage" && !room.openings.some(opening => opening.kind !== "window")) {
-      speak("assistant", "На плане пока нет двери. Отметьте проём, чтобы я мог проверить, какая мебель сужает подход.", [{ kind: "door" }])
+      refuse("На плане пока нет двери. Отметьте проём, чтобы я мог проверить, какая мебель сужает подход.", [{ kind: "door" }])
       return
     }
     if (goal === "window" && !intent.ids.length && !room.objects.some(object => object.category === "table" || object.category === "desk")) {
-      speak("assistant", "Стола на плане пока нет. Хотите добавить новый? Выберите модель и размеры в каталоге.", toolAction("Выбрать стол", { kind: "catalog", group: "tables" }))
+      refuse("Стола на плане пока нет. Хотите добавить новый? Выберите модель и размеры в каталоге.", toolAction("Выбрать стол", { kind: "catalog", group: "tables" }))
       return
     }
     if ((goal === "window" || goal === "free_window") && !room.openings.some(opening => opening.kind === "window")) {
-      speak("assistant", goal === "window"
+      refuse(goal === "window"
         ? "Я могу проверить место у окна. Отметьте его на плане или укажите, к какой стене передвинуть стол."
         : "Отметьте окно, чтобы я мог проверить, свободен ли подход к нему.", [{ kind: "window" }])
       return
@@ -396,8 +427,10 @@ export function recommendationsScreen(original: SceneDocument, initial: SceneDoc
     if (!geometryUsable(source, room) || unchecked.length) {
       const object = unchecked[0]
       const roomIsEstimated = !geometryUsable(source, room)
-      speak("assistant", roomIsEstimated ? "Для маршрута нужны подтверждённые размеры и контур комнаты."
-        : `Нужно сверить габариты и положение предмета «${object.name}». Без этого я не могу проверить, пройдёт ли мебель.`,
+      const needText = roomIsEstimated ? "Для маршрута нужны подтверждённые размеры и контур комнаты."
+        : `Нужно сверить габариты и положение предмета «${object.name}». Без этого я не могу проверить, пройдёт ли мебель.`
+      note("refused", needText)
+      speak("assistant", needText,
         roomIsEstimated ? toolAction("Сверить комнату", { kind: "room" })
           : toolAction("Сверить предмет", { kind: "object", id: object.object_id }))
       return
@@ -410,7 +443,9 @@ export function recommendationsScreen(original: SceneDocument, initial: SceneDoc
           : "Ни одно из проверенных мест не дало полезного изменения для этой цели. Попробуйте выбрать конкретный предмет.")
       const fallback = goal === "window" && intent.ids.length === 1
         ? { kind: "retry" as const, query: "К стене", title: "Проверить место у стены" } : null
-      speak("assistant", placementFailure && fallback ? `${placementFailure.replace(/\.$/, "")}. Хотите проверить место у стены?` : message,
+      const said = placementFailure && fallback ? `${placementFailure.replace(/\.$/, "")}. Хотите проверить место у стены?` : message
+      note("refused", placementFailure || message)
+      speak("assistant", said,
         fallback ? [fallback, ...toolAction("Открыть редактор")] : toolAction("Открыть редактор"))
       return
     }
@@ -436,6 +471,7 @@ export function recommendationsScreen(original: SceneDocument, initial: SceneDoc
     const cards = verified.slice(0, intent.limit ?? 3)
     for (const item of cards) shown.add(item.key)
     if (verified.length) {
+      note("found")
       speak("assistant", goal === "center" && (verified[0].benefit ?? 0) <= 0
         ? "Эти перестановки освобождают центр, но по оценке не увеличивают связную зону для прохода."
         : goal === "center" ? "Первый вариант даёт наибольший прирост связной зоны для прохода среди проверенных."
@@ -444,6 +480,7 @@ export function recommendationsScreen(original: SceneDocument, initial: SceneDoc
       const issue = failures.find(item => item.status === "error" || item.status === "invalid_response")
         ?? failures.find(item => item.status === "search_budget_exhausted") ?? failures.find(item => item.problem) ?? failures[0]
       const explanation = plannerReply(issue)
+      note("route_failed", explanation.text, explanation.retry, issue?.status)
       speak("assistant", explanation.text, explanation.retry ? [{ kind: "retry", query: text }] : toolAction("Открыть редактор"))
     }
   }

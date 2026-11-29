@@ -8,9 +8,24 @@ export type Intent =
   | { kind: "question"; text: string; target?: string; pendingAmount?: number; choices?: string[]; original?: string }
   | { kind: "info"; topic: "area" | "inventory" | "size" | "free" | "movable" | "issues" | "door" | "fit" | "passage"; ids: string[]; width?: number }
   | { kind: "edit"; action: "add" | "remove"; id: string }
+  | { kind: "explain"; topic: "why" | "next" }
+  | { kind: "view"; index: number }
   | { kind: "plan"; goal: Goal | "shift" | "rotate" | "swap"; ids: string[]; alternative?: boolean; otherWall?: boolean; limit?: number; direction?: Direction; amount?: number }
 export type PlanIntent = Extract<Intent, { kind: "plan" }>
 type HistoryMessage = { role: "user" | "assistant"; text: string }
+/** What the last calculation actually returned: only facts the app itself produced, for "why?" questions. */
+export type LastFacts = {
+  revision: number
+  query: string
+  goal: PlanIntent["goal"]
+  ids: string[]
+  outcome: "found" | "refused" | "route_failed"
+  reason?: string
+  status?: string
+  retry: boolean
+  /** Chat-protected objects when the result was calculated; a change makes the reason stale. */
+  protectedIds?: string[]
+}
 export type Dialogue = {
   messages: HistoryMessage[]
   protectedIds: string[]
@@ -18,6 +33,31 @@ export type Dialogue = {
   pendingAmount?: number
   clarification?: { ids: string[]; original: string }
   plan?: PlanIntent
+  lastFacts?: LastFacts
+}
+
+const explainWhy = /^(?:а\s+)?(?:почему|отчего)(?:\s+(?:так|не получилось|не вышло|не удалось|не нашлось))?[.!?\s]*$|^что мешает[.!?\s]*$|^почему (?:(?:эту|это|его|ее)\s+)?(?:мебель\s+|предмет\s+)?нельзя\s+(?:переставить|передвинуть|сдвинуть|переместить)[.!?\s]*$/
+const explainNext = /^что (?:теперь |мне )?(?:можно |делать|сделать)(?:\s*сделать)?[.!?\s]*$|^что делать[.!?\s]*$/
+const repeatPlan = /^(?:попробуй|повтори|посчитай)(?:\s+(?:расчет|это|снова|заново))?(?:\s+(?:еще раз|снова|заново))?[.!?\s]*$|^еще раз[.!?\s]*$/
+export const repeatsPlan = (text: string) => repeatPlan.test(normalize(text))
+const viewVariant = /^(?:(?:а|покажи|открой)\s+)?(перв|втор|трет)(?:ый|ой|ий)\s+вариант[.!?\s]*$/
+const variantNumber: Record<string, number> = { перв: 1, втор: 2, трет: 3 }
+
+const trimStop = (text: string) => text.replace(/[.\s]+$/, "")
+
+/** Answer for "why?" / "what can I do?" from the last calculation; never invents a reason. */
+export function explainFacts(facts: LastFacts | undefined, revision: number, topic: "why" | "next", room: SceneRoom): { text: string; retry: boolean } {
+  if (!facts) return { text: "Я ещё не считал перестановку в этом разговоре, так что объяснять пока нечего. Назовите предмет и куда его переместить.", retry: false }
+  if (facts.revision !== revision) return { text: "Комната изменилась после последнего расчёта, поэтому прежняя причина могла устареть. Повторить расчёт с новыми данными?", retry: true }
+  const names = facts.ids.map(id => room.objects.find(item => item.object_id === id)?.name).filter((name): name is string => !!name)
+  const subject = names.length ? ` Предмет: ${names.map(name => `«${name}»`).join(", ")}.` : ""
+  if (facts.outcome === "found")
+    return { text: "Последний расчёт нашёл варианты, помех не обнаружено. Если не подходят, скажите «покажи другой».", retry: false }
+  const reason = facts.reason ? trimStop(facts.reason) : "причина не была сохранена"
+  if (topic === "why") return { text: `Последний расчёт не дал результата: ${reason}.${subject}`, retry: facts.retry }
+  return facts.retry
+    ? { text: `Расчёт не завершился: ${reason}. Можно повторить его кнопкой ниже.`, retry: true }
+    : { text: `Можно выбрать другой предмет или место, сдвинуть меньше, либо изменить расстановку вручную в редакторе. Мешало вот что: ${reason}.`, retry: false }
 }
 
 export const newDialogue = (): Dialogue => ({ messages: [], protectedIds: [] })
@@ -94,7 +134,12 @@ const distance = (query: string) => {
 const directions: Record<Direction, RegExp> = { left: /левее|влево|налево/, right: /правее|вправо|направо/, back: /вверх|дальше|назад/, front: /вниз|ближе|вперед/ }
 const opposite: Record<Direction, Direction> = { left: "right", right: "left", back: "front", front: "back" }
 const protection = /(?<![а-я])(?:не\s+(?:двигай|двигать|переставляй|переставлять|трогай|трогать|меняй|перемещай)|оставь|сохрани)\s+[^.!?;,]+|[^.!?;,]+?\s+не\s+(?:трогай|трогать|двигай|двигать|переставляй|перемещай)(?=$|[.!?;,])/g
-export const asksForAlternative = (text: string) => /альтернатив|друг(?:ую|ой|ие) (?:расстанов|вариант)|еще вариант/.test(normalize(text))
+export const asksForAlternative = (text: string) => {
+  const query = normalize(text)
+  return /альтернатив|друг(?:ую|ой|ие|ое) (?:расстанов|вариант)|еще (?:один )?вариант|еще (?:одну )?расстанов/.test(query)
+    || /^(?:покажи|предложи|дай|давай)(?:\s+мне)?\s+(?:друг(?:ой|ую|ие)|еще(?: один| одну)?)[.!?\s]*$/.test(query)
+    || /не нравится\s+(?:(?:первый|второй|третий|этот|данный|такой)\s+)?вариант/.test(query)
+}
 const action = /перестав|перемест|передвин|подвин|сдвин|постав|поверн|разверн|поменя|двиг/
 const reply = (topic: Extract<Intent, { kind: "reply" }>["topic"], text: string): Intent => ({ kind: "reply", topic, text })
 
@@ -102,6 +147,12 @@ function readIntent(query: string, room: SceneRoom, memory: Dialogue, selected?:
   if (!query) return reply("keep", "Учту это ограничение при следующем расчёте.")
   if (/^(привет|здравствуй(?:те)?|добрый (?:день|вечер)|доброе утро)[.!\s]*$/.test(query))
     return reply("greeting", "Привет! Могу рассказать о вашей комнате или помочь подобрать новую расстановку.")
+  const why = explainWhy.test(query) ? "why" : explainNext.test(query) ? "next" : null
+  // With nothing calculated yet, "why can't it move" still goes to the scene diagnostics below.
+  if (why && (memory.lastFacts || !/нельзя/.test(query))) return { kind: "explain", topic: why }
+  const viewing = query.match(viewVariant)
+  if (viewing) return { kind: "view", index: variantNumber[viewing[1]] }
+  if (repeatPlan.test(query) && memory.plan) return { ...memory.plan, alternative: false }
   if (/^[а-яa-z]+[.!?]*$/.test(query) && !mentions(query, room).known &&
     !/окн|стен|центр|проход|простор|расстанов|влево|вправо|левее|правее|назад|вперед|полметра/.test(query))
     return reply("invalid", "Не удалось разобрать сообщение. Напишите, о каком предмете или части комнаты идёт речь.")
@@ -154,6 +205,7 @@ function readIntent(query: string, room: SceneRoom, memory: Dialogue, selected?:
 
   const alternative = asksForAlternative(query)
   if (alternative && memory.plan) return { ...memory.plan, alternative: true }
+  if (alternative && !ids.length && !readGoal(query)) return { kind: "question", text: "Сначала скажите, что переставить, например «освободи центр комнаты». Тогда я предложу другие варианты." }
   const prior = memory.plan?.ids[0] === ids[0] ? memory.plan : undefined
   let direction = (Object.keys(directions) as Direction[]).find(key => directions[key].test(query))
   if (/другую сторону|наоборот/.test(query) && prior?.direction) direction = opposite[prior.direction]
