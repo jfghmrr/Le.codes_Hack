@@ -17,6 +17,7 @@ import { poseAt, prepareRoute, requestRoute, segmentDuration, type RoutePlan } f
 import type { CatalogGroup, CatalogItem } from "./catalog"
 import { newDialogue, type Dialogue } from "./assistant-intent"
 import { recommendationsScreen } from "./recommendations"
+import { caption, ErrorState, PrimaryButton, SecondaryButton, space } from "./ui"
 import { roomOpeningsScreen } from "./room-openings"
 import { scanScreen } from "./scan"
 import { spaceHistoryScreen } from "./space-history"
@@ -30,21 +31,25 @@ export type EditorInput = {
   source: import("./scene/types").SceneDocument
   variant: import("./server/types").VariantSummary | null
   read_only: boolean
+  assistantTool?: { kind: "room" } | { kind: "catalog"; group?: CatalogGroup } | { kind: "object"; id: string }
+  onExit?: (doc: SceneDocument) => void
+  proposal?: { before: SceneDocument; changed: string[]; fromComparison: boolean; accept: () => Promise<boolean> }
   draft?: { doc: SceneDocument; plan: RoutePlan | null; dialogue?: Dialogue }
 }
 
-export async function openSceneEditor(input: EditorInput): Promise<void> {
-  if (!Scene.supported) { toast("3D-редактор недоступен на этом устройстве"); return }
-  if (!input.source?.rooms?.length) { toast("В сцене нет комнаты"); return }
+export async function openSceneEditor(input: EditorInput): Promise<boolean> {
+  if (!Scene.supported) { toast("3D-редактор недоступен на этом устройстве"); return false }
+  if (!input.source?.rooms?.length) { toast("В сцене нет комнаты"); return false }
   let editor: Editor
   try {
     editor = new Editor(input)
   } catch (error) {
     console.log("editor: open failed", error instanceof Error ? error.message : String(error))
     toast("Не удалось открыть сцену")
-    return
+    return false
   }
   await Router.push(editor.stage.scene)
+  return true
 }
 
 type Route = {
@@ -88,6 +93,7 @@ class Editor implements EditorController {
   /** The labelled demo room, a local scene with reconstruction.level "demo". */
   readonly demo: boolean
   readonly source: SceneDocument
+  readonly compareBase: SceneDocument
   readonly stage: Stage
   readonly wide = signal(device.width >= 768)
   private readonly studio = signal(device.width >= 960)
@@ -122,6 +128,7 @@ class Editor implements EditorController {
   private readonly planVersion = signal(0)
   private readonly assistantDialogue: Dialogue
   private assistantRevision = 0
+  private readonly proposalBusy = signal(false)
   private readonly undoStack = new History<SceneDocument>()
   private readonly approved = new Set<string>()
   private pendingSize: { id: string; dimensions: SceneObject["dimensions"] } | null = null
@@ -136,6 +143,7 @@ class Editor implements EditorController {
     this.title = input.title || "Комната"
     this.readOnly = input.read_only
     this.source = cloneScene(input.source)
+    this.compareBase = input.proposal?.before ?? this.source
     this.local = input.space_id === null && !input.read_only
     this.demo = this.local && this.source.reconstruction.level === "demo"
     const start = cloneScene(input.draft?.doc ?? input.variant?.scene ?? input.source)
@@ -159,7 +167,7 @@ class Editor implements EditorController {
     this.notice.value = this.openingNotice(start)
 
     effect(() => {
-      const visibleRoom = (this.mode.value === "compare" && this.compareSide.value === "before" ? this.source : this.doc.value).rooms[0]
+      const visibleRoom = (this.mode.value === "compare" && this.compareSide.value === "before" ? this.compareBase : this.doc.value).rooms[0]
       if (visibleRoom.openings !== shellRoom.openings || visibleRoom.floor_polygon_xz !== shellRoom.floor_polygon_xz || visibleRoom.height_m !== shellRoom.height_m) {
         shellRoom = visibleRoom
         this.stage.setRoom(shellRoom, roomBounds(shellRoom))
@@ -169,7 +177,20 @@ class Editor implements EditorController {
     })
     this.buildWidgets()
     const resize = (width: number) => { this.wide.value = width >= 768; this.studio.value = width >= 960 }
-    this.stage.scene.onOpen(() => { resize(device.width); device.addEventListener("resize", resize) })
+    let toolOpened = false
+    this.stage.scene.onOpen(() => {
+      resize(device.width)
+      device.addEventListener("resize", resize)
+      const tool = input.assistantTool
+      if (!tool || toolOpened) return
+      toolOpened = true
+      if (tool.kind === "room") this.askRoomReview()
+      if (tool.kind === "catalog") {
+        this.openCatalog("add")
+        if (tool.group) this.catalogGroup.value = tool.group
+      }
+      if (tool.kind === "object") { this.select(tool.id); this.askObjectReview(tool.id) }
+    })
     this.stage.scene.onClose(() => { this.pausePlayback(); device.removeEventListener("resize", resize) })
     this.stage.scene.onBack(() => this.back(true))
     if (input.space_id !== null && !input.read_only) {
@@ -206,7 +227,7 @@ class Editor implements EditorController {
       if (!this.input.space_id) { this.toggleCompare(); return }
       void getSpace(this.input.space_id, true).then(detail => { void Router.push(spaceHistoryScreen(detail)) },
         () => toast("Не удалось открыть историю"))
-    })).style({ ...side(panelHeight), display: () => this.catalog.value === "closed" ? "flex" : "none" })
+    }, this.input.proposal ? this.proposalControls(this.input.proposal) : undefined)).style({ ...side(panelHeight), display: () => this.catalog.value === "closed" ? "flex" : "none" })
     const sheet = UIWidget(catalogSheet(this)).style({ ...side(() => Math.round(device.height * 0.62)),
       display: () => this.catalog.value === "closed" ? "none" : "flex" })
     const spaceId = this.input.space_id
@@ -239,6 +260,41 @@ class Editor implements EditorController {
     this.stage.scene.widgets(bar, sidebar, panel, sheet, ...dialogs(this, () => this.defaultTitle()))
   }
 
+  private proposalControls(proposal: NonNullable<EditorInput["proposal"]>) {
+    const busy = this.proposalBusy
+    const confirming = signal(false), error = signal(""), stale = signal(false)
+    const applyProposal = async () => {
+      if (busy.peek() || stale.peek()) return
+      if (!confirming.peek()) { confirming.value = true; return }
+      busy.value = true
+      error.value = ""
+      try {
+        if (await proposal.accept()) {
+          Router.pop(undefined, { transition: "none" })
+          if (proposal.fromComparison) Router.pop()
+        }
+        else {
+          stale.value = true
+          error.value = "Комната изменилась. Вернитесь в чат и пересчитайте вариант."
+        }
+      } catch { error.value = "Не удалось проверить актуальность комнаты. Попробуйте ещё раз." }
+      finally { busy.value = false }
+    }
+    const plan = this.input.draft?.plan
+    return UIColumn(
+      caption(proposal.changed.length ? "Предпросмотр варианта. Изменённые предметы выделены." : "Предпросмотр варианта."),
+      plan ? SecondaryButton("Показать маршрут", "assistant-preview-route", () => {
+        if (busy.peek()) return
+        this.mode.value = "plan"
+        this.startRoute(plan)
+      }, "play") : null,
+      PrimaryButton(() => busy.value ? "Проверяем комнату…" : confirming.value ? "Подтвердить" : "Применить вариант",
+        "assistant-preview-apply", () => { void applyProposal() }, "check").style({ display: () => stale.value ? "none" : "flex" }),
+      ErrorState(() => error.value),
+      SecondaryButton("Вернуться в чат", "assistant-preview-back", () => this.back()).style({ display: () => busy.value ? "none" : "flex" }),
+    ).style({ gap: space.xs })
+  }
+
   // ---- What the stage shows ------------------------------------------------------------------------------------
 
   private displayStates(): ObjectState[] {
@@ -249,11 +305,11 @@ class Editor implements EditorController {
     }
     const estimate = (object: SceneObject) => object.physical_kind === "existing" && !geometryUsable(this.source, object)
     if (mode === "compare" && this.compareSide.value === "before") {
-      return this.source.rooms[0].objects.map(object => ({ object, selected: false, blocked: false, estimate: estimate(object), visible: true }))
+      return this.compareBase.rooms[0].objects.map(object => ({ object, selected: false, blocked: false, estimate: estimate(object), visible: true }))
     }
     const issues = this.issues.value, selected = this.selected.value, refused = this.refused.value
     return this.doc.value.rooms[0].objects.map(object => ({
-      object, selected: mode === "edit" && object.object_id === selected,
+      object, selected: mode === "edit" && (this.input.proposal ? this.input.proposal.changed.includes(object.object_id) : object.object_id === selected),
       blocked: issues.has(object.object_id) || refused === object.object_id, estimate: estimate(object), visible: true,
     }))
   }
@@ -492,13 +548,22 @@ class Editor implements EditorController {
 
   openRecommendations() {
     if (!this.editable()) return
-    const current = this.doc.value
-    void Router.push(recommendationsScreen(this.source, current, (result, plan) => {
-      if (this.doc.value !== current || !this.editable()) return false
-      this.apply(result.rooms[0], { text: "Рекомендация применена к варианту", tone: "success" })
-      if (plan) this.recommendation = { doc: this.doc.value, plan }
+    const update = (before: SceneDocument, next: SceneDocument, message = "Проёмы обновлены") => {
+      if (!sameScene(this.doc.peek(), before) || !this.editable()) return false
+      if (!sameScene(before, next)) this.apply(next.rooms[0], { text: message, tone: "success" })
       return true
-    }, { dialogue: this.assistantDialogue, revision: ++this.assistantRevision }))
+    }
+    void Router.push(recommendationsScreen(this.source, this.doc.peek(), (before, next, plan) => {
+      if (!update(before, next, "Рекомендация применена к варианту")) return false
+      if (plan) this.recommendation = { doc: this.doc.peek(), plan }
+      return true
+    }, {
+      dialogue: this.assistantDialogue, revision: ++this.assistantRevision, update,
+      refresh: async () => ({ source: this.source, doc: this.doc.peek() }),
+      edit: (tool, before, accept) => openSceneEditor({ ...this.input, onExit: next => {
+        if (update(before, next, "План комнаты обновлён")) accept(this.doc.peek())
+      }, assistantTool: tool, draft: { doc: before, plan: this.recommendation?.doc === before ? this.recommendation.plan : null, dialogue: this.assistantDialogue } }),
+    }))
   }
 
   openOpenings() {
@@ -780,10 +845,11 @@ class Editor implements EditorController {
 
   /** `system` = the hardware back: it closes what is open first. */
   back(system = false) {
+    if (this.proposalBusy.peek()) return
     if (system && this.catalog.value !== "closed") { this.closeCatalog(); return }
     if (system && this.mode.value === "plan") { this.closePlan(); return }
     if (system && this.mode.value === "compare") { this.toggleCompare(); return }
-    if (this.input.space_id !== null && !this.readOnly && this.dirty.value) { this.leaveAsk.value = true; return }
+    if (this.input.space_id !== null && !this.input.onExit && !this.readOnly && this.dirty.value) { this.leaveAsk.value = true; return }
     this.leave(true)
   }
 
@@ -791,6 +857,7 @@ class Editor implements EditorController {
     this.leaveAsk.value = false
     if (!confirmed) return
     this.closePlan(false)
+    this.input.onExit?.(this.doc.peek())
     Router.pop()
   }
 }

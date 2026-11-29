@@ -2,6 +2,12 @@
 
 Times are Moscow time. The LeCodes48 contest stage starts on 2026-11-27 at 20:00; everything before that line is pre-hackathon preparation of the team's own prototype (see [prep/provenance.md](../prep/provenance.md)).
 
+## 2026-11-29 · Assistant actions and preview
+
+- Added contextual chat actions, ranked layout cards, and previews in the existing editor. Linked the opening form back to the current chat and preserved its history across preview and confirmation.
+- Added stale-result invalidation and recalculation, plus separate explanations for placement, no route, search limit and service errors.
+- Verified TypeScript, LeCodes compilation, 12 app flows, 2 unit suites, 16 Rust planner tests, and responsive comparison at 390×844 and 1024×768. Controlled-response runs covered stale geometry, no route and service failure.
+
 ## 2026-11-29 · Contextual assistant
 
 - Replaced the shared fallback with scene-aware intent and reference resolution, bounded dialogue state, constraint handling, and local room answers.

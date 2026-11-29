@@ -1,5 +1,11 @@
 # MoveLogic handoff
 
+## Assistant actions and preview, 2026-11-29
+
+The client previously turned deterministic planner results into a list of names and offered editor instructions as plain text. The chat now opens the door and window forms directly, offers relevant editor tools and places verified proposals in comparable cards. A card opens the existing editor as a read-only preview. The working variant changes only after confirmation. Stale proposals are removed and can be recalculated against current geometry.
+
+TypeScript, the build, 12 app flows, 2 unit suites and 16 Rust planner tests passed. A local planning-response harness verified multiple cards, comparison and confirmation at 390×844 and 1024×768. Separate scenarios verified stale-scene rejection and recalculation, no route, and HTTP 503. Tests used controlled responses for the app integration. Native iPhone 3D and production services were not exercised.
+
 ## Contextual assistant, 2026-11-29
 
 The repeated response came from a single fallback after five supported layout goals. The app now distinguishes object names, unclear input, room questions and rearrangement requests. It retains the selected object and constraints in the editor session. Confirmed movement uses the existing planner and playback verifier. Catalog additions and removals open a preview before editing the working variant. Optional LeCodes semantic classification sends bounded room and chat context only after opt-in. The installed SDK exposes the project model through `ai.send` without its provider SKU. Hosted key names were present, but the flag value and live model call were not verified.

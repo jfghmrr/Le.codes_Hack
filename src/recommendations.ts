@@ -1,18 +1,23 @@
-import { addFromCatalog, angularDifference, formatNumber, moveTo, placementIssue, removeObject, rotateBy, withRoom } from "./editor-model"
+import { addFromCatalog, angularDifference, formatNumber, moveTo, placementIssue, removeObject, rotateBy, sameScene, summarizeChanges, withRoom } from "./editor-model"
 import { newDialogue, understand, type Dialogue, type Goal, type Intent, type PlanIntent } from "./assistant-intent"
 import { answerFromScene, modelContext, modelFailure, validateModelIntent } from "./assistant-context"
-import { prepareRoute, requestRoute, type RoutePlan, type RouteRequest } from "./planner"
+import { prepareRoute, requestRoute, type RouteOutcome, type RoutePlan, type RouteRequest } from "./planner"
 import { openingSpan, pointOnWall } from "./room"
 import { roomAccessibility } from "./scene/accessibility"
 import { geometryUsable, placeFootprint, polygonArea, roomBounds, signedDistance } from "./scene/geometry"
 import type { PointXZ, SceneDocument } from "./scene/types"
 import { assistantAvailable, classifyLayoutRequest } from "./server/assistant.server"
+import { openSceneEditor, type EditorInput } from "./editor"
+import { roomOpeningsScreen } from "./room-openings"
 import { findCatalogItem } from "./catalog"
 import { Badge, CenteredScreenHeader, Content, DetailScreen, Dialog, ErrorState, FilterChip, HeaderIconButton, IconButton, InteriorPreview, PrimaryButton, ScreenHeader, SecondaryButton,
   TextField, caption, card, color, formatArea, icon, label, radius, space } from "./ui"
 
+type LayoutDiagnostics = { placement?: string; route?: string; considered: number }
 type Candidate = { key: string; doc: SceneDocument; name: string; distance: number; request: RouteRequest; score: number; location: string }
-type Result = Omit<Candidate, "request" | "score"> & { plan: RoutePlan | null; note?: string }
+type Result = Omit<Candidate, "request" | "score"> & { plan: RoutePlan | null; note?: string; benefit?: number }
+type Tool = NonNullable<EditorInput["assistantTool"]>
+type ChatAction = { kind: "door" | "window" } | { kind: "editor"; title: string; tool?: Tool } | { kind: "retry"; query: string; title?: string; reload?: true }
 export function proposeEdit(source: SceneDocument, current: SceneDocument, intent: Extract<Intent, { kind: "edit" }>, keep: string[]): Result | string {
   const room = current.rooms[0]
   if (intent.action === "remove") {
@@ -39,7 +44,7 @@ const quickQuestions = [
 ] as const
 
 export function layoutCandidates(source: SceneDocument, current: SceneDocument, goal: Goal, protectedIds: string[] = [],
-  excluded: ReadonlySet<string> = new Set(), targetIds: string[] = [], otherWall = false): Candidate[] {
+  excluded: ReadonlySet<string> = new Set(), targetIds: string[] = [], otherWall = false, diagnostics?: LayoutDiagnostics): Candidate[] {
   const room = current.rooms[0]
   if (!geometryUsable(source, room)) return []
   const bounds = roomBounds(room)
@@ -92,11 +97,22 @@ export function layoutCandidates(source: SceneDocument, current: SceneDocument, 
       if (improvement < 0.2) continue
       const key = `${object.object_id}:${point.x.toFixed(2)}:${point.z.toFixed(2)}`
       if (excluded.has(key)) continue
+      if (diagnostics) diagnostics.considered++
       const result = moveTo(room, object.object_id, point.x, point.z)
-      if (!result.ok || result.warning) continue
+      if (result.ok === false || result.warning) {
+        if (diagnostics && !diagnostics.placement) diagnostics.placement = result.ok === false ? result.issue.message : result.warning?.message
+        continue
+      }
       const doc = withRoom(current, result.room)
       const prepared = prepareRoute(source, doc)
-      if (!prepared.ok || protectedIds.some(id => prepared.request.goals[id])) continue
+      if (prepared.ok === false) {
+        if (diagnostics && !diagnostics.route) diagnostics.route = prepared.block.message
+        continue
+      }
+      if (protectedIds.some(id => prepared.request.goals[id])) {
+        if (diagnostics) diagnostics.route = "Маршрут от исходного плана затрагивает предмет, который нужно оставить на месте."
+        continue
+      }
       candidates.push({ key, doc, name: object.name, distance: travel(point), request: prepared.request,
         score: (goal === "sofa_wall" || goal === "wall") ? 1 / (1 + improvement) : improvement, location })
     }
@@ -112,8 +128,13 @@ export function candidatesFor(source: SceneDocument, current: SceneDocument, int
   if (locked) return { candidates: [], failure: `«${locked.name}» останется на месте. Выберите другой предмет или измените ограничение.` }
   if (selected.some(object => object.physical_kind === "virtual")) return { candidates: [],
     failure: "Этот предмет пока только на плане. Положение можно изменить в редакторе." }
-  if (goal !== "shift" && goal !== "rotate" && goal !== "swap")
-    return { candidates: layoutCandidates(source, current, goal, keep, shown, ids, intent.otherWall) }
+  if (goal !== "shift" && goal !== "rotate" && goal !== "swap") {
+    const diagnostics: LayoutDiagnostics = { considered: 0 }
+    const candidates = layoutCandidates(source, current, goal, keep, shown, ids, intent.otherWall, diagnostics)
+    const failure = diagnostics.route ?? diagnostics.placement
+    return { candidates, failure: candidates.length || !failure ? undefined
+      : diagnostics.considered > 1 && !diagnostics.route ? `У одного из предложенных мест нашлась помеха. ${failure}.` : failure }
+  }
 
   const object = room.objects.find(item => item.object_id === ids[0])
   if (!object) return { candidates: [] }
@@ -150,6 +171,24 @@ export function candidatesFor(source: SceneDocument, current: SceneDocument, int
     distance: Math.hypot(next.position.x - object.position.x, next.position.z - object.position.z), score: 0 }] }
 }
 
+export function plannerReply(issue: Extract<RouteOutcome, { ok: false }> | undefined) {
+  if (!issue) return { text: "Маршрут не рассчитан. Уточните, куда передвинуть мебель.", retry: false }
+  switch (issue.status) {
+    case "error":
+    case "invalid_response":
+      return { text: "Не удалось получить проверенный маршрут. Попробуйте повторить расчёт.", retry: true }
+    case "search_budget_exhausted":
+      return { text: "За отведённое время маршрут найти не удалось. Попробуйте переставить один предмет или выбрать более близкое место.", retry: true }
+    case "insufficient_data":
+      return { text: "Для расчёта не хватило данных о комнате. Проверьте габариты и исходные положения мебели.", retry: false }
+    case "invalid_goal":
+    case "no_path_in_model":
+      return { text: issue.problem ? issue.message
+        : issue.status === "invalid_goal" ? "В новом месте мебель задевает препятствие на плане. Попробуйте сдвинуть её чуть меньше."
+          : "Место подходит, но найти путь до него по плану комнаты не удалось. Попробуйте выбрать более близкое место.", retry: false }
+  }
+}
+
 function preview(doc: SceneDocument, height = 150) {
   const room = doc.rooms[0]
   return InteriorPreview({ polygon: room.floor_polygon_xz, items: room.objects.map(({ position, yaw_deg, dimensions, category }) => ({
@@ -157,35 +196,119 @@ function preview(doc: SceneDocument, height = 150) {
   })) }, height)
 }
 
-export function recommendationsScreen(source: SceneDocument, current: SceneDocument,
-  apply: (doc: SceneDocument, plan: RoutePlan | null, memory: Dialogue) => boolean | (() => void) | Promise<boolean | (() => void)>,
-  context: { changeRoom?: () => void; variantTitle?: string; dialogue?: Dialogue; revision?: number } = {}) {
+export function recommendationsScreen(original: SceneDocument, initial: SceneDocument,
+  apply: (before: SceneDocument, next: SceneDocument, plan: RoutePlan | null) => boolean | Promise<boolean>,
+  context: { changeRoom?: () => void; variantTitle?: string; dialogue?: Dialogue; revision?: number;
+    edit?: (tool: Tool | undefined, current: SceneDocument, update: (doc: SceneDocument) => void) => Promise<boolean>;
+    update?: (before: SceneDocument, next: SceneDocument) => boolean;
+    refresh?: () => Promise<{ source: SceneDocument; doc: SceneDocument }> } = {}) {
+  let source = original
+  let current = initial
+  let room = current.rooms[0]
+  const scene = signal(initial)
   const busy = signal(false)
   const hasModel = signal(false), useModel = signal(false)
-  const results = signal<Result[]>([])
   const memory = context.dialogue ?? newDialogue()
-  const room = current.rooms[0]
   const protectedIds = signal(memory.protectedIds.filter(id => room.objects.some(object => object.object_id === id)))
   const showProtected = signal(false)
   const messages = signal(memory.messages)
+  const replies = new Map<Dialogue["messages"][number], ChatAction[]>()
+  const proposals = signal<{ reply: Dialogue["messages"][number]; results: Result[] } | null>(null)
+  const results = () => proposals.peek()?.results ?? []
+  let lastQuery = ""
+  let resultQuery = ""
+  let pendingScroll: Dialogue["messages"][number] | null = null
+  let revision = context.revision ?? 0
+  let opening = false
   const retryModel = signal("")
   const phase = signal(""), input = signal("")
   const field = TextField("assistant-message", "Что изменить в комнате?", { maxLength: 600 })
   field.onChange(value => { input.value = value }).onSubmit(() => send())
-  const movable = room.objects.filter(object => object.physical_kind === "existing" && object.mobility !== "fixed")
+  const movable = () => scene.value.rooms[0].objects.filter(object => object.physical_kind === "existing" && object.mobility !== "fixed")
   let lastSearch = ""
   let shown = new Set<string>()
   let generation = 0
   const cancel = () => { generation++; busy.value = false }
-  const speak = (role: "user" | "assistant", text: string) => {
-    memory.messages = [...messages.peek().slice(-15), { role, text }]
+  const speak = (role: "user" | "assistant", text: string, actions: ChatAction[] = [], cards: Result[] = []) => {
+    const message = { role, text }
+    memory.messages = [...messages.peek().slice(-15), message]
+    if (actions.length) replies.set(message, actions)
+    for (const saved of replies.keys()) if (!memory.messages.includes(saved)) replies.delete(saved)
+    if (cards.length) {
+      proposals.value = { reply: message, results: cards }
+      resultQuery = lastQuery
+      pendingScroll = message
+    } else {
+      pendingScroll = null
+      setTimeout(() => {
+        const history = messages.peek()
+        if (history[history.length - 1] === message) feed.scrollToEnd(true)
+      }, 35)
+    }
     messages.value = memory.messages
-    setTimeout(() => feed.scrollToEnd(true), 35)
+  }
+
+  const updateScene = (next: SceneDocument, applied = false) => {
+    if (sameScene(current, next)) return
+    cancel()
+    current = next
+    room = next.rooms[0]
+    scene.value = next
+    revision++
+    proposals.value = null
+    shown = new Set()
+    protectedIds.value = protectedIds.peek().filter(id => room.objects.some(item => item.object_id === id))
+    memory.protectedIds = protectedIds.peek()
+    if (applied) {
+      speak("assistant", "Вариант применён к рабочему плану.", toolAction("Открыть редактор"))
+      return
+    }
+    speak("assistant", "План комнаты обновлён. Можно повторить расчёт с новыми данными.",
+      lastQuery ? [{ kind: "retry", query: lastQuery }] : [])
+  }
+  const toolAction = (title: string, tool?: Tool): ChatAction[] =>
+    context.edit && Scene.supported ? [{ kind: "editor", title, tool }] : []
+
+  const runAction = (action: ChatAction) => {
+    if (busy.peek() || opening) return
+    if (action.kind === "retry") {
+      if (!action.reload || !context.refresh) { void seek(action.query, true); return }
+      opening = true
+      void context.refresh().then(latest => {
+        opening = false
+        source = latest.source
+        updateScene(latest.doc)
+        return seek(action.query, true)
+      }, () => {
+        opening = false
+        speak("assistant", "Не удалось загрузить актуальный план. Попробуйте ещё раз.", [action])
+      })
+      return
+    }
+    if (action.kind === "editor") {
+      opening = true
+      void context.edit?.(action.tool, current, updateScene).then(opened => { if (!opened) opening = false }, () => {
+        opening = false
+        toast("Не удалось открыть редактор.")
+      })
+      return
+    }
+    if (room.openings.some(item => action.kind === "window" ? item.kind === "window" : item.kind !== "window")) {
+      return
+    }
+    const before = current
+    opening = true
+    void Router.push(roomOpeningsScreen(before, next => {
+      if (current !== before || (context.update && !context.update(before, next))) return false
+      updateScene(next)
+      return true
+    }, action.kind))
   }
 
   async function seek(text: string, repeat = false) {
-    if (busy.peek() || !text) return
+    if (opening || busy.peek() || !text) return
     const id = ++generation
+    lastQuery = text
     retryModel.value = ""
     if (!repeat) speak("user", text)
     const parsed = understand(text, room, memory)
@@ -193,7 +316,7 @@ export function recommendationsScreen(source: SceneDocument, current: SceneDocum
     if (parsed.keep.length) {
       memory.protectedIds = [...new Set([...protectedIds.peek(), ...parsed.keep])]
       protectedIds.value = memory.protectedIds
-      results.value = []
+      proposals.value = null
       const names = room.objects.filter(object => parsed.keep.includes(object.object_id)).map(object => object.name)
       if (intent.kind !== "reply" || intent.topic !== "keep") speak("assistant", `Оставлю на месте: ${names.join(", ")}.`)
     }
@@ -202,7 +325,7 @@ export function recommendationsScreen(source: SceneDocument, current: SceneDocum
         phase.value = "Уточняем цель…"
         busy.value = true
         try {
-          const outcome = validateModelIntent(await classifyLayoutRequest(text, modelContext(source, current, memory, context.revision ?? 0)), room, protectedIds.peek())
+          const outcome = validateModelIntent(await classifyLayoutRequest(text, modelContext(source, current, memory, revision)), room, protectedIds.peek())
           if (id !== generation) return
           if (outcome === false) {
             retryModel.value = text
@@ -223,11 +346,11 @@ export function recommendationsScreen(source: SceneDocument, current: SceneDocum
     if (intent.kind === "reply") {
       speak("assistant", intent.topic === "keep" && parsed.keep.length
         ? `Оставлю на месте: ${room.objects.filter(object => parsed.keep.includes(object.object_id)).map(object => object.name).join(", ")}.`
-        : intent.text)
+        : intent.text, intent.topic === "unsupported" ? toolAction("Открыть редактор") : [])
       return
     }
     if (intent.kind === "question") {
-      results.value = []
+      proposals.value = null
       if (intent.target) memory.target = intent.target
       memory.pendingAmount = intent.pendingAmount
       memory.clarification = intent.choices && intent.original ? { ids: intent.choices, original: intent.original } : undefined
@@ -237,13 +360,15 @@ export function recommendationsScreen(source: SceneDocument, current: SceneDocum
     memory.clarification = undefined
     if (intent.kind === "edit") {
       const proposal = proposeEdit(source, current, intent, protectedIds.peek())
-      results.value = typeof proposal === "string" ? [] : [proposal]
-      speak("assistant", typeof proposal === "string" ? proposal : `Подготовил изменение плана: «${proposal.name}» — ${proposal.location}. Откройте вариант для сравнения.`)
+      proposals.value = null
+      speak("assistant", typeof proposal === "string" ? proposal : "Подготовил черновик. Откройте его, чтобы проверить изменения в комнате.",
+        typeof proposal === "string" ? toolAction("Открыть редактор") : [], typeof proposal !== "string" ? [proposal] : [])
       return
     }
     if (intent.ids.length === 1) memory.target = intent.ids[0]
     if (intent.kind === "info") {
-      speak("assistant", answerFromScene(source, current, intent, protectedIds.peek()))
+      speak("assistant", answerFromScene(source, current, intent, protectedIds.peek()),
+        intent.topic === "door" && !room.openings.some(item => item.kind !== "window") ? [{ kind: "door" }] : [])
       return
     }
     memory.pendingAmount = undefined
@@ -252,56 +377,75 @@ export function recommendationsScreen(source: SceneDocument, current: SceneDocum
     if (!alternative || search !== lastSearch) shown = new Set()
     lastSearch = search
     memory.plan = intent
-    results.value = []
-    const unchecked = room.objects.filter(object => object.physical_kind === "existing" && !geometryUsable(source, object))
-    if (!geometryUsable(source, room) || unchecked.length) {
-      speak("assistant", "Подтвердите размеры комнаты и мебели в редакторе, чтобы проверить маршрут.")
-      void Router.push(DetailScreen("assistant-dimensions", ScreenHeader("Нужно уточнить размеры", "assistant-dimensions-back", () => Router.pop()), Content(600,
-        preview(current),
-        card(label("Что проверить", 20),
-          geometryUsable(source, room) ? null : caption("Контур и размеры комнаты"),
-          ...unchecked.map(object => caption(object.name))),
-        caption("Проверьте отмеченные размеры в редакторе, затем повторите запрос. Для неподтверждённых размеров маршрут не рассчитывается."),
-        PrimaryButton("Понятно", "assistant-dimensions-close", () => Router.pop(), "check"),
-      ), true))
-      return
-    }
-    if ((goal === "window" || goal === "free_window") && !room.openings.some(opening => opening.kind === "window")) {
-      speak("assistant", "Отметьте окно на плане в разделе «Двери и окна» редактора.")
-      return
-    }
+    proposals.value = null
     if (goal === "passage" && !room.openings.some(opening => opening.kind !== "window")) {
-      speak("assistant", "Отметьте дверь или открытый проём в редакторе, чтобы проверить проход.")
+      speak("assistant", "На плане пока нет двери. Отметьте проём, чтобы я мог проверить, какая мебель сужает подход.", [{ kind: "door" }])
       return
     }
     if (goal === "window" && !intent.ids.length && !room.objects.some(object => object.category === "table" || object.category === "desk")) {
-      speak("assistant", "В модели пока нет стола. Его можно добавить из каталога и проверить положение в редакторе.")
+      speak("assistant", "Стола на плане пока нет. Хотите добавить новый? Выберите модель и размеры в каталоге.", toolAction("Выбрать стол", { kind: "catalog", group: "tables" }))
+      return
+    }
+    if ((goal === "window" || goal === "free_window") && !room.openings.some(opening => opening.kind === "window")) {
+      speak("assistant", goal === "window"
+        ? "Я могу проверить место у окна. Отметьте его на плане или укажите, к какой стене передвинуть стол."
+        : "Отметьте окно, чтобы я мог проверить, свободен ли подход к нему.", [{ kind: "window" }])
+      return
+    }
+    const unchecked = room.objects.filter(object => object.physical_kind === "existing" && !geometryUsable(source, object))
+    if (!geometryUsable(source, room) || unchecked.length) {
+      const object = unchecked[0]
+      const roomIsEstimated = !geometryUsable(source, room)
+      speak("assistant", roomIsEstimated ? "Для маршрута нужны подтверждённые размеры и контур комнаты."
+        : `Нужно сверить габариты и положение предмета «${object.name}». Без этого я не могу проверить, пройдёт ли мебель.`,
+        roomIsEstimated ? toolAction("Сверить комнату", { kind: "room" })
+          : toolAction("Сверить предмет", { kind: "object", id: object.object_id }))
       return
     }
     const { candidates, failure: placementFailure } = candidatesFor(source, current, intent, protectedIds.peek(), shown)
     if (!candidates.length) {
-      speak("assistant", placementFailure || (alternative && shown.size ? "Других вариантов для этой цели пока нет. Попробуйте изменить ограничения."
-        : "На текущем плане не нашлось подходящего места для этой задачи."))
+      const message = placementFailure || (alternative && shown.size ? "Я уже показал найденные варианты. Хотите проверить другое место?"
+        : goal === "window" ? "Из проверенных мест у окна ни одно не улучшило текущую позицию стола или не прошло проверку размещения. Хотите проверить место у стены?"
+        : goal === "passage" || goal === "free_window" ? "Среди проверенных позиций нет перестановки, которая улучшила бы подход. Можно указать конкретный предмет или проверить проём."
+          : "Ни одно из проверенных мест не дало полезного изменения для этой цели. Попробуйте выбрать конкретный предмет.")
+      const fallback = goal === "window" && intent.ids.length === 1
+        ? { kind: "retry" as const, query: "К стене", title: "Проверить место у стены" } : null
+      speak("assistant", placementFailure && fallback ? `${placementFailure.replace(/\.$/, "")}. Хотите проверить место у стены?` : message,
+        fallback ? [fallback, ...toolAction("Открыть редактор")] : toolAction("Открыть редактор"))
       return
     }
     phase.value = "Проверяем маршруты…"
     busy.value = true
-    let failure = ""
+    const failures: Extract<RouteOutcome, { ok: false }>[] = []
     const verified: Result[] = []
+    const before = goal === "center" ? roomAccessibility(room)?.connectedAreaM2 : undefined
     for (const candidate of candidates) {
       const outcome = await requestRoute(candidate.request)
       if (id !== generation) return
       if (outcome.ok === true) {
-        verified.push({ ...candidate, plan: outcome.plan })
-        if (verified.length === (intent.limit ?? 3)) break
-      } else if (outcome.status === "error") { failure = outcome.message; break }
-      else if (outcome.status === "search_budget_exhausted" || outcome.status === "invalid_response") failure = outcome.message
+        const after = before !== undefined ? roomAccessibility(candidate.doc.rooms[0])?.connectedAreaM2 : undefined
+        verified.push({ ...candidate, plan: outcome.plan, benefit: before !== undefined && after !== undefined
+          ? Math.round((after - before) * 10) / 10 : undefined })
+      } else {
+        failures.push(outcome)
+        if (outcome.status === "error") break
+      }
     }
     busy.value = false
-    results.value = verified
-    for (const item of verified) shown.add(item.key)
-    speak("assistant", verified.length ? `Проверенные варианты: ${verified.map(item => `${item.name} ${item.location}`).join("; ")}. Откройте вариант для сравнения.`
-      : failure || "Планировщик не подтвердил ни одного варианта для этой цели.")
+    if (before !== undefined) verified.sort((a, b) => (b.benefit ?? 0) - (a.benefit ?? 0) || a.distance - b.distance)
+    const cards = verified.slice(0, intent.limit ?? 3)
+    for (const item of cards) shown.add(item.key)
+    if (verified.length) {
+      speak("assistant", goal === "center" && (verified[0].benefit ?? 0) <= 0
+        ? "Эти перестановки освобождают центр, но по оценке не увеличивают связную зону для прохода."
+        : goal === "center" ? "Первый вариант даёт наибольший прирост связной зоны для прохода среди проверенных."
+          : "Нашёл, куда можно поставить мебель. Откройте карточку, чтобы посмотреть план и маршрут.", [], cards)
+    } else {
+      const issue = failures.find(item => item.status === "error" || item.status === "invalid_response")
+        ?? failures.find(item => item.status === "search_budget_exhausted") ?? failures.find(item => item.problem) ?? failures[0]
+      const explanation = plannerReply(issue)
+      speak("assistant", explanation.text, explanation.retry ? [{ kind: "retry", query: text }] : toolAction("Открыть редактор"))
+    }
   }
   function send() {
     const text = field.value.trim()
@@ -312,67 +456,69 @@ export function recommendationsScreen(source: SceneDocument, current: SceneDocum
     void seek(text)
   }
 
-  const openResult = (result: Result, index: number, fromComparison = false) => {
-    const warning = signal("")
-    const before = roomAccessibility(room), after = roomAccessibility(result.doc.rooms[0])
-    let confirming = false
-    let confirmation = 0
-    const accept = async () => {
-      if (confirming) return
-      confirming = true
-      warning.value = ""
-      const beforeConfirm = confirmation
-      let accepted: boolean | (() => void)
-      try { accepted = await apply(result.doc, result.plan, memory) }
-      catch { warning.value = "Не удалось проверить актуальность комнаты. Повторите попытку."; return }
-      finally { confirming = false }
-      if (beforeConfirm !== confirmation) return
-      if (!accepted) { warning.value = "Сцена изменилась. Откройте актуальную комнату и сформируйте новый вариант."; return }
-      Router.pop(undefined, { transition: "none" })
-      Router.pop(undefined, { transition: "none" })
-      if (fromComparison) Router.pop(undefined, { transition: "none" })
-      Router.pop(undefined, { transition: "none" })
-      if (typeof accepted === "function") accepted()
-    }
-    const confirm = () => {
-      confirmation++
-      warning.value = ""
-      void Router.push(DetailScreen("assistant-apply", CenteredScreenHeader("Применить вариант", "assistant-apply-back", () => Router.pop()), Content(600,
-        preview(result.doc),
-        label(`${result.name} ${result.location}`, 22),
-        caption(result.plan ? "Редактор откроет предложенную расстановку и проверенный маршрут. Исходный план сохранится."
-          : "Изменение попадёт в рабочий вариант редактора. Исходный план сохранится."),
-        ErrorState(() => warning.value),
-        PrimaryButton("Подтвердить", "recommendation-confirm", () => { void accept() }, "check"),
-      ), true).onClose(() => { confirmation++ }))
-    }
-    void Router.push(DetailScreen("assistant-result", CenteredScreenHeader("AI-ассистент", "assistant-result-back", () => Router.pop()), Content(640,
-      label(`${result.name} ${result.location}`, 25),
-      result.distance > 0 ? caption(`Смещение на ${Math.round(result.distance * 100)} см относительно текущей расстановки.`) : null,
-      UIRow(
-        UIColumn(caption("Сейчас"), preview(current)).style({ flex: 1, gap: space.xs }),
-        UIColumn(caption("Предложение"), preview(result.doc)).style({ flex: 1, gap: space.xs }),
-      ).style({ gap: space.sm }),
-      result.plan ? card(Badge("Планировщик подтвердил маршрут", "accent", "check"),
-        caption(`Перемещений по плану: ${result.plan.steps.length}.`),
-        before && after ? caption(`Связная зона для прохода 60 см · ${formatNumber(before.connectedAreaM2, 1)} → ${formatNumber(after.connectedAreaM2, 1)} м²`) : null,
-        ...result.plan.notes.map(note => caption(note))) : result.note ? card(caption(result.note)) : null,
-      PrimaryButton("Применить к варианту", "recommendation-apply", confirm, "right"),
-    ), true))
+  const openResult = async (result: Result, fromComparison: boolean) => {
+    if (opening || busy.peek() || !results().includes(result) || !Scene.supported) return
+    opening = true
+    const before = current
+    const query = resultQuery
+    const delta = summarizeChanges(before.rooms[0], result.doc.rooms[0])
+    try {
+      if (!await openSceneEditor({ space_id: null, source, title: room.name, variant: null, read_only: true,
+        draft: { doc: result.doc, plan: result.plan },
+        proposal: { before, fromComparison, changed: [...delta.moved, ...delta.added].map(item => item.object_id),
+          accept: async () => {
+            if (current !== before || !results().includes(result)) return false
+            if (!await apply(before, result.doc, result.plan)) {
+              proposals.value = null
+              speak("assistant", "План изменился после расчёта. Нужно проверить маршрут заново.",
+                context.refresh && query ? [{ kind: "retry", query, reload: true }] : [])
+              return false
+            }
+            updateScene(result.doc, true)
+            return true
+          } },
+      })) opening = false
+    } catch { opening = false; toast("Не удалось открыть вариант.") }
+  }
+  const resultCard = (result: Result, index: number, comparison = false) => {
+    const plan = result.plan
+    const moved = plan ? new Set(plan.steps.map(step => step.object_id)).size : 0
+    return card(label(`Вариант ${index + 1} · ${result.name}`, 18), preview(result.doc, 120),
+      caption(result.location + (result.distance > 0 ? ` · смещение на ${Math.round(result.distance * 100)} см` : "")),
+      plan ? Badge("Маршрут проверен по модели", "accent", "check") : Badge("Изменение плана", "neutral"),
+      plan ? caption(`Предметов в маршруте: ${moved} · шагов: ${plan.instructions.length}`) : null,
+      result.benefit !== undefined ? caption(`Связная зона для прохода 60 см: ${result.benefit > 0 ? "+" : ""}${formatNumber(result.benefit, 1)} м² по оценке`) : null,
+      plan?.steps.some(step => step.temporary) ? caption("Один из шагов требует временно отставить мебель.") : null,
+      result.note ? caption(result.note) : null,
+      Scene.supported ? PrimaryButton("Посмотреть", comparison ? `assistant-compare-result-${index}` : `recommendation-${index}`,
+        () => { void openResult(result, comparison) }, "right") : null)
   }
   const openComparison = () => {
-    void Router.push(DetailScreen("assistant-compare", ScreenHeader("Сравнение предложений", "assistant-compare-back", () => Router.pop()), Content(760,
-      ...results.peek().map((result, index) => card(label(`Вариант ${index + 1}`, 20), preview(result.doc),
-        caption(`${result.name} ${result.location} · ${Math.round(result.distance * 100)} см`),
-        SecondaryButton("Открыть вариант", `assistant-compare-result-${index}`, () => openResult(result, index, true), "right"))),
-    ), true))
+    if (opening || busy.peek() || results().length < 2) return
+    opening = true
+    void Router.push(DetailScreen("assistant-compare", ScreenHeader("Сравнение вариантов", "assistant-compare-back", () => Router.pop()), Content(760,
+      UIColumn(() => proposals.value?.results.map((result, index) => resultCard(result, index, true))
+        ?? [caption("Эти варианты устарели. Вернитесь в чат, чтобы пересчитать расстановку.")]).style({ gap: space.sm }),
+    ), true).onOpen(() => { opening = false }))
+  }
+  const actionButton = (action: ChatAction) => {
+    const [title, id] = action.kind === "door" ? ["Отметить дверь", "assistant-mark-door"]
+      : action.kind === "window" ? ["Отметить окно", "assistant-mark-window"]
+      : action.kind === "retry" ? [action.title ?? "Повторить расчёт", action.title ? "assistant-alternative" : "assistant-recalculate"]
+      : action.kind === "editor" ? [action.title, "assistant-open-editor"] : ["", ""]
+    return SecondaryButton(title, id, () => runAction(action))
   }
   const feed = UIScrollable(Content(620,
-    card(UIRow(preview(current, 48).style({ width: 58 }), UIColumn(label(room.name, 15).style({ fontWeight: "600" }),
-      label(`${formatArea(polygonArea(room.floor_polygon_xz))}${context.variantTitle ? ` · ${context.variantTitle}` : ""}`, 11, color.textSecondary))
-      .style({ gap: 2, flex: 1, minWidth: 0 }),
-      context.changeRoom ? SecondaryButton("Сменить", "assistant-change-room", context.changeRoom).style({ minHeight: 44 }) : null,
-    ).style({ alignItems: "center", gap: space.sm })).style({ padding: space.xs, borderRadius: 12 }),
+    UIColumn(() => {
+      const active = scene.value
+      const area = formatArea(polygonArea(active.rooms[0].floor_polygon_xz))
+      return [card(UIRow(preview(active, 48).style({ width: 58 }),
+        UIColumn(label(active.rooms[0].name, 15).style({ fontWeight: "600" }),
+          label(`${area}${context.variantTitle ? ` · ${context.variantTitle}` : ""}`, 11, color.textSecondary))
+          .style({ gap: 2, flex: 1, minWidth: 0 }),
+        context.changeRoom ? SecondaryButton("Сменить", "assistant-change-room", context.changeRoom).style({ minHeight: 44 }) : null,
+      ).style({ alignItems: "center", gap: space.sm })).style({ padding: space.xs, borderRadius: 12 })]
+    }),
     chatBubble("assistant", "Помогу изменить вашу комнату. Расскажите, что хотите улучшить. Учту размеры комнаты и мебели."),
     UIColumn(
       label("Попробуйте спросить", 16).style({ fontWeight: "600" }),
@@ -392,31 +538,40 @@ export function recommendationsScreen(source: SceneDocument, current: SceneDocum
     ).style({ gap: 7 }),
     UIColumn(
       SecondaryButton(() => showProtected.value ? "Готово" : "Что оставить на месте", "assistant-protect", () => { showProtected.value = !showProtected.peek() }, "lock"),
-      UIRow(movable.map(object => FilterChip(object.name, `assistant-keep-${object.object_id}`,
+      UIRow(() => movable().map(object => FilterChip(object.name, `assistant-keep-${object.object_id}`,
         () => protectedIds.value.includes(object.object_id), () => {
           const before = protectedIds.peek()
           protectedIds.value = before.includes(object.object_id) ? before.filter(id => id !== object.object_id) : [...before, object.object_id]
           memory.protectedIds = protectedIds.peek()
           cancel()
-          results.value = []
+          proposals.value = null
         }))).style({ display: () => showProtected.value ? "flex" : "none", flexWrap: "wrap", gap: space.xs }),
-    ).style({ gap: space.xs, display: () => movable.length && showProtected.value ? "flex" : "none" }),
+    ).style({ gap: space.xs, display: () => movable().length && showProtected.value ? "flex" : "none" }),
     UIColumn(FilterChip("Языковая модель для свободных формулировок", "assistant-model", () => useModel.value,
       () => { useModel.value = !useModel.peek() }), caption("При включении модели LeCodes получит запрос, краткий контекст комнаты и последние сообщения. Фото не отправляются."))
       .style({ display: () => hasModel.value ? "flex" : "none", gap: space.xs }),
-    UIColumn(() => messages.value.map(message => chatBubble(message.role, message.text))).style({ gap: space.sm }),
+    UIColumn(() => messages.value.map(message => {
+      const entry = UIColumn(
+        chatBubble(message.role, message.text),
+        ...(replies.get(message) ?? []).filter(action => action.kind !== "door" && action.kind !== "window"
+          || !scene.value.rooms[0].openings.some(item => action.kind === "window" ? item.kind === "window" : item.kind !== "window")).map(actionButton),
+        UIColumn(() => {
+          const active = proposals.value
+          if (active?.reply !== message) return []
+          const compare = active.results.length > 1
+            ? [SecondaryButton("Сравнить варианты", "assistant-compare-open", openComparison, "layers")] : []
+          return [...compare, ...active.results.map((result, index) => resultCard(result, index))]
+        }).style({ display: () => proposals.value?.reply === message ? "flex" : "none", gap: space.xs }),
+      ).style({ gap: space.xs })
+      return entry.onLayout(() => {
+        if (pendingScroll === message && feed.scrollToElement(entry, { offset: 12, animated: false })) pendingScroll = null
+      })
+    })).style({ gap: space.sm }),
     UIColumn(SecondaryButton("Повторить запрос", "assistant-retry-model", () => { void seek(retryModel.peek(), true) }))
       .style({ display: () => retryModel.value && !busy.value ? "flex" : "none" }),
     UIColumn(label(() => phase.value, 15, color.accentPressed), SecondaryButton("Отменить", "recommendations-cancel", () => {
       cancel(); speak("assistant", "Поиск остановлен. Можно уточнить задачу или повторить запрос.")
     })).style({ display: () => busy.value ? "flex" : "none", gap: space.xs }),
-    UIColumn(() => results.value.map((result, index) => index === 0 ? card(preview(result.doc),
-      label(`${result.name} ${result.location}`, 20), caption(result.plan ? "Расстановка с проверенным маршрутом" : "Изменение плана"),
-      PrimaryButton("Открыть вариант", "recommendation-0", () => openResult(result, 0), "right"))
-      : SecondaryButton(`${index + 1}. ${result.name} ${result.location}`, `recommendation-${index}`,
-        () => openResult(result, index), "right"))).style({ gap: space.xs }),
-    UIColumn(SecondaryButton("Сравнить предложения", "assistant-compare-open", openComparison, "layers"))
-      .style({ display: () => results.value.length > 1 ? "flex" : "none" }),
   )).style({ flex: 1, keyboardDismissMode: "interactive" })
   const composer = UIColumn(
     UIRow(field.style({ flex: 1, width: undefined, minWidth: 0, enterKey: "send", minHeight: 44, fontSize: 13, borderWidth: 0 }),
@@ -436,7 +591,7 @@ export function recommendationsScreen(source: SceneDocument, current: SceneDocum
   return UIScreen(CenteredScreenHeader("AI-ассистент", "recommendations-back", () => Router.pop(),
     HeaderIconButton("Действия ассистента", "more", "recommendations-more-actions", actions)), feed, composer)
     .named("recommendations").style({ backgroundColor: color.background, pt: "safe-top", pb: "safe-bottom" })
-    .onOpen(() => { void assistantAvailable().then(value => { hasModel.value = value }, () => {}) }).onClose(cancel)
+    .onOpen(() => { opening = false; void assistantAvailable().then(value => { hasModel.value = value }, () => {}) }).onClose(cancel)
 }
 
 function chatBubble(role: "user" | "assistant", text: string) {

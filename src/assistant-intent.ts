@@ -141,6 +141,8 @@ function readIntent(query: string, room: SceneRoom, memory: Dialogue, selected?:
     if (options.length === 1) return { kind: "edit", action: "add", id: options[0].asset_id }
     if (options.length > 1) return { kind: "question", text: `Какую модель взять из каталога? ${options.map(item => item.name).join(", ")}.` }
   }
+  if (mentioned.known && !ids.length && /где.*(?:рабоч|письменн)[а-я ]*стол/.test(query))
+    return { kind: "plan", goal: "window", ids: [] }
   if (mentioned.known && !ids.length && !/нов(?:ый|ую|ого|ое)|добав|хочу поставить/.test(query))
     return { kind: "question", text: "Такого предмета на плане комнаты нет. Какой из существующих предметов вы имеете в виду?" }
   if (/добав|удали|убери.*(?:мебел|шкаф|кроват)|нов(?:ый|ую|ого|ое)/.test(query) && (mentioned.known || /мебел/.test(query)))

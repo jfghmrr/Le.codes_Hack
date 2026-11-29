@@ -34,6 +34,7 @@ export type EditorController = {
   local: boolean
   demo: boolean
   source: SceneDocument
+  compareBase: SceneDocument
   wide: Signal<boolean>
   doc: Signal<SceneDocument>
   selected: Signal<string | null>
@@ -392,7 +393,7 @@ function editFooter(ctl: EditorController) {
 
 function comparePanel(ctl: EditorController) {
   const summary = () => {
-    const changes = summarizeChanges(ctl.source.rooms[0], ctl.doc.value.rooms[0])
+    const changes = summarizeChanges(ctl.compareBase.rooms[0], ctl.doc.value.rooms[0])
     return `Передвинуто: ${changes.moved.length} · новых: ${changes.added.length} · убрано: ${changes.removed.length}`
   }
   return UIColumn(
@@ -437,15 +438,15 @@ function planPanel(ctl: EditorController) {
   ).style({ gap: space.sm })
 }
 
-export function mainPanel(ctl: EditorController, openVersions: () => void) {
+export function mainPanel(ctl: EditorController, openVersions: () => void, proposal?: UINode) {
   // one scroll area per mode, so switching modes never lands in the middle of another list
   const area = (content: UINode, mode: "edit" | "compare" | "plan") =>
     UIScrollable(UIColumn(content).style({ px: space.xl, py: space.sm })).style({ flex: 1, display: shown(() => ctl.mode.value === mode) })
   return UIColumn(
-    area(editPanel(ctl, openVersions), "edit"),
+    area(proposal ?? editPanel(ctl, openVersions), "edit"),
     area(comparePanel(ctl), "compare"),
     area(planPanel(ctl), "plan"),
-    editFooter(ctl),
+    proposal ? null : editFooter(ctl),
   ).named("editor-panel").style({ ...surfaceStyle, borderRadius: radius.sheet, flex: 1, overflow: "hidden",
     pb: () => ctl.wide.value ? 0 : "safe-bottom", borderBottomLeftRadius: () => ctl.wide.value ? radius.sheet : 0,
     borderBottomRightRadius: () => ctl.wide.value ? radius.sheet : 0 })

@@ -1,6 +1,6 @@
 import { newDialogue, understand, type Dialogue, type Intent } from "../src/assistant-intent"
 import { answerFromScene, modelContext, modelFailure, validateModelIntent } from "../src/assistant-context"
-import { candidatesFor, proposeEdit } from "../src/recommendations"
+import { candidatesFor, plannerReply, proposeEdit } from "../src/recommendations"
 import { demoScene } from "../src/scene/demo"
 import { interpretResult } from "../src/planner"
 import type { Suite } from "./suite"
@@ -29,6 +29,12 @@ export function runAssistantCases(s: Suite) {
       && proposal.doc.rooms[0].objects.length === 5 && room.objects.length === 4)
     const removal = read("Удали кресло")
     s.check("protected removal rejected", removal.kind === "edit" && typeof proposeEdit(source, source, removal, ["chair"]) === "string")
+    const workspace = read("Где лучше поставить рабочий стол?")
+    s.check("blocked window placement names an actual obstacle", workspace.kind === "plan" &&
+      candidatesFor(source, source, workspace, [], new Set()).failure?.includes("Диван") === true)
+    s.check("planner timeout offers retry", plannerReply({ ok: false, status: "search_budget_exhausted", message: "" }).retry)
+    s.check("planner error is not success", plannerReply({ ok: false, status: "error", message: "internal" }).text.includes("Не удалось"))
+    s.check("route not found distinguishes placement from movement", plannerReply({ ok: false, status: "no_path_in_model", message: "" }).text.includes("найти путь"))
     const table = read("Стол"), cabinet = read("Шкаф")
     s.equal("different objects remembered", [table.kind === "question" && table.target, cabinet.kind === "question" && cabinet.target], ["table", "cabinet"])
     s.equal("restriction alone", understand("Диван не трогай", room, chat).keep, ["sofa"])

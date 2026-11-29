@@ -8,7 +8,7 @@ import { Badge, Content, DetailScreen, ErrorState, FilterChip, PlanPreview, Prim
 type Kind = Opening["kind"]
 const kinds: Kind[] = ["door", "window", "passage"]
 
-export function roomOpeningsScreen(scene: SceneDocument, apply: (doc: SceneDocument) => boolean) {
+export function roomOpeningsScreen(scene: SceneDocument, apply: (doc: SceneDocument) => boolean, initialKind?: Kind) {
   const room = scene.rooms[0]
   const openings = signal(room.openings)
   const selected = signal<Opening | null>(null)
@@ -29,7 +29,7 @@ export function roomOpeningsScreen(scene: SceneDocument, apply: (doc: SceneDocum
   const start = (opening: Opening | null) => {
     selected.value = opening
     wallIndex.value = opening?.wall_index ?? 0
-    toggleKind(opening?.kind ?? "door")
+    toggleKind(opening?.kind ?? initialKind ?? "door")
     write(offset, opening?.offset_m ?? 0.25)
     write(width, opening?.width_m ?? 0.85)
     if (opening) {
@@ -63,6 +63,7 @@ export function roomOpeningsScreen(scene: SceneDocument, apply: (doc: SceneDocum
     problem.value = ""
     editing.value = false
   }
+  if (initialKind) start(null)
   const close = () => Router.pop()
   return DetailScreen("room-openings", ScreenHeader("Двери и окна", "openings-back", close), Content(650,
     PlanPreview({ polygon: room.floor_polygon_xz, items: [] }, { height: 150 }),

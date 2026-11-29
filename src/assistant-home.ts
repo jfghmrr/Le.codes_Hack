@@ -1,3 +1,6 @@
+import { newDialogue } from "./assistant-intent"
+import type { RoutePlan } from "./planner"
+import type { SceneDocument } from "./scene/types"
 import { sameScene } from "./editor-model"
 import { openSceneEditor } from "./editor"
 import { recommendationsScreen } from "./recommendations"
@@ -10,19 +13,38 @@ import { CardGrid, CenteredScreenHeader, Content, DetailScreen, Dialog, ErrorSta
 export async function openSpaceAssistant(spaceDetail: SpaceDetail, variant: VariantSummary | null = null, changeRoom?: () => void) {
   const { space: summary } = spaceDetail
   try {
-    const capture = variant?.capture_id ? await getRoomScan(summary.space_id, variant.capture_id, true) : null
-    const source = capture?.scene ?? spaceDetail.source
-    void Router.push(recommendationsScreen(source, variant?.scene ?? source, async (doc, plan, dialogue) => {
+    let selected = variant
+    const currentCapture = async (id: string | undefined) => id ? await getRoomScan(summary.space_id, id, true) : null
+    let capture = await currentCapture(selected?.capture_id)
+    let source = capture?.scene ?? spaceDetail.source
+    const dialogue = newDialogue()
+    let acceptedRoute: { doc: SceneDocument; plan: RoutePlan | null } | null = null
+    void Router.push(recommendationsScreen(source, variant?.scene ?? source, async (_before, doc, plan) => {
       const latest = await getSpace(summary.space_id, true)
       if (!capture && !sameScene(latest.source, source)) return false
       if (capture) {
         const latestCapture = await getRoomScan(summary.space_id, capture.capture_id, true)
         if (!sameScene(latestCapture.scene, source)) return false
       }
-      if (variant && !latest.variants.some(item => item.variant_id === variant.variant_id && item.revision === variant.revision)) return false
-      return () => { void openSceneEditor({ space_id: summary.space_id, capture_id: capture?.capture_id,
-        title: capture?.title ?? latest.space.title, source, variant: null, read_only: false, draft: { doc, plan, dialogue } }) }
-    }, { changeRoom, variantTitle: variant?.title, revision: variant?.revision }))
+      if (selected && !latest.variants.some(item => item.variant_id === selected?.variant_id && item.revision === selected.revision)) return false
+      acceptedRoute = { doc, plan }
+      return true
+    }, { changeRoom, variantTitle: variant?.title, revision: variant?.revision, dialogue,
+      refresh: async () => {
+        const latest = await getSpace(summary.space_id, true)
+        const freshVariant = selected ? latest.variants.find(item => item.variant_id === selected?.variant_id) : null
+        if (selected && !freshVariant) throw new Error("Вариант удалён")
+        const freshCapture = await currentCapture(freshVariant?.capture_id)
+        capture = freshCapture
+        selected = freshVariant ?? null
+        source = capture?.scene ?? latest.source
+        acceptedRoute = null
+        return { source, doc: selected?.scene ?? source }
+      },
+      edit: (tool, doc, onExit) => openSceneEditor({ space_id: summary.space_id, capture_id: capture?.capture_id,
+        title: capture?.title ?? summary.title, source, variant: selected, read_only: false, assistantTool: tool, onExit,
+        draft: { doc, plan: acceptedRoute?.doc === doc ? acceptedRoute.plan : null, dialogue } }),
+    }))
   } catch (failure) { toast(describeError(failure, "Не удалось открыть планировку.")) }
 }
 
@@ -39,9 +61,15 @@ export function assistantHome() {
   }
   const demo = () => {
     const source = demoScene()
-    void Router.push(recommendationsScreen(source, source, (doc, plan, dialogue) => () => {
-      void openSceneEditor({ space_id: null, title: "Демо-комната", source, variant: null, read_only: false, draft: { doc, plan, dialogue } })
-    }, { changeRoom: () => Router.pop() }))
+    const dialogue = newDialogue()
+    let acceptedRoute: { doc: SceneDocument; plan: RoutePlan | null } | null = null
+    void Router.push(recommendationsScreen(source, source, (_before, doc, plan) => {
+      acceptedRoute = { doc, plan }
+      return true
+    }, { changeRoom: () => Router.pop(), dialogue,
+      edit: (tool, doc, onExit) => openSceneEditor({ space_id: null, title: "Демо-комната", source, variant: null,
+        read_only: false, assistantTool: tool, onExit, draft: { doc, plan: acceptedRoute?.doc === doc ? acceptedRoute.plan : null, dialogue } }),
+    }))
   }
   const actions = () => {
     const menu = Dialog("assistant-home-actions", "Действия ассистента",
