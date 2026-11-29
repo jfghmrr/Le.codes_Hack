@@ -10,7 +10,7 @@ export function runAssistantCases(s: Suite) {
     const source = demoScene(), room = source.rooms[0], chat = newDialogue()
     const read = (text: string, memory: Dialogue = newDialogue()) => understand(text, room, memory).intent
     const key = (intent: Intent) => intent.kind === "plan" ? intent.goal
-      : intent.kind === "question" ? "question" : intent.kind === "edit" ? intent.action : intent.topic
+      : intent.kind === "edit" ? intent.action : "topic" in intent ? intent.topic : intent.kind
     const cases = [
       ["Привет", "greeting"], ["сллалаа", "invalid"], ["Стол", "question"], ["Шкаф", "question"],
       ["Какая мебель есть в комнате?", "inventory"], ["Какая площадь комнаты?", "area"], ["Переставь стол", "question"],

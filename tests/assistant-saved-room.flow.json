@@ -1,0 +1,346 @@
+{
+  "name": "assistant-saved-room",
+  "fixtures": {
+    "auth.server.ts#me": {
+      "json": {
+        "ok": true,
+        "result": null
+      }
+    },
+    "spaces.server.ts#listSpaces": {
+      "json": {
+        "ok": true,
+        "result": {
+          "items": [
+            {
+              "space_id": "qa-saved-room",
+              "title": "Проверка контекста",
+              "area_m2": 17.5,
+              "rooms": 1,
+              "objects": 0,
+              "variants": 2,
+              "created_at": 1,
+              "updated_at": 4,
+              "preview": {
+                "polygon": [
+                  {
+                    "x": 0,
+                    "z": 0
+                  },
+                  {
+                    "x": 4.6,
+                    "z": 0
+                  },
+                  {
+                    "x": 4.6,
+                    "z": 3.8
+                  },
+                  {
+                    "x": 0,
+                    "z": 3.8
+                  }
+                ],
+                "items": []
+              }
+            }
+          ],
+          "next": null
+        }
+      }
+    },
+    "spaces.server.ts#getSpace": {
+      "json": {
+        "ok": true,
+        "result": {
+          "space": {
+            "space_id": "qa-saved-room",
+            "title": "Проверка контекста",
+            "area_m2": 17.5,
+            "rooms": 1,
+            "objects": 0,
+            "variants": 2,
+            "created_at": 1,
+            "updated_at": 4,
+            "preview": {
+              "polygon": [
+                {
+                  "x": 0,
+                  "z": 0
+                },
+                {
+                  "x": 4.6,
+                  "z": 0
+                },
+                {
+                  "x": 4.6,
+                  "z": 3.8
+                },
+                {
+                  "x": 0,
+                  "z": 3.8
+                }
+              ],
+              "items": []
+            }
+          },
+          "source": {
+            "schema_version": 2,
+            "units": "m",
+            "coordinate_system": "right_handed_y_up",
+            "rooms": [
+              {
+                "room_id": "room_0",
+                "name": "Гостиная",
+                "height_m": 2.6,
+                "floor_polygon_xz": [
+                  {
+                    "x": 0,
+                    "z": 0
+                  },
+                  {
+                    "x": 4.6,
+                    "z": 0
+                  },
+                  {
+                    "x": 4.6,
+                    "z": 3.8
+                  },
+                  {
+                    "x": 0,
+                    "z": 3.8
+                  }
+                ],
+                "geometry_status": "user_confirmed",
+                "openings": [],
+                "objects": []
+              }
+            ],
+            "calibration": {
+              "scale_method": "user_reference",
+              "scale_factor": 1.04
+            },
+            "reconstruction": {
+              "level": "L2",
+              "scan_id": "6d0c4a7e-2f1b-4e8a-9c3d-5b7e1a2f9c04",
+              "frames_total": 2,
+              "frames_registered": 2
+            }
+          },
+          "scan_id": null,
+          "variants": [
+            {
+              "variant_id": "newer-edit",
+              "title": "Актуальная расстановка",
+              "revision": 3,
+              "created_at": 2,
+              "updated_at": 4,
+              "scene": {
+                "schema_version": 2,
+                "units": "m",
+                "coordinate_system": "right_handed_y_up",
+                "rooms": [
+                  {
+                    "room_id": "room_0",
+                    "name": "Гостиная",
+                    "height_m": 2.6,
+                    "floor_polygon_xz": [
+                      {
+                        "x": 0,
+                        "z": 0
+                      },
+                      {
+                        "x": 4.6,
+                        "z": 0
+                      },
+                      {
+                        "x": 4.6,
+                        "z": 3.8
+                      },
+                      {
+                        "x": 0,
+                        "z": 3.8
+                      }
+                    ],
+                    "geometry_status": "user_confirmed",
+                    "openings": [],
+                    "objects": [
+                      {
+                        "object_id": "desk",
+                        "category": "desk",
+                        "name": "Рабочий стол",
+                        "position": {
+                          "x": 2,
+                          "y": 0,
+                          "z": 2
+                        },
+                        "yaw_deg": 0,
+                        "dimensions": {
+                          "width_m": 0.8,
+                          "depth_m": 0.6,
+                          "height_m": 0.8
+                        },
+                        "footprint_xz": [
+                          {
+                            "x": -0.4,
+                            "z": -0.3
+                          },
+                          {
+                            "x": 0.4,
+                            "z": -0.3
+                          },
+                          {
+                            "x": 0.4,
+                            "z": 0.3
+                          },
+                          {
+                            "x": -0.4,
+                            "z": 0.3
+                          }
+                        ],
+                        "mobility": "movable",
+                        "physical_kind": "existing",
+                        "observation_ids": [],
+                        "geometry_status": "user_confirmed"
+                      }
+                    ]
+                  }
+                ],
+                "calibration": {
+                  "scale_method": "user_reference",
+                  "scale_factor": 1.04
+                },
+                "reconstruction": {
+                  "level": "L2",
+                  "scan_id": "6d0c4a7e-2f1b-4e8a-9c3d-5b7e1a2f9c04",
+                  "frames_total": 2,
+                  "frames_registered": 2
+                }
+              }
+            },
+            {
+              "variant_id": "newer-creation",
+              "title": "Старые правки",
+              "revision": 1,
+              "created_at": 3,
+              "updated_at": 3,
+              "scene": {
+                "schema_version": 2,
+                "units": "m",
+                "coordinate_system": "right_handed_y_up",
+                "rooms": [
+                  {
+                    "room_id": "room_0",
+                    "name": "Гостиная",
+                    "height_m": 2.6,
+                    "floor_polygon_xz": [
+                      {
+                        "x": 0,
+                        "z": 0
+                      },
+                      {
+                        "x": 4.6,
+                        "z": 0
+                      },
+                      {
+                        "x": 4.6,
+                        "z": 3.8
+                      },
+                      {
+                        "x": 0,
+                        "z": 3.8
+                      }
+                    ],
+                    "geometry_status": "user_confirmed",
+                    "openings": [],
+                    "objects": [
+                      {
+                        "object_id": "sofa",
+                        "category": "sofa",
+                        "name": "Диван",
+                        "position": {
+                          "x": 2,
+                          "y": 0,
+                          "z": 2
+                        },
+                        "yaw_deg": 0,
+                        "dimensions": {
+                          "width_m": 0.8,
+                          "depth_m": 0.6,
+                          "height_m": 0.8
+                        },
+                        "footprint_xz": [
+                          {
+                            "x": -0.4,
+                            "z": -0.3
+                          },
+                          {
+                            "x": 0.4,
+                            "z": -0.3
+                          },
+                          {
+                            "x": 0.4,
+                            "z": 0.3
+                          },
+                          {
+                            "x": -0.4,
+                            "z": 0.3
+                          }
+                        ],
+                        "mobility": "movable",
+                        "physical_kind": "existing",
+                        "observation_ids": [],
+                        "geometry_status": "user_confirmed"
+                      }
+                    ]
+                  }
+                ],
+                "calibration": {
+                  "scale_method": "user_reference",
+                  "scale_factor": 1.04
+                },
+                "reconstruction": {
+                  "level": "L2",
+                  "scan_id": "6d0c4a7e-2f1b-4e8a-9c3d-5b7e1a2f9c04",
+                  "frames_total": 2,
+                  "frames_registered": 2
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  "steps": [
+    {
+      "tap": "welcome-continue",
+      "expect": {
+        "screen": "spaces"
+      }
+    },
+    {
+      "tap": "open-assistant",
+      "expect": {
+        "screen": "assistant-home"
+      }
+    },
+    {
+      "tap": "space-qa-saved-room",
+      "expect": {
+        "screen": "recommendations",
+        "text": "Актуальная расстановка"
+      }
+    },
+    {
+      "type": "assistant-message",
+      "text": "Какая мебель в комнате?"
+    },
+    {
+      "tap": "assistant-send",
+      "expect": {
+        "text": "На плане: Рабочий стол.",
+        "notText": "На плане: Диван."
+      }
+    }
+  ]
+}

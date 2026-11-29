@@ -3,7 +3,7 @@
  * and the one-time move of spaces saved by the pre-v2 prototype into the account or guest session.
  */
 import { openSceneEditor } from "./editor"
-import { assistantHome, openSpaceAssistant } from "./assistant-home"
+import { assistantHome, latestVariant, openSpaceAssistant } from "./assistant-home"
 import { spaceComparisonScreen } from "./space-comparison"
 import { spaceHistoryScreen } from "./space-history"
 import { openPublication } from "./gallery"
@@ -430,7 +430,7 @@ export function spaceDetailScreen(spaceId: string, initialTitle: string, changed
             count(summary.objects, ["предмет", "предмета", "предметов"])].join(" · "), 15, muted),
           caption(`Создано ${formatDate(summary.created_at)} · изменено ${formatDate(summary.updated_at)}`),
           PrimaryButton("Открыть исходную расстановку", "open-source", () => { void edit(null) }, "cube"),
-          SecondaryButton("Ассистент", "space-assistant", () => openSpaceAssistant(value, value.variants[value.variants.length - 1] ?? null), "ideas"),
+          SecondaryButton("Ассистент", "space-assistant", () => openSpaceAssistant(value, latestVariant(value)), "ideas"),
           SecondaryButton("Комнаты и сканирования", "space-history", () => { void Router.push(spaceHistoryScreen(value)) }, "scan"),
           SecondaryButton("Опубликовать в галерее", "space-publish", publish, "globe"),
         ).style({ flexGrow: isWide() ? 1 : 0, flexShrink: 1, flexBasis: isWide() ? 0 : "auto", gap: space.sm }),

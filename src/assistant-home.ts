@@ -10,6 +10,11 @@ import type { SpaceDetail, SpaceSummary, VariantSummary } from "./server/types"
 import { CardGrid, CenteredScreenHeader, Content, DetailScreen, Dialog, ErrorState, HeaderIconButton, InlineLoading, LoadFailed, MoreButton, ProjectCard, SecondaryButton,
   caption, card, color, describeError, icon, label, pagedList, space } from "./ui"
 
+export function latestVariant(detail: SpaceDetail): VariantSummary | null {
+  return detail.variants.reduce<VariantSummary | null>((latest, variant) =>
+    !latest || variant.updated_at >= latest.updated_at ? variant : latest, null)
+}
+
 export async function openSpaceAssistant(spaceDetail: SpaceDetail, variant: VariantSummary | null = null, changeRoom?: () => void) {
   const { space: summary } = spaceDetail
   try {
@@ -55,7 +60,10 @@ export function assistantHome() {
     if (opening.peek()) return
     opening.value = true
     error.value = ""
-    try { await openSpaceAssistant(await getSpace(summary.space_id, true), null, () => Router.pop()) }
+    try {
+      const detail = await getSpace(summary.space_id, true)
+      await openSpaceAssistant(detail, latestVariant(detail), () => Router.pop())
+    }
     catch (failure) { error.value = describeError(failure, "Не удалось открыть комнату.") }
     finally { opening.value = false }
   }
