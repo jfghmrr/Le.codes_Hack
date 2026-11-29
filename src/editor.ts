@@ -360,6 +360,7 @@ class Editor implements EditorController {
     if (id === null || this.mode.value !== "edit") return
     const object = findObject(this.room, id)
     if (!object) return
+    if (this.selected.peek() !== id) this.stage.cancelDrag()
     this.selected.value = id
     this.block.value = null
     if (this.readOnly) { this.notice.value = { text: object.name, tone: "info" }; return }
@@ -374,6 +375,7 @@ class Editor implements EditorController {
     if (this.selected.peek() !== id) {
       this.select(id)
     } else {
+      this.stage.cancelDrag()
       this.selected.value = null
       this.tool.value = "none"
       this.notice.value = { text: "Выберите предмет на сцене.", tone: "info" }

@@ -1,5 +1,9 @@
 # MoveLogic handoff
 
+## Editor collision repair and drag selection, 2026-11-29
+
+Reproduced permissive partial collision edits and an old drag committing after selection changed. Partial repairs now require improved clearance with no worsening, and a selection change invalidates the gesture. A focused headless controller check verified node restoration, unchanged history after a refused or cancelled drag, route replay, final waypoints, and loop cleanup. Native 3D and touch remain unverified.
+
 ## Scan dimensions validation, 2026-11-29
 
 Correcting a rejected dimension revalidates the active dimension error. Editing and collapsing the section preserve unrelated scan errors. Compilation, the 22-step regression, a fixture-driven scan deletion error check, and all 13 app flows (577 steps) passed. Native camera errors were inspected in code; the native camera was not exercised.

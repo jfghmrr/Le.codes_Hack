@@ -58,7 +58,7 @@ export class Stage {
   private pan = { x: 0, z: 0 }
   private insets: Insets = { top: 0, bottom: 0, left: 0, right: 0 }
   private suppressClick = false
-  private dragging: string | null = null
+  private dragging: { object: SceneObject } | null = null
   private ignoreGesture = false
 
   constructor(private readonly handlers: StageHandlers, wide: boolean) {
@@ -113,17 +113,30 @@ export class Stage {
     return view
   }
 
+  cancelDrag() {
+    const drag = this.dragging
+    if (!drag) return
+    this.dragging = null
+    this.handlers.dragCancel(drag.object.object_id)
+  }
+
   private startDrag(view: View, event: TouchStartEvent<Node | null>) {
     const id = view.object.object_id
     this.suppressClick = false
-    if (this.overPanels(event.clientX, event.clientY) || !this.handlers.canDrag(id)) return
+    if (this.dragging || this.overPanels(event.clientX, event.clientY) || !this.handlers.canDrag(id)) return
     const start = this.floorPoint(event.clientX, event.clientY)
     if (!start) return
     const origin = { x: view.object.position.x, z: view.object.position.z }
     let last = origin, moved = false
-    this.dragging = id
+    const drag = { object: view.object }
+    this.dragging = drag
     event.track({
       onMove: point => {
+        if (this.dragging !== drag) return
+        if (!this.handlers.canDrag(id)) {
+          this.cancelDrag()
+          return
+        }
         if (!moved && Math.hypot(point.clientX - event.clientX, point.clientY - event.clientY) < 6) return
         const hit = this.floorPoint(point.clientX, point.clientY)
         if (!hit) return
@@ -134,14 +147,12 @@ export class Stage {
         this.setCage(view, !this.handlers.dragMove(id, last.x, last.z))
       },
       onEnd: () => {
+        if (this.dragging !== drag) return
         this.dragging = null
-        if (moved) this.handlers.dragEnd(id, last.x, last.z)
+        if (moved && this.handlers.canDrag(id)) this.handlers.dragEnd(id, last.x, last.z)
         else this.handlers.dragCancel(id)
       },
-      onCancel: () => {
-        this.dragging = null
-        this.handlers.dragCancel(id)
-      },
+      onCancel: () => { if (this.dragging === drag) this.cancelDrag() },
     })
   }
 
@@ -176,6 +187,9 @@ export class Stage {
 
   /** Shows `states` (order does not matter); objects not listed are removed. */
   sync(states: ObjectState[]) {
+    const dragging = this.dragging?.object
+    if (dragging && (!this.handlers.canDrag(dragging.object_id)
+      || !states.some(state => state.selected && state.object === dragging))) this.dragging = null
     const keep = new Set(states.map(state => state.object.object_id))
     for (const [id, view] of this.views) {
       if (!keep.has(id)) { view.root.destroy(); this.views.delete(id) }
@@ -187,7 +201,7 @@ export class Stage {
       const key = JSON.stringify([object.category, object.dimensions, object.footprint_xz])
       view.object = object
       if (view.key !== key) { this.rebuild(view, object); view.key = key }
-      if (this.dragging !== object.object_id) {
+      if (this.dragging?.object.object_id !== object.object_id) {
         view.root.position = [object.position.x, 0, object.position.z]
         view.root.eulerAngles = [0, object.yaw_deg, 0]
       }
@@ -199,7 +213,7 @@ export class Stage {
       const alert = state.blocked && !state.selected
       if (alert && !view.alert) { view.alert = footprintRing(object.footprint_xz, this.palette.blocked, 0.03, 0.012); view.root.add(view.alert) }
       if (!alert && view.alert) { view.alert.destroy(); view.alert = null }
-      if (this.dragging !== object.object_id) this.setCage(view, state.selected ? state.blocked : null)
+      if (this.dragging?.object.object_id !== object.object_id) this.setCage(view, state.selected ? state.blocked : null)
     }
   }
 

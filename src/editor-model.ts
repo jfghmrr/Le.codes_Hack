@@ -4,8 +4,8 @@
  * Collisions use the physical footprint (`footprint_xz`) through src/scene/geometry.ts; meshes never matter here.
  */
 import type { Dimensions, GeometryStatus, SceneDocument, SceneObject, SceneRoom } from "./scene/types"
-import { DEFAULT_MARGIN_M, geometryUsable, insideRoom, overlaps, roomBounds } from "./scene/geometry"
-import { keepClearZones, normalizeYaw } from "./room"
+import { DEFAULT_MARGIN_M, geometryUsable, insideRoom, isConvexPolygon, overlaps, polygonSeparation, roomBounds, worldFootprint } from "./scene/geometry"
+import { keepClearZones, normalizeYaw, wallSegments } from "./room"
 import type { CatalogItem } from "./catalog"
 
 export const NUDGE_M = 0.1
@@ -99,14 +99,42 @@ const lockIssue = (object: SceneObject): Issue | null => object.mobility === "fi
   ? { object_id: object.object_id, kind: "locked", message: "Предмет закреплён. Снимите закрепление, чтобы двигать его." }
   : null
 
-/**
- * Accept `after` when it fits. An object that already broke a rule may still move (so the person can pull
- * it out of an overlap); the new problem is then returned as a warning.
- */
+/** A partial repair must reduce at least one clearance deficit without worsening any others. */
+function improvesPlacement(room: SceneRoom, before: SceneObject, after: SceneObject): boolean {
+  const previous = worldFootprint(before), next = worldFootprint(after)
+  const tolerance = 1e-6
+  let improved = false
+  const improvesClearance = (oldGap: number, newGap: number) => {
+    if (!Number.isFinite(oldGap) || !Number.isFinite(newGap)) return false
+    const oldDeficit = Math.max(0, DEFAULT_MARGIN_M - oldGap)
+    const newDeficit = Math.max(0, DEFAULT_MARGIN_M - newGap)
+    if (newDeficit > oldDeficit + tolerance) return false
+    if (newDeficit < oldDeficit - tolerance) improved = true
+    return true
+  }
+  if (insideRoom(after, room)) {
+    improved = !insideRoom(before, room)
+  } else {
+    // A wall's infinite supporting line is a valid clearance measure only for a convex room.
+    if (!isConvexPolygon(room.floor_polygon_xz)) return false
+    for (const { a, nx, nz } of wallSegments(room)) {
+      const gap = (points: typeof previous) => Math.min(...points.map(point => nx * (point.x - a.x) + nz * (point.z - a.z)))
+      if (!improvesClearance(gap(previous), gap(next))) return false
+    }
+  }
+  const obstacles = [...room.objects.filter(object => object.object_id !== before.object_id), ...keepClearZones(room).map(item => item.zone)]
+  for (const obstacle of obstacles) {
+    const footprint = worldFootprint(obstacle)
+    if (!improvesClearance(polygonSeparation(previous, footprint), polygonSeparation(next, footprint))) return false
+  }
+  return improved
+}
+
 function settle(room: SceneRoom, before: SceneObject, after: SceneObject): EditOutcome {
   const issue = placementIssue(room, after)
   if (!issue) return { ok: true, room: putObject(room, after), object: after, warning: null }
-  if (issue.kind !== "check" && placementIssue(room, before)) return { ok: true, room: putObject(room, after), object: after, warning: issue }
+  if (issue.kind !== "check" && improvesPlacement(room, before, after))
+    return { ok: true, room: putObject(room, after), object: after, warning: issue }
   return { ok: false, issue }
 }
 

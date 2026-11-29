@@ -220,18 +220,25 @@ function projection(points: PointXZ[], ax: number, az: number): [number, number]
   return [min, max]
 }
 
-/**
- * Separating-axis test of two convex polygons on the world axes and every edge normal (as planner.rs does).
- * The polygons count as overlapping unless some axis shows a gap of at least `margin`.
- */
-export function polygonsOverlap(a: PointXZ[], b: PointXZ[], margin = DEFAULT_MARGIN_M): boolean {
+function separatingGap(a: PointXZ[], b: PointXZ[], stopAt: number): number {
   const axes: [number, number][] = [[1, 0], [0, 1]]
   for (const polygon of [a, b]) for (const { nx, nz } of halfPlanes(polygon)) axes.push([nx, nz])
+  let separation = -Infinity
   for (const [ax, az] of axes) {
     const [minA, maxA] = projection(a, ax, az), [minB, maxB] = projection(b, ax, az)
-    if (Math.max(minB - maxA, minA - maxB) >= margin - EPS) return false
+    separation = Math.max(separation, minB - maxA, minA - maxB)
+    if (separation >= stopAt) break
   }
-  return true
+  return separation
+}
+
+/** Largest signed gap on the world axes and both convex polygons' edge normals. */
+export function polygonSeparation(a: PointXZ[], b: PointXZ[]): number {
+  return separatingGap(a, b, Infinity)
+}
+
+export function polygonsOverlap(a: PointXZ[], b: PointXZ[], margin = DEFAULT_MARGIN_M): boolean {
+  return separatingGap(a, b, margin - EPS) < margin - EPS
 }
 
 /** Separating-axis test with a clearance margin; touching within the margin counts as overlap. */

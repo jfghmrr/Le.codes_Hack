@@ -10,7 +10,7 @@ The Home tab also opens the assistant and the new-space chooser. A new space can
 
 ## Scan lifecycle
 
-In the editor, a tap on an arrow or a rotation button applies one step. Holding it repeats validated steps until release, a cancelled gesture, or a blocked placement. Tapping the selected furniture again clears the selection.
+In the editor, a tap on an arrow or a rotation button applies one step. Holding it repeats validated steps until release, a cancelled gesture, or a blocked placement. Tapping the selected furniture again clears the selection. Changing the selection cancels an in-progress drag and restores the saved pose. In a damaged layout, a partial repair must improve at least one clearance deficit without worsening another. A move that still crosses a wall in a concave room is refused because the per-wall clearance check applies to convex rooms.
 
 The capture screen unmounts collapsed disclosure bodies and blurs their inputs before removal. Selected photos and entered dimensions are retained while disclosures are collapsed and while a photo preview is open. Non-empty dimensions are validated and included in the upload even when the size row is collapsed.
 

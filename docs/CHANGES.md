@@ -2,6 +2,12 @@
 
 Times are Moscow time. The LeCodes48 contest stage starts on 2026-11-27 at 20:00; everything before that line is pre-hackathon preparation of the team's own prototype (see [prep/provenance.md](../prep/provenance.md)).
 
+## 2026-11-29 · Editor collision repair and drag selection
+
+- Reject new or worsened collisions during partial repairs. Validate furniture, opening clearances and walls separately.
+- Invalidate an active drag on selection change. Old gesture callbacks can no longer move the previous object or replace a newer drag.
+- TypeScript, the LeCodes build, two unit suites, both targeted app flows and the headless controller check passed.
+
 ## 2026-11-29 · Scan dimensions validation
 
 - Fixed the stale range error after correcting room dimensions. Valid input clears the active size error, and unrelated scan errors retain their original behavior. Compilation and all 13 app flows passed, including the new 22-step regression.

@@ -6,7 +6,7 @@ import { legacyScenes, proposalToDraft, rescale, setRoomRectangle } from "../src
 import { ACCESS_CELL, roomAccessibility } from "../src/scene/accessibility"
 import { demoScene } from "../src/scene/demo"
 import { interpretResult, prepareRoute } from "../src/planner"
-import { confirmObjectGeometry, confirmRoomGeometry, resize as editorResize, withRoom } from "../src/editor-model"
+import { confirmObjectGeometry, confirmRoomGeometry, moveTo, resize as editorResize, withRoom } from "../src/editor-model"
 import { moveBy as moveReviewObject, resize as resizeReviewObject, setCategory, setRoomName } from "../src/review-model"
 import { layoutCandidates } from "../src/recommendations"
 import { asksForAlternative, newDialogue, readGoal, understand } from "../src/assistant-intent"
@@ -440,6 +440,30 @@ export function runSceneCases(s: Suite) {
   s.group("proposals", () => proposalCases(s))
   s.group("statuses", () => statusCases(s))
   s.group("geometry", () => geometryCases(s))
+  s.group("editor overlap recovery", () => {
+    const room = demoScene().rooms[0]
+    room.openings = []
+    room.objects = [box("moving", 1.7, 2, 1, 1), box("first", 2.4, 2, 1, 1), box("second", 4.2, 2, 1, 1)]
+    s.check("cannot deepen the overlap with the same object", !moveTo(room, "moving", 2, 2).ok)
+    s.check("cannot exchange one overlap for another", !moveTo(room, "moving", 3.8, 2).ok)
+    s.check("cannot keep a collision unchanged", !moveTo(room, "moving", 1.7, 2.05).ok)
+    const easing = moveTo(room, "moving", 1.6, 2)
+    s.check("can improve an existing overlap", easing.ok && easing.warning?.kind === "object")
+    const clear = moveTo(room, "moving", 1.2, 2)
+    s.check("can fully clear an existing overlap", clear.ok && clear.warning === null)
+    room.objects.push(box("third", 1.7, 2.9, 1, 1))
+    s.check("cannot deepen one of two existing overlaps", !moveTo(room, "moving", 1.6, 2.1).ok)
+    room.objects = [box("moving", 0.25, 2, 1, 1)]
+    s.check("cannot worsen wall overhang", !moveTo(room, "moving", 0.15, 2).ok)
+    s.check("cannot trade one wall for another", !moveTo(room, "moving", 5.05, 2).ok)
+    const inward = moveTo(room, "moving", 0.35, 2)
+    s.check("can move inward while still crossing the wall", inward.ok && inward.warning?.kind === "wall")
+
+    room.objects = [box("moving", 2.7, 0.8, 0.4, 0.4), box("first", 2.7, 1.1, 0.4, 0.4)]
+    room.openings = [{ opening_id: "door", wall_index: 0, kind: "door", offset_m: 1.6,
+      width_m: 0.8, height_m: 2, sill_m: 0, keep_clear_m: 0.8 }]
+    s.check("cannot exchange a furniture overlap for a blocked door", !moveTo(room, "moving", 2, 0.6).ok)
+  })
   s.group("accessibility", () => {
     const empty = room(RECT)
     empty.openings = [{ opening_id: "door", wall_index: 0, kind: "door", offset_m: 1.5,
