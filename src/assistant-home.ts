@@ -1,3 +1,4 @@
+import { sameScene } from "./editor-model"
 import { openSceneEditor } from "./editor"
 import { recommendationsScreen } from "./recommendations"
 import { demoScene } from "./scene/demo"
@@ -11,10 +12,17 @@ export async function openSpaceAssistant(spaceDetail: SpaceDetail, variant: Vari
   try {
     const capture = variant?.capture_id ? await getRoomScan(summary.space_id, variant.capture_id, true) : null
     const source = capture?.scene ?? spaceDetail.source
-    void Router.push(recommendationsScreen(source, variant?.scene ?? source, (doc, plan) => () => {
-      void openSceneEditor({ space_id: summary.space_id, capture_id: capture?.capture_id,
-        title: capture?.title ?? summary.title, source, variant: null, read_only: false, draft: { doc, plan } })
-    }, { changeRoom, variantTitle: variant?.title }))
+    void Router.push(recommendationsScreen(source, variant?.scene ?? source, async (doc, plan, dialogue) => {
+      const latest = await getSpace(summary.space_id, true)
+      if (!capture && !sameScene(latest.source, source)) return false
+      if (capture) {
+        const latestCapture = await getRoomScan(summary.space_id, capture.capture_id, true)
+        if (!sameScene(latestCapture.scene, source)) return false
+      }
+      if (variant && !latest.variants.some(item => item.variant_id === variant.variant_id && item.revision === variant.revision)) return false
+      return () => { void openSceneEditor({ space_id: summary.space_id, capture_id: capture?.capture_id,
+        title: capture?.title ?? latest.space.title, source, variant: null, read_only: false, draft: { doc, plan, dialogue } }) }
+    }, { changeRoom, variantTitle: variant?.title, revision: variant?.revision }))
   } catch (failure) { toast(describeError(failure, "Не удалось открыть планировку.")) }
 }
 
@@ -31,8 +39,8 @@ export function assistantHome() {
   }
   const demo = () => {
     const source = demoScene()
-    void Router.push(recommendationsScreen(source, source, (doc, plan) => () => {
-      void openSceneEditor({ space_id: null, title: "Демо-комната", source, variant: null, read_only: false, draft: { doc, plan } })
+    void Router.push(recommendationsScreen(source, source, (doc, plan, dialogue) => () => {
+      void openSceneEditor({ space_id: null, title: "Демо-комната", source, variant: null, read_only: false, draft: { doc, plan, dialogue } })
     }, { changeRoom: () => Router.pop() }))
   }
   const actions = () => {

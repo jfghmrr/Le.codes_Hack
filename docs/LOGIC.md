@@ -56,7 +56,11 @@ Sequence searches pass the remaining phase deadline to child moves. Failed endpo
 
 Comparison estimates the largest connected area for a 60 cm circular passage probe. A 10 cm grid grows coarser for large rooms to bound work. Cells must be inside the floor and at least 30 cm from walls and furniture. Four-neighbour connectivity avoids linking diagonal cells by a corner. The view also counts intersecting furniture pairs and blocked door or passage clearance zones when those zones were marked. These are layout metrics, not a claim about total free floor area or verified accessibility.
 
-The assistant opens the room center, moves an existing table toward a known window, improves approach to a marked passage or window, and seeks a different wall for a sofa. The person can name furniture to leave in place or select it before searching. A follow-up request skips previously shown candidates for the same goal. Candidates use confirmed dimensions and require a route accepted by Rust and the playback validator. The result includes a before/after connected-area estimate. The user compares the plans and explicitly applies a proposal. The editor keeps undo and reuses the verified route until the next edit.
+The assistant classifies questions, object references, constraints, and layout actions against the active scene. The chat retains up to 16 messages, an object reference, unresolved direction or object choices, the latest planning goal, and protected IDs. An editor keeps this state when its chat closes and reopens. Separate editors and room screens start with separate state. Reopening the chat reads the editor's current scene.
+
+Movement drafts support target walls, windows and clearances, directional offsets, rotation, and swapping two objects. The client tests final placement and sends up to four candidates through the existing Rust planner, presenting up to three routes accepted by the playback validator. A request to keep furniture in place also excludes it from the route goals. Catalog additions and removals produce editable previews. The physical path into or out of the room is outside the existing planner's scope. The result offers a comparison and explicit confirmation. The editor rejects confirmation if its scene changed. A chat reached from the room picker rereads the selected project and variant revision on confirmation. Applied routes can be played from the editor and the change can be undone.
+
+Room facts and floor area come from the current scene. The accessibility grid estimates free space. Door answers compare the annotated opening against confirmed furniture dimensions in an upright pose and leave approach, tilt and passage beyond the door unresolved. Incomplete dimensions trigger a follow-up before claiming fit.
 
 The quick questions fill and focus the chat field so the user can edit the request before sending. When the chat was opened from the room picker, its room card can return to that picker.
 
@@ -72,7 +76,7 @@ Room capture photos go only to the MoveLogic server, are processed, and the orig
 
 The account owner can choose or remove an avatar in Edit profile. Saving commits the avatar change together with nickname and bio. A chosen photo is sent to the project backend only on save. The public profile and comments show only the resized avatar. The platform strips metadata, and the owner can replace or remove the image.
 
-The optional hosted model receives only the typed search phrase. It classifies goals that the built-in rules did not recognise. It receives no scene, account profile or capture.
+For signed-in users who opt in for the chat, a fallback semantic classification request sends the phrase, up to six recent messages, and a bounded summary of the active room. Furniture references are call-local numbers. The request omits captures, images, account records, and persistent project identifiers. Invalid references and unsupported actions stay in the local clarification flow. The user can retry a provider failure without adding a second copy of the message.
 
 ## Error handling
 

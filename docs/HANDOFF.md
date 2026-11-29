@@ -1,5 +1,11 @@
 # MoveLogic handoff
 
+## Contextual assistant, 2026-11-29
+
+The repeated response came from a single fallback after five supported layout goals. The app now distinguishes object names, unclear input, room questions and rearrangement requests. It retains the selected object and constraints in the editor session. Confirmed movement uses the existing planner and playback verifier. Catalog additions and removals open a preview before editing the working variant. Optional LeCodes semantic classification sends bounded room and chat context only after opt-in. The installed SDK exposes the project model through `ai.send` without its provider SKU. Hosted key names were present, but the flag value and live model call were not verified.
+
+TypeScript and the LeCodes build passed. Twelve app flows, two unit suites and the assistant flow at 1024×768 passed. The assistant flow uses canned planner and model responses and verifies route playback availability, explicit confirmation, retained constraints and safe retry after an invalid model response. Physical iPhone testing and a live model and planner round trip remain open.
+
 ## Defect table D1–D7, 2026-11-29
 
 The three root tabs share an identical safe-area header and divider, and the gallery shows the requested tabs, filters and search. Scan disclosures unmount their closed bodies and retain entered measurements. Added an asynchronous startup health probe, production API fallback and separate messages for offline devices and unreachable services. Public health and readiness both returned HTTP 200, and the le.codes planner preflight was allowed. TypeScript, the build, 11 app flows, 2 unit suites and browser sign-in at phone and tablet sizes passed. The 22-step headless scan and header scenario passed at 320×640, 390×844 and 1024×768. Actual mail delivery, authenticated hosted planner and CV uploads, and iPhone focus behavior have not been exercised in this pass.

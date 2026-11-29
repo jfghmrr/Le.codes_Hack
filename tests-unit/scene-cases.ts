@@ -9,7 +9,7 @@ import { interpretResult, prepareRoute } from "../src/planner"
 import { confirmObjectGeometry, confirmRoomGeometry, resize as editorResize, withRoom } from "../src/editor-model"
 import { moveBy as moveReviewObject, resize as resizeReviewObject, setCategory, setRoomName } from "../src/review-model"
 import { layoutCandidates } from "../src/recommendations"
-import { asksForAlternative, protectedCategories, readGoal } from "../src/assistant-intent"
+import { asksForAlternative, newDialogue, readGoal, understand } from "../src/assistant-intent"
 import { sceneView } from "../src/server/scene"
 import type { PointXZ, SceneDocument, SceneObject, SceneProposal, SceneRoom } from "../src/scene/types"
 import type { Suite } from "./suite"
@@ -551,8 +551,8 @@ export function runSceneCases(s: Suite) {
     s.equal("keeping a sofa near the wall does not change the goal",
       readGoal("Освободи проход, оставь диван у стены"), "passage")
     s.check("plain language asks for an alternative", asksForAlternative("Предложи еще вариант"))
-    s.equal("movement imperative does not lock furniture", protectedCategories("Поставь стол к окну"), [])
-    s.equal("explicit furniture constraint ends at punctuation", protectedCategories("Не трогай диван, подвинь стол"), ["sofa"])
+    s.equal("movement imperative does not lock furniture", understand("Поставь стол к окну", current.rooms[0], newDialogue()).keep, [])
+    s.equal("explicit furniture constraint ends at punctuation", understand("Не трогай диван, подвинь стол", current.rooms[0], newDialogue()).keep, ["sofa"])
     const candidates = layoutCandidates(source, current, "center")
     s.check("center has suggestions", candidates.length > 0 && candidates.length <= 4)
     const blockedKeys = new Set(candidates.map(candidate => candidate.key))

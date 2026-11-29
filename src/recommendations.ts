@@ -1,16 +1,37 @@
-import { formatNumber, moveTo, withRoom } from "./editor-model"
-import { asksForAlternative, protectedCategories, readGoal, type Goal } from "./assistant-intent"
+import { addFromCatalog, angularDifference, formatNumber, moveTo, placementIssue, removeObject, rotateBy, withRoom } from "./editor-model"
+import { newDialogue, understand, type Dialogue, type Goal, type Intent, type PlanIntent } from "./assistant-intent"
+import { answerFromScene, modelContext, modelFailure, validateModelIntent } from "./assistant-context"
 import { prepareRoute, requestRoute, type RoutePlan, type RouteRequest } from "./planner"
 import { openingSpan, pointOnWall } from "./room"
 import { roomAccessibility } from "./scene/accessibility"
 import { geometryUsable, placeFootprint, polygonArea, roomBounds, signedDistance } from "./scene/geometry"
-import type { PointXZ, SceneDocument, SceneObject } from "./scene/types"
+import type { PointXZ, SceneDocument } from "./scene/types"
 import { assistantAvailable, classifyLayoutRequest } from "./server/assistant.server"
+import { findCatalogItem } from "./catalog"
 import { Badge, CenteredScreenHeader, Content, DetailScreen, Dialog, ErrorState, FilterChip, HeaderIconButton, IconButton, InteriorPreview, PrimaryButton, ScreenHeader, SecondaryButton,
   TextField, caption, card, color, formatArea, icon, label, radius, space } from "./ui"
 
 type Candidate = { key: string; doc: SceneDocument; name: string; distance: number; request: RouteRequest; score: number; location: string }
-type Result = Candidate & { plan: RoutePlan }
+type Result = Omit<Candidate, "request" | "score"> & { plan: RoutePlan | null; note?: string }
+export function proposeEdit(source: SceneDocument, current: SceneDocument, intent: Extract<Intent, { kind: "edit" }>, keep: string[]): Result | string {
+  const room = current.rooms[0]
+  if (intent.action === "remove") {
+    const object = room.objects.find(item => item.object_id === intent.id)
+    if (!object) return "Предмет больше не найден на плане."
+    if (keep.includes(object.object_id) || object.mobility === "fixed") return `«${object.name}» останется на месте.`
+    return { key: `remove:${object.object_id}`, doc: withRoom(current, removeObject(room, object.object_id)), name: object.name,
+      location: "убрать из варианта", distance: 0, plan: null, note: object.physical_kind === "existing" ? "Маршрут выноса мебели из комнаты не рассчитан." : undefined }
+  }
+  const item = findCatalogItem(intent.id)
+  if (!item) return "Модель отсутствует в каталоге."
+  if (!geometryUsable(source, room) || room.objects.some(object => !geometryUsable(source, object)))
+    return "Подтвердите размеры комнаты и мебели в редакторе, чтобы проверить место для новой модели."
+  if (item.dimensions.height_m > room.height_m) return "Модель из каталога выше потолка комнаты."
+  const addition = addFromCatalog(room, item)
+  if (addition.ok === false) return addition.issue.message
+  return { key: `add:${item.asset_id}`, doc: withRoom(current, addition.room), name: item.name,
+    location: "добавить в вариант", distance: 0, plan: null, note: "Место проверено для размеров модели из каталога. Перед покупкой сверьте размеры выбранной мебели." }
+}
 const quickQuestions = [
   ["passage", "Как освободить проход к двери?"],
   ["window", "Где лучше поставить рабочий стол?"],
@@ -18,7 +39,7 @@ const quickQuestions = [
 ] as const
 
 export function layoutCandidates(source: SceneDocument, current: SceneDocument, goal: Goal, protectedIds: string[] = [],
-  excluded: ReadonlySet<string> = new Set()): Candidate[] {
+  excluded: ReadonlySet<string> = new Set(), targetIds: string[] = [], otherWall = false): Candidate[] {
   const room = current.rooms[0]
   if (!geometryUsable(source, room)) return []
   const bounds = roomBounds(room)
@@ -39,8 +60,8 @@ export function layoutCandidates(source: SceneDocument, current: SceneDocument, 
   const candidates: Candidate[] = []
   for (const object of room.objects) {
     if (object.physical_kind !== "existing" || object.mobility === "fixed" || !geometryUsable(source, object) ||
-      protectedIds.includes(object.object_id)) continue
-    if (goal === "window" && object.category !== "table" && object.category !== "desk") continue
+      protectedIds.includes(object.object_id) || (targetIds.length && !targetIds.includes(object.object_id))) continue
+    if (goal === "window" && !targetIds.length && object.category !== "table" && object.category !== "desk") continue
     if (goal === "sofa_wall" && object.category !== "sofa") continue
     const { x, z } = object.position
     const shape = placeFootprint(object.footprint_xz, { x: 0, z: 0, yaw_deg: object.yaw_deg })
@@ -57,15 +78,15 @@ export function layoutCandidates(source: SceneDocument, current: SceneDocument, 
       { point: { x, z: bounds.min_z + bounds.depth - reachZ }, location: "к ближней стене" },
     ]
     const travel = (p: PointXZ) => Math.hypot(p.x - x, p.z - z)
-    const closest = goal === "sofa_wall" ? wallTargets.reduce((a, b) => travel(a.point) <= travel(b.point) ? a : b) : null
+    const closest = goal === "sofa_wall" || otherWall ? wallTargets.reduce((a, b) => travel(a.point) <= travel(b.point) ? a : b) : null
     const targets: { point: PointXZ; score: (p: PointXZ) => number; location: string }[] = goal === "window"
       ? windows.map(({ wall, start, end }) => {
         const along = (start + end) / 2
         const midpoint = pointOnWall(wall, along)
         return { point: pointOnWall(wall, along, Math.abs(wall.nx) > 0.5 ? reachX : reachZ),
           score: (p: PointXZ) => -Math.hypot(p.x - midpoint.x, p.z - midpoint.z), location: `к окну на стене ${wall.index + 1}` }
-      }) : wallTargets.filter(target => goal !== "sofa_wall" || target !== closest)
-        .map(target => ({ ...target, score: goal === "sofa_wall" ? travel : clearOpening ? scoreFromPassage : scoreFromCenter }))
+      }) : wallTargets.filter(target => target !== closest)
+        .map(target => ({ ...target, score: (goal === "sofa_wall" || goal === "wall") ? travel : clearOpening ? scoreFromPassage : scoreFromCenter }))
     for (const { point, score, location } of targets) {
       const improvement = score(point) - score({ x, z })
       if (improvement < 0.2) continue
@@ -75,12 +96,58 @@ export function layoutCandidates(source: SceneDocument, current: SceneDocument, 
       if (!result.ok || result.warning) continue
       const doc = withRoom(current, result.room)
       const prepared = prepareRoute(source, doc)
-      if (!prepared.ok) continue
+      if (!prepared.ok || protectedIds.some(id => prepared.request.goals[id])) continue
       candidates.push({ key, doc, name: object.name, distance: travel(point), request: prepared.request,
-        score: goal === "sofa_wall" ? 1 / (1 + improvement) : improvement, location })
+        score: (goal === "sofa_wall" || goal === "wall") ? 1 / (1 + improvement) : improvement, location })
     }
   }
   return candidates.sort((a, b) => b.score - a.score).slice(0, 4)
+}
+
+export function candidatesFor(source: SceneDocument, current: SceneDocument, intent: PlanIntent, keep: string[], shown: ReadonlySet<string>): { candidates: Candidate[]; failure?: string } {
+  const room = current.rooms[0]
+  const { goal, ids } = intent
+  const selected = room.objects.filter(object => ids.includes(object.object_id))
+  const locked = selected.find(object => keep.includes(object.object_id) || object.mobility === "fixed")
+  if (locked) return { candidates: [], failure: `«${locked.name}» останется на месте. Выберите другой предмет или измените ограничение.` }
+  if (selected.some(object => object.physical_kind === "virtual")) return { candidates: [],
+    failure: "Этот предмет пока только на плане. Положение можно изменить в редакторе." }
+  if (goal !== "shift" && goal !== "rotate" && goal !== "swap")
+    return { candidates: layoutCandidates(source, current, goal, keep, shown, ids, intent.otherWall) }
+
+  const object = room.objects.find(item => item.object_id === ids[0])
+  if (!object) return { candidates: [] }
+  let draft = room
+  let location: string
+  if (goal === "swap") {
+    const other = room.objects.find(item => item.object_id === ids[1] && item.object_id !== object.object_id)
+    if (!other) return { candidates: [] }
+    draft = { ...room, objects: room.objects.map(item => item === object ? { ...item, position: other.position }
+      : item === other ? { ...item, position: object.position } : item) }
+    for (const item of draft.objects.filter(item => ids.includes(item.object_id))) {
+      const issue = placementIssue(draft, item)
+      if (issue) return { candidates: [], failure: issue.message }
+    }
+    location = `и ${other.name} поменяются местами`
+  } else {
+    const amount = intent.amount ?? 0
+    const dx = intent.direction === "left" ? -amount : intent.direction === "right" ? amount : 0
+    const dz = intent.direction === "back" ? -amount : intent.direction === "front" ? amount : 0
+    const result = goal === "rotate" ? rotateBy(room, object.object_id, amount)
+      : moveTo(room, object.object_id, object.position.x + dx, object.position.z + dz)
+    if (result.ok === false) return { candidates: [], failure: result.issue.message }
+    if (result.warning) return { candidates: [], failure: result.warning.message }
+    draft = result.room
+    location = goal === "rotate" ? `повернётся на ${Math.abs(angularDifference(object.yaw_deg, result.object.yaw_deg))}°` : "сместится по плану"
+  }
+  const doc = withRoom(current, draft)
+  const route = prepareRoute(source, doc)
+  if (route.ok === false) return { candidates: [], failure: route.block.message }
+  if (keep.some(id => route.request.goals[id])) return { candidates: [], failure: "Маршрут от исходной расстановки потребовал бы перемещения предмета, который нужно сохранить на месте." }
+  const next = draft.objects.find(item => item.object_id === object.object_id)!
+  const key = `${ids.join(",")}:${next.position.x}:${next.position.z}:${next.yaw_deg}`
+  return { candidates: shown.has(key) ? [] : [{ key, doc, request: route.request, name: object.name, location,
+    distance: Math.hypot(next.position.x - object.position.x, next.position.z - object.position.z), score: 0 }] }
 }
 
 function preview(doc: SceneDocument, height = 150) {
@@ -91,56 +158,101 @@ function preview(doc: SceneDocument, height = 150) {
 }
 
 export function recommendationsScreen(source: SceneDocument, current: SceneDocument,
-  apply: (doc: SceneDocument, plan: RoutePlan) => boolean | (() => void),
-  context: { changeRoom?: () => void; variantTitle?: string } = {}) {
+  apply: (doc: SceneDocument, plan: RoutePlan | null, memory: Dialogue) => boolean | (() => void) | Promise<boolean | (() => void)>,
+  context: { changeRoom?: () => void; variantTitle?: string; dialogue?: Dialogue; revision?: number } = {}) {
   const busy = signal(false)
   const hasModel = signal(false), useModel = signal(false)
   const results = signal<Result[]>([])
-  const showProtected = signal(false), protectedIds = signal<string[]>([])
+  const memory = context.dialogue ?? newDialogue()
   const room = current.rooms[0]
-  const messages = signal<{ role: "user" | "assistant"; text: string }[]>([])
+  const protectedIds = signal(memory.protectedIds.filter(id => room.objects.some(object => object.object_id === id)))
+  const showProtected = signal(false)
+  const messages = signal(memory.messages)
+  const retryModel = signal("")
   const phase = signal(""), input = signal("")
-  const field = TextField("assistant-message", "Что изменить в комнате?", { maxLength: 240 })
+  const field = TextField("assistant-message", "Что изменить в комнате?", { maxLength: 600 })
   field.onChange(value => { input.value = value }).onSubmit(() => send())
   const movable = room.objects.filter(object => object.physical_kind === "existing" && object.mobility !== "fixed")
-  let previousGoal: Goal | null = null
+  let lastSearch = ""
   let shown = new Set<string>()
   let generation = 0
   const cancel = () => { generation++; busy.value = false }
   const speak = (role: "user" | "assistant", text: string) => {
-    messages.value = [...messages.peek().slice(-15), { role, text }]
+    memory.messages = [...messages.peek().slice(-15), { role, text }]
+    messages.value = memory.messages
     setTimeout(() => feed.scrollToEnd(true), 35)
   }
 
-  async function seek(text: string) {
+  async function seek(text: string, repeat = false) {
     if (busy.peek() || !text) return
     const id = ++generation
-    results.value = []
-    speak("user", text)
-    const categories = protectedCategories(text)
-    if (categories.length) {
-      const matched = room.objects.filter(object => object.physical_kind === "existing" && categories.includes(object.category))
-      protectedIds.value = [...new Set([...protectedIds.peek(), ...matched.map(object => object.object_id)])]
-      if (matched.length) speak("assistant", `Оставлю на месте: ${matched.map(object => object.name).join(", ")}.`)
+    retryModel.value = ""
+    if (!repeat) speak("user", text)
+    const parsed = understand(text, room, memory)
+    let intent = parsed.intent
+    if (parsed.keep.length) {
+      memory.protectedIds = [...new Set([...protectedIds.peek(), ...parsed.keep])]
+      protectedIds.value = memory.protectedIds
+      results.value = []
+      const names = room.objects.filter(object => parsed.keep.includes(object.object_id)).map(object => object.name)
+      if (intent.kind !== "reply" || intent.topic !== "keep") speak("assistant", `Оставлю на месте: ${names.join(", ")}.`)
     }
-    const alternative = asksForAlternative(text)
-    let goal = readGoal(text) ?? (alternative ? previousGoal ?? "center" : categories.length ? previousGoal : null)
-    if (!goal && useModel.peek()) {
-      phase.value = "Уточняем цель…"
-      busy.value = true
-      try { goal = await classifyLayoutRequest(text) } catch {
+    if (intent.kind === "reply" && intent.topic === "unknown") {
+      if (useModel.peek()) {
+        phase.value = "Уточняем цель…"
+        busy.value = true
+        try {
+          const outcome = validateModelIntent(await classifyLayoutRequest(text, modelContext(source, current, memory, context.revision ?? 0)), room, protectedIds.peek())
+          if (id !== generation) return
+          if (outcome === false) {
+            retryModel.value = text
+            speak("assistant", "Ответ языковой модели не прошёл проверку. Работаю в ограниченном режиме.")
+          } else if (outcome) intent = outcome
+        } catch (error) {
+          if (id !== generation) return
+          retryModel.value = text
+          speak("assistant", modelFailure(error))
+        }
         if (id !== generation) return
-        speak("assistant", "Не удалось подключиться к языковой модели. Можно выбрать готовую задачу.")
+        busy.value = false
+      } else {
+        speak("assistant", "Работаю в ограниченном режиме. Назовите предмет или укажите зону, которую хотите изменить.")
+        return
       }
-      if (id !== generation) return
-      busy.value = false
     }
-    if (!goal) {
-      speak("assistant", "Что важнее: освободить центр, дверь или окно? Можно также попросить переставить диван или стол.")
+    if (intent.kind === "reply") {
+      speak("assistant", intent.topic === "keep" && parsed.keep.length
+        ? `Оставлю на месте: ${room.objects.filter(object => parsed.keep.includes(object.object_id)).map(object => object.name).join(", ")}.`
+        : intent.text)
       return
     }
-    if (!alternative || previousGoal !== goal) shown = new Set()
-    previousGoal = goal
+    if (intent.kind === "question") {
+      results.value = []
+      if (intent.target) memory.target = intent.target
+      memory.pendingAmount = intent.pendingAmount
+      memory.clarification = intent.choices && intent.original ? { ids: intent.choices, original: intent.original } : undefined
+      speak("assistant", intent.text)
+      return
+    }
+    memory.clarification = undefined
+    if (intent.kind === "edit") {
+      const proposal = proposeEdit(source, current, intent, protectedIds.peek())
+      results.value = typeof proposal === "string" ? [] : [proposal]
+      speak("assistant", typeof proposal === "string" ? proposal : `Подготовил изменение плана: «${proposal.name}» — ${proposal.location}. Откройте вариант для сравнения.`)
+      return
+    }
+    if (intent.ids.length === 1) memory.target = intent.ids[0]
+    if (intent.kind === "info") {
+      speak("assistant", answerFromScene(source, current, intent, protectedIds.peek()))
+      return
+    }
+    memory.pendingAmount = undefined
+    const { goal, alternative } = intent
+    const search = JSON.stringify([goal, intent.ids, intent.direction, intent.amount, protectedIds.peek()])
+    if (!alternative || search !== lastSearch) shown = new Set()
+    lastSearch = search
+    memory.plan = intent
+    results.value = []
     const unchecked = room.objects.filter(object => object.physical_kind === "existing" && !geometryUsable(source, object))
     if (!geometryUsable(source, room) || unchecked.length) {
       speak("assistant", "Подтвердите размеры комнаты и мебели в редакторе, чтобы проверить маршрут.")
@@ -162,14 +274,14 @@ export function recommendationsScreen(source: SceneDocument, current: SceneDocum
       speak("assistant", "Отметьте дверь или открытый проём в редакторе, чтобы проверить проход.")
       return
     }
-    if (goal === "window" && !room.objects.some(object => object.category === "table" || object.category === "desk")) {
+    if (goal === "window" && !intent.ids.length && !room.objects.some(object => object.category === "table" || object.category === "desk")) {
       speak("assistant", "В модели пока нет стола. Его можно добавить из каталога и проверить положение в редакторе.")
       return
     }
-    const candidates = layoutCandidates(source, current, goal, protectedIds.peek(), shown)
+    const { candidates, failure: placementFailure } = candidatesFor(source, current, intent, protectedIds.peek(), shown)
     if (!candidates.length) {
-      speak("assistant", alternative && shown.size ? "Других вариантов для этой цели пока нет. Попробуйте изменить ограничения."
-        : "На текущем плане не нашлось места, которое улучшает эту расстановку.")
+      speak("assistant", placementFailure || (alternative && shown.size ? "Других вариантов для этой цели пока нет. Попробуйте изменить ограничения."
+        : "На текущем плане не нашлось подходящего места для этой задачи."))
       return
     }
     phase.value = "Проверяем маршруты…"
@@ -181,14 +293,14 @@ export function recommendationsScreen(source: SceneDocument, current: SceneDocum
       if (id !== generation) return
       if (outcome.ok === true) {
         verified.push({ ...candidate, plan: outcome.plan })
-        if (verified.length === 3) break
+        if (verified.length === (intent.limit ?? 3)) break
       } else if (outcome.status === "error") { failure = outcome.message; break }
       else if (outcome.status === "search_budget_exhausted" || outcome.status === "invalid_response") failure = outcome.message
     }
     busy.value = false
     results.value = verified
     for (const item of verified) shown.add(item.key)
-    speak("assistant", verified.length ? "Маршруты проверены. Откройте вариант, чтобы сравнить планировки."
+    speak("assistant", verified.length ? `Проверенные варианты: ${verified.map(item => `${item.name} ${item.location}`).join("; ")}. Откройте вариант для сравнения.`
       : failure || "Планировщик не подтвердил ни одного варианта для этой цели.")
   }
   function send() {
@@ -203,9 +315,19 @@ export function recommendationsScreen(source: SceneDocument, current: SceneDocum
   const openResult = (result: Result, index: number, fromComparison = false) => {
     const warning = signal("")
     const before = roomAccessibility(room), after = roomAccessibility(result.doc.rooms[0])
-    const accept = () => {
-      const accepted = apply(result.doc, result.plan)
-      if (!accepted) { warning.value = "Сцена изменилась. Сформируйте новый вариант."; return }
+    let confirming = false
+    let confirmation = 0
+    const accept = async () => {
+      if (confirming) return
+      confirming = true
+      warning.value = ""
+      const beforeConfirm = confirmation
+      let accepted: boolean | (() => void)
+      try { accepted = await apply(result.doc, result.plan, memory) }
+      catch { warning.value = "Не удалось проверить актуальность комнаты. Повторите попытку."; return }
+      finally { confirming = false }
+      if (beforeConfirm !== confirmation) return
+      if (!accepted) { warning.value = "Сцена изменилась. Откройте актуальную комнату и сформируйте новый вариант."; return }
       Router.pop(undefined, { transition: "none" })
       Router.pop(undefined, { transition: "none" })
       if (fromComparison) Router.pop(undefined, { transition: "none" })
@@ -213,26 +335,28 @@ export function recommendationsScreen(source: SceneDocument, current: SceneDocum
       if (typeof accepted === "function") accepted()
     }
     const confirm = () => {
+      confirmation++
       warning.value = ""
       void Router.push(DetailScreen("assistant-apply", CenteredScreenHeader("Применить вариант", "assistant-apply-back", () => Router.pop()), Content(600,
         preview(result.doc),
         label(`${result.name} ${result.location}`, 22),
-        caption("Редактор откроет предложенную расстановку и проверенный маршрут. Исходный план сохранится."),
+        caption(result.plan ? "Редактор откроет предложенную расстановку и проверенный маршрут. Исходный план сохранится."
+          : "Изменение попадёт в рабочий вариант редактора. Исходный план сохранится."),
         ErrorState(() => warning.value),
-        PrimaryButton("Подтвердить", "recommendation-confirm", accept, "check"),
-      ), true))
+        PrimaryButton("Подтвердить", "recommendation-confirm", () => { void accept() }, "check"),
+      ), true).onClose(() => { confirmation++ }))
     }
     void Router.push(DetailScreen("assistant-result", CenteredScreenHeader("AI-ассистент", "assistant-result-back", () => Router.pop()), Content(640,
       label(`${result.name} ${result.location}`, 25),
-      caption(`Смещение на ${Math.round(result.distance * 100)} см относительно текущей расстановки.`),
+      result.distance > 0 ? caption(`Смещение на ${Math.round(result.distance * 100)} см относительно текущей расстановки.`) : null,
       UIRow(
         UIColumn(caption("Сейчас"), preview(current)).style({ flex: 1, gap: space.xs }),
         UIColumn(caption("Предложение"), preview(result.doc)).style({ flex: 1, gap: space.xs }),
       ).style({ gap: space.sm }),
-      card(Badge("Планировщик подтвердил маршрут", "accent", "check"),
+      result.plan ? card(Badge("Планировщик подтвердил маршрут", "accent", "check"),
         caption(`Перемещений по плану: ${result.plan.steps.length}.`),
         before && after ? caption(`Связная зона для прохода 60 см · ${formatNumber(before.connectedAreaM2, 1)} → ${formatNumber(after.connectedAreaM2, 1)} м²`) : null,
-        ...result.plan.notes.map(note => caption(note))),
+        ...result.plan.notes.map(note => caption(note))) : result.note ? card(caption(result.note)) : null,
       PrimaryButton("Применить к варианту", "recommendation-apply", confirm, "right"),
     ), true))
   }
@@ -272,18 +396,22 @@ export function recommendationsScreen(source: SceneDocument, current: SceneDocum
         () => protectedIds.value.includes(object.object_id), () => {
           const before = protectedIds.peek()
           protectedIds.value = before.includes(object.object_id) ? before.filter(id => id !== object.object_id) : [...before, object.object_id]
+          memory.protectedIds = protectedIds.peek()
+          cancel()
           results.value = []
         }))).style({ display: () => showProtected.value ? "flex" : "none", flexWrap: "wrap", gap: space.xs }),
     ).style({ gap: space.xs, display: () => movable.length && showProtected.value ? "flex" : "none" }),
     UIColumn(FilterChip("Языковая модель для свободных формулировок", "assistant-model", () => useModel.value,
-      () => { useModel.value = !useModel.peek() }), caption("При включении модели LeCodes получит только текст запроса, который не распознали правила."))
+      () => { useModel.value = !useModel.peek() }), caption("При включении модели LeCodes получит запрос, краткий контекст комнаты и последние сообщения. Фото не отправляются."))
       .style({ display: () => hasModel.value ? "flex" : "none", gap: space.xs }),
     UIColumn(() => messages.value.map(message => chatBubble(message.role, message.text))).style({ gap: space.sm }),
+    UIColumn(SecondaryButton("Повторить запрос", "assistant-retry-model", () => { void seek(retryModel.peek(), true) }))
+      .style({ display: () => retryModel.value && !busy.value ? "flex" : "none" }),
     UIColumn(label(() => phase.value, 15, color.accentPressed), SecondaryButton("Отменить", "recommendations-cancel", () => {
       cancel(); speak("assistant", "Поиск остановлен. Можно уточнить задачу или повторить запрос.")
     })).style({ display: () => busy.value ? "flex" : "none", gap: space.xs }),
     UIColumn(() => results.value.map((result, index) => index === 0 ? card(preview(result.doc),
-      label(`${result.name} ${result.location}`, 20), caption("Расстановка с проверенным маршрутом"),
+      label(`${result.name} ${result.location}`, 20), caption(result.plan ? "Расстановка с проверенным маршрутом" : "Изменение плана"),
       PrimaryButton("Открыть вариант", "recommendation-0", () => openResult(result, 0), "right"))
       : SecondaryButton(`${index + 1}. ${result.name} ${result.location}`, `recommendation-${index}`,
         () => openResult(result, index), "right"))).style({ gap: space.xs }),

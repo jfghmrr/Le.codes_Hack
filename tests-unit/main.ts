@@ -3,6 +3,7 @@
  * "unit-result" shows OK or the first failed check; "api-result" shows the fixture-driven API checks after a tap.
  * Not part of the app (main.ts never imports it).
  */
+import { runAssistantCases } from "./assistant-cases"
 import { Suite } from "./suite"
 import { runSceneCases } from "./scene-cases"
 import { runProposalV3Cases } from "./proposal-v3-cases"
@@ -17,6 +18,7 @@ const photo = signal<File | null>(null)
 
 async function runUnit() {
   const suite = new Suite()
+  runAssistantCases(suite)
   runSceneCases(suite)
   runProposalV3Cases(suite)
   runWorkerOutputCases(suite)

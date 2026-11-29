@@ -2,6 +2,12 @@
 
 Times are Moscow time. The LeCodes48 contest stage starts on 2026-11-27 at 20:00; everything before that line is pre-hackathon preparation of the team's own prototype (see [prep/provenance.md](../prep/provenance.md)).
 
+## 2026-11-29 · Contextual assistant
+
+- Replaced the shared fallback with scene-aware intent and reference resolution, bounded dialogue state, constraint handling, and local room answers.
+- Added precise move and swap proposals, rotation, catalog edit previews, stale-scene checks, and opt-in LeCodes classification with validated references and manual retry. Existing Rust planner contracts are unchanged.
+- Verified TypeScript, LeCodes compilation, 12 app flows, 2 unit suites, and the assistant flow at 1024×768. Assistant route and model integration were exercised using controlled responses. The hosted model and physical iPhone were not exercised.
+
 ## 2026-11-27 (pre-hackathon)
 
 ### Baseline and environment (17:20–17:50)

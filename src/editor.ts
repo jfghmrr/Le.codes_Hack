@@ -15,6 +15,7 @@ import { addFromCatalog, cloneScene, confirmObjectGeometry, confirmRoomGeometry,
   withRoom, type EditOutcome, type Issue } from "./editor-model"
 import { poseAt, prepareRoute, requestRoute, segmentDuration, type RoutePlan } from "./planner"
 import type { CatalogGroup, CatalogItem } from "./catalog"
+import { newDialogue, type Dialogue } from "./assistant-intent"
 import { recommendationsScreen } from "./recommendations"
 import { roomOpeningsScreen } from "./room-openings"
 import { scanScreen } from "./scan"
@@ -29,7 +30,7 @@ export type EditorInput = {
   source: import("./scene/types").SceneDocument
   variant: import("./server/types").VariantSummary | null
   read_only: boolean
-  draft?: { doc: SceneDocument; plan: RoutePlan }
+  draft?: { doc: SceneDocument; plan: RoutePlan | null; dialogue?: Dialogue }
 }
 
 export async function openSceneEditor(input: EditorInput): Promise<void> {
@@ -119,6 +120,8 @@ class Editor implements EditorController {
   private readonly refused = signal<string | null>(null)
   private readonly planActive = signal<string | null>(null)
   private readonly planVersion = signal(0)
+  private readonly assistantDialogue: Dialogue
+  private assistantRevision = 0
   private readonly undoStack = new History<SceneDocument>()
   private readonly approved = new Set<string>()
   private pendingSize: { id: string; dimensions: SceneObject["dimensions"] } | null = null
@@ -129,6 +132,7 @@ class Editor implements EditorController {
   private conflictTitle = ""
 
   constructor(private readonly input: EditorInput) {
+    this.assistantDialogue = input.draft?.dialogue ?? newDialogue()
     this.title = input.title || "Комната"
     this.readOnly = input.read_only
     this.source = cloneScene(input.source)
@@ -136,7 +140,7 @@ class Editor implements EditorController {
     this.demo = this.local && this.source.reconstruction.level === "demo"
     const start = cloneScene(input.draft?.doc ?? input.variant?.scene ?? input.source)
     this.doc = signal(start)
-    if (input.draft) this.recommendation = { doc: start, plan: input.draft.plan }
+    if (input.draft?.plan) this.recommendation = { doc: start, plan: input.draft.plan }
     this.saved = signal<SaveInfo>(input.variant ? { variant_id: input.variant.variant_id, revision: input.variant.revision, title: input.variant.title } : null)
     this.savedDoc = signal(input.variant ? cloneScene(input.variant.scene) : this.source)
     this.dirty = computed(() => !sameScene(this.doc.value, this.savedDoc.value))
@@ -492,9 +496,9 @@ class Editor implements EditorController {
     void Router.push(recommendationsScreen(this.source, current, (result, plan) => {
       if (this.doc.value !== current || !this.editable()) return false
       this.apply(result.rooms[0], { text: "Рекомендация применена к варианту", tone: "success" })
-      this.recommendation = { doc: this.doc.value, plan }
+      if (plan) this.recommendation = { doc: this.doc.value, plan }
       return true
-    }))
+    }, { dialogue: this.assistantDialogue, revision: ++this.assistantRevision }))
   }
 
   openOpenings() {
