@@ -256,3 +256,8 @@ Everything below ran from a fresh `git archive HEAD` export at `adbcb8d` outside
 - Added a moving code indicator, inline dimension validation and a keyboard shortcut to the next measurement. Attached the publication confirmation to the bottom, made the visibility sections expandable, and adjusted the editor toolbar and panel for phone safe areas.
 - Routed featured gallery reactions through the shared feed state after server acknowledgement. Differentiated report and project actions, compacted comments and removed the two requested notices.
 - TypeScript and app compilation passed. Final run: 10 app flows and 2 unit suites passed. Headless renders at 390×844 and 1024×768 and Chromium sign-in at both sizes passed. The native iPhone keyboard and renderer need a device check. The first full run exposed an intermittent timestamp tie in the existing gallery pagination test.
+
+### Gallery and space card refinements (2026-11-29)
+
+- Put likes and bookmark totals on each gallery card and kept reaction changes local to the tapped card. Separated gallery and space cards, aligned the publication actions, and simplified the welcome and comment controls.
+- TypeScript and build passed, with 10 app flows and 2 unit suites passing. Confirmed middle-card reactions with a three-publication fixture and inspected headless phone and tablet layouts.

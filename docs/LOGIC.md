@@ -12,7 +12,7 @@ The Home tab also opens the assistant and the new-space chooser. A new space can
 
 The capture screen preserves selected photos and entered dimensions when information rows are collapsed or when a photo preview is opened. Non-empty dimensions are validated and included in the upload even when the size row is collapsed.
 
-The gallery offers popular and new publications and compares against the most recently updated space for its Similar tab. Room filters and favorites are available from the header menu. Signed-in users can like or save featured publications directly from the feed. A card shows the server-confirmed state and ignores repeated taps while that action is pending. Publication forms start with both privacy sections collapsed and require a separate confirmation.
+The gallery offers popular and new publications and compares against the most recently updated space for its Similar tab. Room filters and favorites are available from the header menu. Signed-in users can like or save each publication directly from the feed. Only the selected card receives the confirmed count and selected state. A repeated tap is ignored while that action is pending. In the favorites filter, removing a bookmark also removes that card. Publication forms start with both privacy sections collapsed and require a separate confirmation.
 
 The processing screen groups live status into upload, furniture recognition (decode, segmentation and depth) and scene construction (geometry, registration and fusion). It shows the current worker stage when known.
 

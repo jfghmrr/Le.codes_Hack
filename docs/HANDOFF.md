@@ -1,5 +1,9 @@
 # MoveLogic handoff
 
+## Gallery and space card refinements, 2026-11-29
+
+The gallery shows compact like and bookmark totals on all feed cards. Reactions update the targeted card without replacing the feed. A three-publication regression covers reactions on the middle card and keeps adjacent publications visible. The welcome screen has the shorter dash, the comment send buttons are centered and compact, and the publication form shares its bottom action layout with its preview. Both gallery and spaces use separate cards. Compilation, TypeScript, ten app flows, two unit suites and headless layouts at 390×844 and 1024×768 passed. Native Viewer touch and rendering were not verified.
+
 ## Phone interface fixes, 2026-11-29
 
 The release branch includes the twelve changes from the iPhone screenshots. The app rebuilt, TypeScript passed, and the final run passed all ten app flows and two unit suites. Headless renders verified the code caret and publication confirmation footer at 390×844 and 1024×768. A phone-sized headless flow exercised the manual form, focus shortcuts and editor overlays. Chromium sign-in passed at both viewport sizes. Browser runs of the wider manual and gallery scenarios did not reach their target screens. Check the iOS keyboard, live gallery touch targets and native 3D safe areas in the Viewer.

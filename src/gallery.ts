@@ -78,6 +78,15 @@ export function galleryPage() {
   })
   const guestFavorites = () => favoritesOnly.value && account.value === null
 
+  type Reaction = Partial<Pick<PublicationSummary, "liked" | "likes" | "favorited" | "favorites">>
+  const reactions = new WeakMap<PublicationSummary, Signal<Reaction>>()
+  const reactionFor = (post: PublicationSummary) => {
+    const previous = reactions.get(post)
+    if (previous) return previous
+    const state = signal<Reaction>({})
+    reactions.set(post, state)
+    return state
+  }
   const pending = signal(new Set<string>())
   const reactionKey = (id: string, kind: "like" | "favorite") => `${id}:${kind}`
   const toggleReaction = async (id: string, kind: "like" | "favorite") => {
@@ -90,9 +99,15 @@ export function galleryPage() {
     try {
       const patch = kind === "like" ? await toggleLike(id) : await toggleFavorite(id)
       if (account.peek()?.user_id !== viewer.user_id) return
-      if ("favorited" in patch) toast(patch.favorited ? "Сохранено в избранном" : "Убрано из избранного")
-      const updated = list.items.peek().map(item => item.publication_id === id ? { ...item, ...patch } : item)
-      list.items.value = favoritesOnly.peek() ? updated.filter(item => item.favorited) : updated
+      const items = list.items.peek()
+      const post = items.find(item => item.publication_id === id)
+      if (post) {
+        const state = reactionFor(post)
+        state.value = { ...state.peek(), ...patch }
+        if (favoritesOnly.peek() && "favorited" in patch && !patch.favorited) {
+          list.items.value = items.filter(item => item.publication_id !== id)
+        }
+      }
     } catch (error) {
       if (!needsAccount(error, reason)) toast(describeError(error))
     } finally {
@@ -101,18 +116,29 @@ export function galleryPage() {
       pending.value = remaining
     }
   }
-  const featuredActions = (post: PublicationSummary) => {
-    const control = (kind: "like" | "favorite", active: boolean, glyph: "heart" | "save", title: string) => {
+  const reactionActions = (post: PublicationSummary) => {
+    const state = reactionFor(post)
+    const control = (kind: "like" | "favorite", active: () => boolean, total: () => number,
+      glyph: "heart" | "save", filled: "heartFilled" | "saveFilled", title: string, undo: string) => {
       const waiting = () => pending.value.has(reactionKey(post.publication_id, kind))
-      return IconButton(title, glyph, kind === "like" ? "gallery-featured-like" : "gallery-featured-save",
-        () => { void toggleReaction(post.publication_id, kind) }, active ? color.accentPressed : color.textPrimary).style({
-        opacity: () => waiting() ? 0.5 : 1, borderColor: active ? color.accentPressed : "transparent",
-        backgroundColor: active ? color.accentSoft : "transparent",
-      })
+      const id = `gallery-${kind}-${post.publication_id}`
+      return UIButton(UIRow(
+        icon(glyph, muted, 16).style({ display: () => active() ? "none" : "flex" }),
+        icon(filled, color.accentPressed, 16).style({ display: () => active() ? "flex" : "none" }),
+        label(() => String(total()), 12, () => active() ? color.accentPressed : muted)
+          .named(`${id}-count`).style({ fontWeight: "600" }),
+      ).style({ gap: 4, alignItems: "center", pointerEvents: "none" }))
+        .named(id).onClick(() => { void toggleReaction(post.publication_id, kind) })
+        .onLongPress(() => toast(active() ? undo : title))
+        .style({ minWidth: 44, minHeight: 44, px: 6, borderRadius: radius.small, justifyContent: "center",
+          alignItems: "center", opacity: () => waiting() ? 0.5 : 1, $pressed: { backgroundColor: color.accentSoft },
+          $focused: { borderWidth: 1, borderColor: color.accentPressed } })
     }
     return UIRow(
-      control("like", post.liked, "heart", post.liked ? "Убрать отметку «нравится»" : "Нравится"),
-      control("favorite", post.favorited, "save", post.favorited ? "Убрать из избранного" : "Сохранить в избранное"),
+      control("like", () => state.value.liked ?? post.liked, () => state.value.likes ?? post.likes,
+        "heart", "heartFilled", "Нравится", "Убрать отметку «нравится»"),
+      control("favorite", () => state.value.favorited ?? post.favorited, () => state.value.favorites ?? post.favorites,
+        "save", "saveFilled", "Сохранить в избранное", "Убрать из избранного"),
     ).style({ gap: 2, flexShrink: 0 })
   }
 
@@ -133,8 +159,8 @@ export function galleryPage() {
       .named("gallery-no-results")]
     return [
       ErrorState(() => list.error.value),
-      ...list.items.value.slice(0, 1).map(item => GalleryCard(item, true, featuredActions(item))),
-      CardGrid(list.items.value.slice(1).map(item => GalleryCard(item, false)), true),
+      ...list.items.value.slice(0, 1).map(item => GalleryCard(item, true, reactionActions(item))),
+      CardGrid(list.items.value.slice(1).map(item => GalleryCard(item, false, reactionActions(item)))),
       MoreButton(list, "gallery-more"),
     ]
   }).style({ gap: 24 })
@@ -164,8 +190,8 @@ export function galleryPage() {
   return screen
 }
 
-function GalleryCard(post: PublicationSummary, featured: boolean, actions?: UINode) {
-  const height = featured ? 230 : 147
+function GalleryCard(post: PublicationSummary, featured: boolean, actions: UINode) {
+  const height = featured ? 230 : 172
   const failed = signal(false)
   const area = formatArea(post.area_m2)
   const open = () => openPublication(post.publication_id)
@@ -186,8 +212,9 @@ function GalleryCard(post: PublicationSummary, featured: boolean, actions?: UINo
           .style({ lineClamp: 1 }),
       ).style({ gap: 2, width: "100%", pointerEvents: "none" })).onClick(open).style({ flex: 1, minWidth: 0, alignItems: "stretch" }),
       actions,
-    ).style({ alignItems: "center" }),
-  ).style({ gap: 8, width: "100%" })
+    ).style({ alignItems: "center", gap: 4 }),
+  ).style({ gap: 4, padding: space.sm, pb: space.xxs, width: "100%", backgroundColor: color.surface,
+    borderWidth: 1, borderColor: color.border, borderRadius: radius.card })
 }
 
 // ---- Publication --------------------------------------------------------------------------------------------
@@ -391,8 +418,13 @@ export function publicationScreen(publicationId: string) {
           ).style({ display: () => reply.value ? "flex" : "none", gap: 4, alignItems: "center",
             pl: space.xs, borderRadius: radius.small, backgroundColor: color.surfaceSecondary }),
           field, ErrorState(() => commentError.value),
-          PrimaryButton(() => sending.value ? "Отправляем…" : "Отправить", full ? "discussion-send" : "comment-send",
-            () => { void send(field, reply) }, "send", () => sending.value).style({ minHeight: 44, alignSelf: "flex-end" }),
+          UIButton(UIColumn(label(() => sending.value ? "Отправляем…" : "Отправить", 13, color.surface)
+            .style({ fontWeight: "600", textAlign: "center" })).style({ minHeight: 34, px: space.sm,
+            borderRadius: radius.small, backgroundColor: () => sending.value ? color.disabled : color.primary,
+            alignItems: "center", justifyContent: "center", pointerEvents: "none" }))
+            .named(full ? "discussion-send" : "comment-send").onClick(() => { void send(field, reply) })
+            .style({ minHeight: 44, alignSelf: "flex-end", justifyContent: "center", borderRadius: radius.small,
+              $pressed: { opacity: 0.75 }, $focused: { borderWidth: 1, borderColor: color.accentPressed } }),
         ]
       }).style({ gap: 6 }),
       !full ? TextButton("Открыть обсуждение", "publication-discussion", () => {

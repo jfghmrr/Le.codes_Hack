@@ -5,7 +5,7 @@ import type { SceneDocument } from "./scene/types"
 import { publish } from "./server/gallery.server"
 import { planPreview } from "./server/scene"
 import type { RoomType } from "./server/types"
-import { Badge, Content, DetailScreen, ErrorState, Field, FilterChip, InteriorPreview, Notice, PrimaryButton, ScreenHeader, SecondaryButton,
+import { Badge, Content, ErrorState, Field, FilterChip, InteriorPreview, Notice, PrimaryButton, ScreenHeader, SecondaryButton,
   TextArea, TextField, caption, card, color, describeError, icon, label, radius, roomTypeTitle, roomTypes, space } from "./ui"
 
 export type PublishScreenInput = { space_id: string; variant_id: string | null; scene: SceneDocument; title: string }
@@ -27,6 +27,9 @@ function visibilityDetails(title: string, id: string, glyph: "globe" | "lock", e
       .style({ display: () => expanded.value ? "flex" : "none", px: space.sm, pb: space.sm, gap: space.xs }),
   ).style({ padding: 0, gap: 0 })
 }
+
+const publicationFooter = (...children: UINodeChild[]) =>
+  Content(720, ...children).style({ flexShrink: 0, gap: space.xs, py: space.sm })
 
 export function publishScreen(input: PublishScreenInput): ReturnType<typeof UIScreen> {
   const title = TextField("publish-title", "Название публикации", { maxLength: 60, value: input.title.slice(0, 60) })
@@ -66,22 +69,21 @@ export function publishScreen(input: PublishScreenInput): ReturnType<typeof UISc
         card(Badge(roomTypeTitle[type]), label(name, 25), caption(account.peek()?.nickname ?? "Автор"), text ? label(text, 15) : null),
         Notice("Галерея получит копию плана, названия и описания. Изменения в личном проекте останутся отдельными.", "shield"),
       )).named("publication-preview-scroll").style({ flex: 1 }),
-      Content(720, ErrorState(() => previewError.value),
+      publicationFooter(ErrorState(() => previewError.value),
         PrimaryButton(() => busy.value ? "Публикуем…" : "Подтвердить публикацию", "publish-submit", () => { void submit() }, "globe", () => busy.value),
-      ).style({ flexShrink: 0, gap: space.xs, py: space.sm }),
+      ),
     ).named("publication-preview").style({ backgroundColor: color.background, pt: "safe-top", pb: "safe-bottom" })
     void Router.push(preview)
   }
 
-  const action = UIColumn(() => account.value === null
+  const action = publicationFooter(UIColumn(() => account.value === null
     ? [Notice("Публиковать могут только вошедшие пользователи. Пространство останется приватным, пока вы не опубликуете его.", "lock"),
       PrimaryButton("Войти по почте", "publish-signin", () => openSignIn("code"), "mail"),
       SecondaryButton("Войти с паролем", "publish-signin-password", () => openSignIn("password"), "key")]
     : [ErrorState(() => error.value),
-      PrimaryButton("Предпросмотр публикации", "publish-confirm", openPreview, "right", () => busy.value),
-      caption("Публикацию можно снять в любой момент на её странице.")]).style({ gap: space.xs })
+      PrimaryButton("Предпросмотр публикации", "publish-confirm", openPreview, "right", () => busy.value)]).style({ gap: space.xs }))
 
-  return DetailScreen("publish", ScreenHeader("Публикация в галерее", "publish-back"), Content(720,
+  return UIScreen(ScreenHeader("Публикация в галерее", "publish-back"), UIScrollable(Content(720,
     InteriorPreview(planPreview(input.scene), 240),
     unverifiedScale ? Notice("Размеры в плане оценены по фото. В галерее площадь будет показана как приблизительная.", "ruler", "warning") : null,
     UIColumn(
@@ -96,6 +98,6 @@ export function publishScreen(input: PublishScreenInput): ReturnType<typeof UISc
         () => { roomType.value = type; if (error.peek() === "Выберите тип комнаты.") error.value = "" })))
         .style({ gap: space.xs, flexWrap: "wrap" })).style({ gap: 6 }),
     Field("Описание", description, "Необязательно. До 500 символов."),
-    action,
-  ), true)
+  )).named("publish-scroll").style({ flex: 1 }), action)
+    .named("publish").style({ backgroundColor: color.background, pt: "safe-top", pb: "safe-bottom" })
 }

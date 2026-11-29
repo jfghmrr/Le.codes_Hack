@@ -80,10 +80,6 @@ export const privacyText = "Фото обрабатываются на серв�
 /** First launch. `enter` opens the app shell; sign-in screens are pushed on top and call it when done. */
 export function welcomeScreen(enter: () => void) {
   const open = (mode: SignInMode) => { void Router.push(signInScreen(mode, enter)) }
-  const privacy = () => {
-    void Router.push(DetailScreen("welcome-privacy", ScreenHeader("Приватность", "welcome-privacy-back", () => Router.pop()),
-      Content(520, Notice(privacyText, "shield")), true))
-  }
   const inputStyle = { minHeight: 51, borderRadius: 10, fontSize: 15, px: 14 }
   const email = TextField("welcome-address", "name@example.ru", { type: "email", maxLength: 254 }).style(inputStyle)
   const password = TextField("welcome-secret", "Пароль", { type: "password", maxLength: 128 }).style(inputStyle)
@@ -106,7 +102,7 @@ export function welcomeScreen(enter: () => void) {
     UIColumn(label("MoveLogic", 29).style({ fontWeight: "700", lineHeight: 35 }),
       label("ПРОСТРАНСТВО / 01", 11, color.accent).style({ fontWeight: "600", lineHeight: 14 })).style({ gap: space.xs }),
     UIImage(asset("../assets/v64/welcome-room.svg")).style({ width: "100%", height: 190, objectFit: "contain", flexShrink: 0 }),
-    UIColumn(label("Дома — по-вашему.", 27).style({ fontWeight: "700", lineHeight: 34 }),
+    UIColumn(label("Дома – по-вашему.", 27).style({ fontWeight: "700", lineHeight: 34 }),
       label("Измените интерьер, не двигая мебель вслепую.", 14, color.textSecondary)).style({ gap: space.xxs }),
   ).style({ gap: space.lg, flex: () => isWide() ? 1 : undefined, width: () => isWide() ? undefined : "100%" })
   const accountField = (title: string, control: UINodeChild) => UIColumn(
@@ -120,7 +116,6 @@ export function welcomeScreen(enter: () => void) {
     SecondaryButton("Войти по коду из письма", "welcome-email", () => open("code")).style({ minHeight: 52 }),
     TextButton("Нет аккаунта? Зарегистрироваться", "welcome-register", () => open("register")),
     TextButton("Продолжить без входа", "welcome-continue", enter, undefined, () => busy.value),
-    TextButton("Приватность", "welcome-privacy", privacy),
   ).style({ gap: space.xs, flex: () => isWide() ? 1 : undefined, width: () => isWide() ? undefined : "100%", minWidth: 0 })
   return UIScreen(UIScrollable(UIColumn(
     UIColumn(intro, actions).style({ gap: () => isWide() ? space.section : space.xl,

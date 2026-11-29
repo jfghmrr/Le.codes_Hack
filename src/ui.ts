@@ -57,7 +57,8 @@ const icons = {
   replace: assetIcon("lucide:repeat-2"), save: assetIcon("lucide:bookmark"),
   orbit: assetIcon("lucide:orbit"), zoom: assetIcon("lucide:zoom-in"),
   mail: assetIcon("lucide:mail"), key: assetIcon("lucide:key-round"), logout: assetIcon("lucide:log-out"),
-  heart: assetIcon("lucide:heart"), comment: assetIcon("lucide:message-circle"), flag: assetIcon("lucide:flag"),
+  heart: assetIcon("lucide:heart"), heartFilled: asset("../assets/v64/heart-filled.svg"),
+  saveFilled: asset("../assets/v64/bookmark-filled.svg"), comment: assetIcon("lucide:message-circle"), flag: assetIcon("lucide:flag"),
   edit: assetIcon("lucide:pencil"), chevronRight: assetIcon("lucide:chevron-right"), cube: assetIcon("lucide:rotate-3d"),
   shield: asset("../assets/v64/shield-halved.svg"), info: assetIcon("lucide:info"), code: assetIcon("lucide:code-xml"),
   layers: assetIcon("lucide:layers"), globe: assetIcon("lucide:globe"), refresh: assetIcon("lucide:refresh-cw"),
@@ -423,7 +424,7 @@ export function ProjectCard(summary: SpaceSummary, open: () => void) {
       .style({ width: 44, height: 44, borderRadius: radius.control, backgroundColor: color.primary, alignItems: "center",
         justifyContent: "center", flexShrink: 0 })).style({ width: "100%", gap: space.sm, alignItems: "center" }),
   ).style({ gap: space.sm, pointerEvents: "none", width: "100%" }))
-    .named(`space-${summary.space_id}`).onClick(open).style({ ...cardButtonStyle, padding: 0, borderWidth: 0, backgroundColor: "transparent" })
+    .named(`space-${summary.space_id}`).onClick(open).style(cardButtonStyle)
 }
 
 /** A public layout in the gallery: cover or plan, room type, title, author, area, rooms, likes. */
