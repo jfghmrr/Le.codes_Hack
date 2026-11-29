@@ -1,5 +1,9 @@
 # MoveLogic handoff
 
+## Gallery ordering and comment spacing, 2026-11-29
+
+The gallery opens on the New tab and shows known floor area on every cover. Comments have separate surfaces, a taller input, and a shared row for discussion and send. TypeScript, the app build, ten flows and two unit suites passed. The headless gallery and comments scenario passed 24 steps at 390×844 and 1024×768. Native Viewer rendering remains unverified for this change.
+
 ## Gallery and space card refinements, 2026-11-29
 
 The gallery shows compact like and bookmark totals on all feed cards. Reactions update the targeted card without replacing the feed. A three-publication regression covers reactions on the middle card and keeps adjacent publications visible. The welcome screen has the shorter dash, the comment send buttons are centered and compact, and the publication form shares its bottom action layout with its preview. Both gallery and spaces use separate cards. Compilation, TypeScript, ten app flows, two unit suites and headless layouts at 390×844 and 1024×768 passed. Native Viewer touch and rendering were not verified.

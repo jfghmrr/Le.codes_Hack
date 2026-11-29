@@ -41,7 +41,7 @@ const listQuery = (base: Partial<PublicationQuery>, after: string | null): Publi
 export function galleryPage() {
   const query = signal("")
   const roomType = signal<RoomType | null>(null)
-  const sort = signal<"popular" | "similar" | "new">("popular")
+  const sort = signal<"popular" | "similar" | "new">("new")
   const favoritesOnly = signal(false)
   const bounds = signal<GalleryBounds>({})
   const list = pagedList<PublicationSummary>(async after => {
@@ -182,7 +182,7 @@ export function galleryPage() {
   }), UIScrollable(Content(960,
     UIColumn(search, UIColumn(icon("gallerySearch", muted, 24)).style({ position: "absolute", left: 12, top: 10, pointerEvents: "none" }))
       .style({ position: "relative", width: "100%" }),
-    UIRow(choose("popular", "Для вас", 75), choose("similar", "Похожие", 81), choose("new", "Новые", 67)).style({ gap: 8 }),
+    UIRow(choose("new", "Новые", 67), choose("popular", "Для вас", 75), choose("similar", "Похожие", 81)).style({ gap: 8 }),
     body,
   ).style({ pt: 12, gap: 14 })).named("gallery-scroll").style({ flexGrow: 1 }).onRefresh(() => list.reload(true)))
     .named("gallery").style({ backgroundColor: color.background, pt: "safe-top" })
@@ -199,8 +199,9 @@ function GalleryCard(post: PublicationSummary, featured: boolean, actions: UINod
     post.cover_url ? UIImage(post.cover_url).onError(() => { failed.value = true }).style({ width: "100%", height, objectFit: "cover",
       display: () => failed.value ? "none" : "flex" }) : null,
     UIColumn(InteriorPreview(post.preview, height)).style({ display: () => !post.cover_url || failed.value ? "flex" : "none" }),
-    featured && post.area_m2 !== null ? UIColumn(label(area, 11).style({ fontWeight: "600", textAlign: "center" }))
-      .style({ position: "absolute", left: 14, top: 14, minWidth: 76, height: 26, borderRadius: 13,
+    post.area_m2 !== null ? UIColumn(label(area, 11).named(`publication-area-${post.publication_id}`)
+      .style({ fontWeight: "600", textAlign: "center" }))
+      .style({ position: "absolute", left: 12, top: 12, minWidth: 76, px: space.xs, height: 26, borderRadius: 13,
         alignItems: "center", justifyContent: "center", backgroundColor: color.surface }) : null,
   ).style({ position: "relative", width: "100%", height, borderRadius: 14, overflow: "hidden" })
   return UIColumn(
@@ -208,7 +209,7 @@ function GalleryCard(post: PublicationSummary, featured: boolean, actions: UINod
     UIRow(
       UIButton(UIColumn(
         label(post.title, featured ? 21 : 14).style({ fontWeight: featured ? "700" : "600", lineClamp: 1 }),
-        label(featured ? `${post.author.nickname} · ${roomTypeTitle[post.room_type]}` : `${area} · ${post.author.nickname}`, featured ? 12 : 11, muted)
+        label(`${post.author.nickname} · ${roomTypeTitle[post.room_type]}`, featured ? 12 : 11, muted)
           .style({ lineClamp: 1 }),
       ).style({ gap: 2, width: "100%", pointerEvents: "none" })).onClick(open).style({ flex: 1, minWidth: 0, alignItems: "stretch" }),
       actions,
@@ -263,16 +264,21 @@ function reportDialog(publicationId: string) {
 
 function commentRow(comment: CommentItem, remove: (comment: CommentItem) => void, parent?: CommentItem, reply?: () => void) {
   return UIRow(
-    Avatar(comment.author.nickname, 32),
+    Avatar(comment.author.nickname, 28),
     UIColumn(
       UIRow(label(comment.author.nickname, 14).style({ fontWeight: "600", flexShrink: 1, lineClamp: 1 }),
-        caption(formatDate(comment.created_at))).style({ gap: space.xs, alignItems: "center" }),
+        caption(formatDate(comment.created_at))).style({ gap: 4, alignItems: "center", flexWrap: "wrap" }),
       comment.reply_to_id ? caption(parent ? `Ответ для ${parent.author.nickname}` : "Ответ на комментарий") : null,
       label(comment.text, 15),
       reply ? TextButton("Ответить", `reply-comment-${comment.comment_id}`, reply).style({ alignSelf: "flex-start", px: 0, py: 0 }) : null,
-    ).style({ flex: 1, flexShrink: 1, gap: 2 }),
-    comment.own ? IconButton("Удалить комментарий", "trash", `delete-comment-${comment.comment_id}`, () => remove(comment), color.error).style({ borderWidth: 0, backgroundColor: "transparent" }) : null,
-  ).style({ gap: space.xs, alignItems: "flex-start", pt: space.xs, borderTopWidth: 1, borderColor: color.border })
+    ).style({ flex: 1, minWidth: 0, gap: 4 }),
+    comment.own ? UIButton(UIRow(icon("trash", color.error, 15)).style({ pointerEvents: "none" }))
+      .named(`delete-comment-${comment.comment_id}`).onClick(() => remove(comment))
+      .onLongPress(() => toast("Удалить комментарий"))
+      .style({ width: 44, height: 44, alignItems: "center", justifyContent: "center", flexShrink: 0, borderRadius: radius.small,
+        $pressed: { backgroundColor: color.errorSoft }, $focused: { borderWidth: 1, borderColor: color.error } }) : null,
+  ).style({ gap: space.xs, alignItems: "flex-start", padding: space.sm, pr: space.xxs,
+    borderRadius: radius.control, backgroundColor: color.surfaceSecondary })
 }
 
 export function publicationScreen(publicationId: string) {
@@ -400,6 +406,12 @@ export function publicationScreen(publicationId: string) {
   const inlineReply = signal<CommentItem | null>(null)
   const commentsBlock = (full = false) => {
     const reply = full ? replies : inlineReply
+    const discussionLink = () => TextButton("Открыть обсуждение", "publication-discussion", () => {
+      replies.value = null
+      commentError.value = ""
+      void Router.push(DetailScreen("discussion", ScreenHeader("Обсуждение", "discussion-back", () => Router.pop()),
+        Content(640, label(detail.peek()?.publication.title ?? "Публикация", 22), commentsBlock(true)), true))
+    }).style({ px: 0, minWidth: 0, flexShrink: 1 })
     return card(
       UIRow(label("Комментарии", 18).style({ flex: 1 }),
         UIRow(() => [Badge(String(comments.value.length))])).style({ alignItems: "center", gap: space.xs }),
@@ -410,30 +422,26 @@ export function publicationScreen(publicationId: string) {
         : [caption("Комментариев пока нет.")]).style({ gap: space.xs }),
       UIColumn(() => {
         if (account.value === null) return [caption("Комментарии доступны после входа."),
-          TextButton("Войти по почте", "comment-signin", () => openSignIn("code"), "mail").style({ alignSelf: "flex-start", px: 0 })]
-        const field = TextArea(full ? "discussion-text" : "comment-text", "Ваш комментарий", 500).style({ minHeight: 64, maxHeight: 180 })
+          TextButton("Войти по почте", "comment-signin", () => openSignIn("code"), "mail").style({ alignSelf: "flex-start", px: 0 }),
+          full ? null : discussionLink().style({ alignSelf: "flex-start" })]
+        const field = TextArea(full ? "discussion-text" : "comment-text", "Ваш комментарий", 500).style({ minHeight: 78, maxHeight: 180 })
         return [
           UIRow(caption(() => `Ответ для ${reply.value?.author.nickname ?? ""}`).style({ flex: 1, flexShrink: 1 }),
             TextButton("Отменить ответ", "comment-cancel-reply", () => { reply.value = null }).style({ px: 6, py: 0 }),
           ).style({ display: () => reply.value ? "flex" : "none", gap: 4, alignItems: "center",
             pl: space.xs, borderRadius: radius.small, backgroundColor: color.surfaceSecondary }),
           field, ErrorState(() => commentError.value),
-          UIButton(UIColumn(label(() => sending.value ? "Отправляем…" : "Отправить", 13, color.surface)
+          UIRow(full ? null : discussionLink(), UIButton(UIColumn(label(() => sending.value ? "Отправляем…" : "Отправить", 13, color.surface)
             .style({ fontWeight: "600", textAlign: "center" })).style({ minHeight: 34, px: space.sm,
             borderRadius: radius.small, backgroundColor: () => sending.value ? color.disabled : color.primary,
             alignItems: "center", justifyContent: "center", pointerEvents: "none" }))
             .named(full ? "discussion-send" : "comment-send").onClick(() => { void send(field, reply) })
-            .style({ minHeight: 44, alignSelf: "flex-end", justifyContent: "center", borderRadius: radius.small,
+            .style({ minHeight: 44, flexShrink: 0, ml: "auto", justifyContent: "center", borderRadius: radius.small,
               $pressed: { opacity: 0.75 }, $focused: { borderWidth: 1, borderColor: color.accentPressed } }),
+          ).style({ alignItems: "center", gap: space.xs }),
         ]
       }).style({ gap: 6 }),
-      !full ? TextButton("Открыть обсуждение", "publication-discussion", () => {
-        replies.value = null
-        commentError.value = ""
-        void Router.push(DetailScreen("discussion", ScreenHeader("Обсуждение", "discussion-back", () => Router.pop()),
-          Content(640, label(detail.peek()?.publication.title ?? "Публикация", 22), commentsBlock(true)), true))
-      }, "comment").style({ alignSelf: "flex-start", px: 0 }) : null,
-    ).named(full ? "discussion-comments" : "comments").style({ gap: space.xs })
+    ).named(full ? "discussion-comments" : "comments").style({ gap: space.sm })
   }
 
   const body = UIColumn(() => {

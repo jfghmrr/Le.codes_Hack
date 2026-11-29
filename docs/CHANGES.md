@@ -261,3 +261,8 @@ Everything below ran from a fresh `git archive HEAD` export at `adbcb8d` outside
 
 - Put likes and bookmark totals on each gallery card and kept reaction changes local to the tapped card. Separated gallery and space cards, aligned the publication actions, and simplified the welcome and comment controls.
 - TypeScript and build passed, with 10 app flows and 2 unit suites passing. Confirmed middle-card reactions with a three-publication fixture and inspected headless phone and tablet layouts.
+
+### Gallery ordering and comment spacing (2026-11-29)
+
+- Defaulted the gallery to newest first, moved known areas onto all covers, and separated comments with larger spacing and a shared action row.
+- App build and TypeScript passed. 10 app flows, 2 unit suites, and both 24-step headless layout runs passed.
