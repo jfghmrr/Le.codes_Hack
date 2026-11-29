@@ -277,3 +277,7 @@ Everything below ran from a fresh `git archive HEAD` export at `adbcb8d` outside
 
 - Added repeating movement and rotation during a hold and tap-to-deselect. Reduced the plan button and kept the welcome title, editor toolbar and assistant content within the available width.
 - Build and TypeScript passed, with 11 app flows and 2 unit suites passing. Four headless screen sizes passed the 16-step editor layout and gesture scenario.
+
+### Profile editor photo picker (2026-11-29)
+
+- Moved avatar changes into the profile form with one save action. Used the platform photo-library filter and retained the existing image storage limits. Confirmed avatar and account flows after the layout adjustment, with 14 scripted steps passing at both phone and tablet sizes.

@@ -1,5 +1,9 @@
 # MoveLogic handoff
 
+## Profile editor photo picker, 2026-11-29
+
+Avatar selection and removal live in the profile editor and commit with nickname and bio in one update. The picker requests all images so the iOS Viewer can present Photos. Local flows verified photo selection, unified save, cancellation, removal and compatibility of text-only updates. The form rendered at 320×640 and 1024×768. The native system picker was not exercised on a physical iPhone.
+
 ## Editor controls and responsive text, 2026-11-29
 
 The editor repeats directional movement and rotation during a hold. Each step uses the existing collision check. Release, cancellation or a refused step ends the repeat. Tapping the selected object again closes its controls. The editor toolbar wraps on narrow screens, the plan action is smaller, and welcome and assistant labels stay within their containers. TypeScript, the app build, eleven app flows and two unit suites passed. Headless layout and gesture checks passed at 320×640, 390×844, 768×1024 and 1024×768. Native iPhone gesture verification remains pending.

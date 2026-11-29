@@ -70,7 +70,7 @@ The quick questions fill and focus the chat field so the user can edit the reque
 
 Room capture photos go only to the MoveLogic server, are processed, and the originals are deleted. Logs carry no image data, tokens or EXIF. The public gallery receives a sanitized copy of a scene (no scan ids, observation ids, confidences or uncertainty) and only after an explicit publish action.
 
-A separately chosen profile photo is sent to the project backend when the owner saves it. The public profile and comments show only the resized avatar. The platform strips metadata, and the owner can replace or remove the image.
+The account owner can choose or remove an avatar in Edit profile. Saving commits the avatar change together with nickname and bio. A chosen photo is sent to the project backend only on save. The public profile and comments show only the resized avatar. The platform strips metadata, and the owner can replace or remove the image.
 
 The optional hosted model receives only the typed search phrase. It classifies goals that the built-in rules did not recognise. It receives no scene, account profile or capture.
 

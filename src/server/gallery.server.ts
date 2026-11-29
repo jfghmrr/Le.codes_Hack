@@ -324,34 +324,39 @@ export async function getProfile(user_id: string | null): Promise<Profile> {
   return profileOf({ id: row.id, publicId: row.publicId, nickname: row.nickname, bio: row.bio, avatar_url: row.avatar?.url ?? null }, false)
 }
 
-export async function updateProfile(input: { nickname: string; bio: string }): Promise<Profile> {
+export async function updateProfile(input: { nickname: string; bio: string }, avatar?: File | null): Promise<Profile> {
   const account = await requireAccount()
   const nickname = textOf(input.nickname, { min: 2, max: 32 }, "Имя — от 2 до 32 символов")
   const bio = textOf(input.bio, { min: 0, max: 300, multiline: true }, "О себе — до 300 символов")
-  await throttle("profile")
-  await db.user.update(account.id, { nickname, bio })
-  return profileOf({ ...account, nickname, bio }, true)
+  const row = await writeProfile(account, { nickname, bio, avatar })
+  return profileOf({ ...account, ...row, avatar_url: row.avatar?.url ?? null }, true)
 }
 
-/** Only the signed-in owner may replace the public profile image. */
+/** Kept for clients that still display a standalone avatar editor. */
 export async function setProfileAvatar(avatar: File | null): Promise<{ avatar_url: string | null }> {
   const account = await requireAccount()
-  if (avatar !== null && (!avatar || typeof avatar.size !== "number" || avatar.size <= 0 ||
-    avatar.size > MAX_AVATAR_BYTES || !["image/jpeg", "image/png", "image/webp"].includes(avatar.type ?? ""))) {
+  const row = await writeProfile(account, { avatar })
+  return { avatar_url: row.avatar?.url ?? null }
+}
+
+async function writeProfile(account: Account, patch: { nickname?: string; bio?: string; avatar?: File | null }) {
+  const { avatar } = patch
+  if (avatar != null && (typeof avatar.size !== "number" || avatar.size <= 0 || avatar.size > MAX_AVATAR_BYTES ||
+    !["image/jpeg", "image/png", "image/webp"].includes(avatar.type ?? ""))) {
     fail(400, "Выберите изображение JPEG, PNG или WebP до 4 МБ")
   }
   await throttle("profile")
   return ordered(`avatar:${account.id}`, async () => {
     try {
-      await db.user.update(account.id, { avatar })
+      await db.user.update(account.id, avatar === undefined ? { nickname: patch.nickname, bio: patch.bio } : patch)
     } catch (error) {
       if (error instanceof Error && /decode|unsupported image|invalid image/i.test(error.message)) {
         fail(400, "Не удалось прочитать изображение")
       }
       throw error
     }
-    const row = await db.user.where({ id: account.id }).select({ avatar: true }).first()
+    const row = await db.user.where({ id: account.id }).select({ nickname: true, bio: true, avatar: true }).first()
     if (!row) fail(404, NO_PROFILE)
-    return { avatar_url: row.avatar?.url ?? null }
+    return row
   })
 }

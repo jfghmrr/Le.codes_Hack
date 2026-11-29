@@ -6,86 +6,88 @@ import { apiBase, setApiBaseOverride } from "./api/rust"
 import { account, accountError, handleSessionLoss, openSignIn, privacyText, refreshAccount, signedOut } from "./auth"
 import { authorScreen, publicationScreen } from "./gallery"
 import { deleteAccount, setPassword, signOut } from "./server/auth.server"
-import { getProfile, listPublications, setProfileAvatar, updateProfile } from "./server/gallery.server"
+import { getProfile, listPublications, updateProfile } from "./server/gallery.server"
 import { listSpaces } from "./server/spaces.server"
 import { MAX_AVATAR_BYTES, type Me, type Profile, type PublicationSummary } from "./server/types"
 import { ActionRow, Avatar, CardGrid, Content, DangerButton, DetailScreen, Dialog, ErrorState, Field, InlineLoading, InteriorCard, LoadFailed, MoreButton, Notice,
   PrimaryButton, ScreenHeader, SecondaryButton, SectionHeader, TabHeader, TextArea, TextButton, TextField, caption, card, color,
   confirmSheet, describeError, heading, label, muted, pagedList, space } from "./ui"
 
-function editProfileDialog(user: Me, saved: (profile: Profile) => void) {
+function openProfileEditor(user: Me, saved: (profile: Profile) => void) {
   const nickname = TextField("profile-nickname", "Никнейм", { maxLength: 32, value: user.nickname })
   const bio = TextArea("profile-bio", "Пара слов о себе и своём доме", 300, user.bio)
+  const avatarChange = signal<File | null | undefined>(undefined)
+  const choosing = signal(false)
   const busy = signal(false)
   const failure = signal("")
-  const dialog = Dialog("profile-edit", "Профиль",
-    Field("Никнейм", nickname),
-    Field("О себе", bio),
-    ErrorState(() => failure.value),
-    UIColumn(
-      PrimaryButton(() => busy.value ? "Сохраняем…" : "Сохранить", "profile-save", () => {
-        const name = nickname.value.trim()
-        if (name.length < 2) { failure.value = "Никнейм должен быть от 2 до 32 символов."; return }
-        busy.value = true
-        failure.value = ""
-        updateProfile({ nickname: name, bio: bio.value.trim() }).then(profile => {
-          saved(profile)
-          dialog.hide()
-          toast("Профиль сохранён")
-        }, error => { failure.value = describeError(error) }).finally(() => { busy.value = false })
-      }, "check", () => busy.value),
-      SecondaryButton("Отмена", "profile-edit-cancel", () => dialog.hide()),
-    ).style({ gap: space.xs }))
-  dialog.show()
-}
-
-function avatarDialog(user: Me, saved: (url: string | null) => void) {
-  const selected = signal<File | null>(null)
-  const busy = signal(false)
-  const error = signal("")
-  const choose = async () => {
-    if (busy.peek()) return
-    error.value = ""
-    busy.value = true
-    try {
-      const file = await openFilePicker({ accept: "image/jpeg,image/png,image/webp" })
-      if (!file) return
-      if (file.size <= 0 || file.size > MAX_AVATAR_BYTES) { error.value = "Выберите фото до 4 МБ."; return }
-      selected.value = file
-    } catch { error.value = "Не удалось открыть фото. Попробуйте JPEG или PNG." }
-    finally { busy.value = false }
+  const locked = () => choosing.value || busy.value
+  const displayedAvatar = () => {
+    const change = avatarChange.value
+    return change === undefined ? user.avatar_url : change
   }
-  const save = async (image: File | null) => {
-    if (busy.peek() || account.peek()?.user_id !== user.user_id) return
-    error.value = ""
-    busy.value = true
+
+  const choosePhoto = async () => {
+    choosing.value = true
+    failure.value = ""
     try {
-      const result = await setProfileAvatar(image)
+      // On iOS the exact wildcard opens Photos; individual MIME types open Files.
+      const photo = await openFilePicker({ accept: "image/*" })
+      if (!photo) return
+      if (photo.size <= 0 || photo.size > MAX_AVATAR_BYTES) { failure.value = "Выберите фото до 4 МБ."; return }
+      avatarChange.value = photo
+    } catch { failure.value = "Не удалось открыть выбор фото." }
+    finally { choosing.value = false }
+  }
+
+  const save = async () => {
+    if (account.peek()?.user_id !== user.user_id) return
+    const name = nickname.value.trim()
+    if (name.length < 2) { failure.value = "Никнейм должен быть от 2 до 32 символов."; return }
+    busy.value = true
+    failure.value = ""
+    try {
+      const input = { nickname: name, bio: bio.value.trim() }
+      const avatar = avatarChange.peek()
+      const profile = await (avatar === undefined ? updateProfile(input) : updateProfile(input, avatar))
       if (account.peek()?.user_id !== user.user_id) return
-      saved(result.avatar_url)
-      dialog.hide()
-    } catch (failure) {
-      handleSessionLoss(failure)
-      error.value = describeError(failure, "Не удалось изменить аватар.")
+      saved(profile)
+      if (Router.current === screen) Router.pop()
+      toast("Профиль сохранён")
+    } catch (error) {
+      handleSessionLoss(error)
+      failure.value = describeError(error)
     } finally { busy.value = false }
   }
-  const dialog = Dialog("profile-avatar", "Аватар",
-    UIColumn(Avatar(user.nickname, 72, user.avatar_url),
-      caption(() => selected.value ? "Фото выбрано" : "").style({ display: () => selected.value ? "flex" : "none" }),
-    ).style({ alignItems: "center", gap: 4 }),
-    caption("Аватар виден другим пользователям в публичном профиле и комментариях."),
-    SecondaryButton("Выбрать фото", "profile-avatar-pick", () => { void choose() }, "photos", () => busy.value),
-    ErrorState(() => error.value),
-    UIColumn(
-      PrimaryButton(() => busy.value ? "Обрабатываем…" : "Сохранить", "profile-avatar-save", () => {
-        const image = selected.peek()
-        if (image) void save(image)
-      }, "check", () => busy.value || !selected.value),
-      user.avatar_url ? TextButton("Удалить аватар", "profile-avatar-remove", () => { void save(null) }, undefined, () => busy.value) : null,
-      TextButton("Закрыть", "profile-avatar-close", () => dialog.hide(), undefined, () => busy.value),
-    ).style({ gap: 4 }),
+
+  const back = () => { if (!locked()) Router.pop() }
+  const form = Content(540,
+    card(
+      UIRow(UIColumn(() => [Avatar(user.nickname, 60, displayedAvatar())]),
+        UIColumn(label("Аватар", 16).style({ fontWeight: "600" }), caption("Виден в публичном профиле и комментариях."))
+          .style({ flex: 1, minWidth: 0, gap: 4 }),
+      ).style({ gap: space.sm, alignItems: "center" }),
+      SecondaryButton("Выбрать фото", "profile-avatar-pick", () => { void choosePhoto() }, "photos", locked),
+      UIColumn(TextButton("Удалить аватар", "profile-avatar-remove", () => {
+        avatarChange.value = user.avatar_url ? null : undefined
+        failure.value = ""
+      }, undefined, locked)).style({ display: () => displayedAvatar() ? "flex" : "none" }),
+    ),
+    Field("Никнейм", nickname),
+    Field("О себе", bio),
   )
-  dialog.show()
+  const scroll = UIScrollable(form).named("profile-edit-scroll").style({ flex: 1 })
+  let focused: typeof nickname | typeof bio | null = null
+  const revealField = () => { if (focused) scroll.scrollToElement(focused, { offset: 24, animated: false }) }
+  nickname.onFocus(() => { focused = nickname; revealField() }).onBlur(() => { if (focused === nickname) focused = null })
+  bio.onFocus(() => { focused = bio; revealField() }).onBlur(() => { if (focused === bio) focused = null })
+  scroll.onLayout(revealField)
+  const screen = UIScreen(
+    ScreenHeader("Изменить профиль", "profile-edit-cancel", back), scroll,
+    Content(540, ErrorState(() => failure.value),
+      PrimaryButton(() => busy.value ? "Сохраняем…" : "Сохранить", "profile-save", () => { void save() }, "check", locked),
+    ).style({ flexShrink: 0, gap: space.xs, py: space.sm }),
+  ).named("profile-edit-screen").style({ backgroundColor: color.background, pt: "safe-top", pb: "safe-bottom" })
+  void Router.push(screen)
 }
 
 function passwordDialog() {
@@ -245,19 +247,15 @@ function memberView(user: Me, leave: () => void, register: (refresh: () => void,
     )))
   }
 
-  const edit = () => editProfileDialog(account.peek() ?? user, profile => {
+  const edit = () => openProfileEditor(account.peek() ?? user, profile => {
     const current = account.peek()
-    if (current) account.value = { ...current, nickname: profile.nickname, bio: profile.bio }
+    if (current?.user_id === user.user_id) account.value = { ...current, nickname: profile.nickname, bio: profile.bio,
+      avatar_url: profile.avatar_url }
     stats.value = profile
-  })
-  const editAvatar = () => avatarDialog(account.peek() ?? user, avatar_url => {
-    const current = account.peek()
-    if (current?.user_id === user.user_id) account.value = { ...current, avatar_url }
   })
   register(refresh, () => {
     const menu = Dialog("profile-menu", "Профиль",
-      ActionRow("Изменить профиль", "Никнейм и описание", "edit", "profile-edit", () => { menu.hide(); edit() }),
-      ActionRow("Изменить аватар", "Выбрать фото", "photos", "profile-edit-avatar", () => { menu.hide(); editAvatar() }),
+      ActionRow("Изменить профиль", "Аватар, никнейм и описание", "edit", "profile-edit", () => { menu.hide(); edit() }),
       ActionRow("Публичная страница", "Как вас видят в галерее", "globe", "profile-public", () => {
         menu.hide(); void Router.push(authorScreen(user.user_id))
       }))
@@ -268,8 +266,7 @@ function memberView(user: Me, leave: () => void, register: (refresh: () => void,
   ).style({ flex: 1, alignItems: "center", gap: 2 })
 
   return [
-    UIRow(UIButton(UIColumn(() => [Avatar(account.value?.nickname || "?", 76, account.value?.avatar_url)])
-      .style({ pointerEvents: "none" })).named("profile-avatar-open").onClick(editAvatar), UIColumn(
+    UIRow(UIColumn(() => [Avatar(account.value?.nickname || "?", 76, account.value?.avatar_url)]), UIColumn(
       label(() => account.value?.nickname || "Без никнейма", 27).style({ lineClamp: 1, fontWeight: "700" }),
       caption(() => {
         const nickname = account.value?.nickname?.trim()
