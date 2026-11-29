@@ -68,7 +68,7 @@ The choice of Seg Medium and the measurements behind each profile are in `ai-eng
 
 ## Storage and retention
 
-- Platform DB (LeCodes): users, spaces (source scene JSON), variants, publications, likes, favorites, comments, reports.
+- Platform DB (LeCodes): users with optional project-managed profile images, spaces (source scene JSON), variants, publications, likes, favorites, comments, reports.
 - PostgreSQL (Rust): scan jobs and results. Original photos on a private volume are deleted when a job ends; previews and results expire after 7 days.
 - Model weights: `MOVELOGIC_MODEL_DIR` (default `~/.cache/movelogic-models`), outside Git.
 - Benchmarks: `ai-engine/bench/` (synthetic geometry, real rooms, COCO indoor-4 with the frozen manifest `bench/manifests/coco-indoor4-v1.jsonl`). Room-level scoring is shared: `room_eval.py` scores a SceneProposal against room ground truth in the format `bench/real-room.schema.json`; `synthetic_bench.py` uses it on ray-cast rooms and `real_bench.py` on measured rooms listed in a private manifest from `real_manifest.py` (split by building hash, kept outside Git). Datasets and photos stay outside Git; only aggregated JSON results are committed in `bench/results/`. The CUDA research environment is built by `ai-engine/gpu/setup_server_env.sh`; `pycocotools` is in the non-default `bench` dependency group, so the production image (`uv sync --no-dev`) does not install it.

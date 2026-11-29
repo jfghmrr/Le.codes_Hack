@@ -6,9 +6,9 @@ import { apiBase, setApiBaseOverride } from "./api/rust"
 import { account, accountError, handleSessionLoss, openSignIn, privacyText, refreshAccount, signedOut } from "./auth"
 import { authorScreen, publicationScreen } from "./gallery"
 import { deleteAccount, setPassword, signOut } from "./server/auth.server"
-import { getProfile, listPublications, updateProfile } from "./server/gallery.server"
+import { getProfile, listPublications, setProfileAvatar, updateProfile } from "./server/gallery.server"
 import { listSpaces } from "./server/spaces.server"
-import type { Me, Profile, PublicationSummary } from "./server/types"
+import { MAX_AVATAR_BYTES, type Me, type Profile, type PublicationSummary } from "./server/types"
 import { ActionRow, Avatar, CardGrid, Content, DangerButton, DetailScreen, Dialog, ErrorState, Field, InlineLoading, InteriorCard, LoadFailed, MoreButton, Notice,
   PrimaryButton, ScreenHeader, SecondaryButton, SectionHeader, TabHeader, TextArea, TextButton, TextField, caption, card, color,
   confirmSheet, describeError, heading, label, muted, pagedList, space } from "./ui"
@@ -36,6 +36,55 @@ function editProfileDialog(user: Me, saved: (profile: Profile) => void) {
       }, "check", () => busy.value),
       SecondaryButton("Отмена", "profile-edit-cancel", () => dialog.hide()),
     ).style({ gap: space.xs }))
+  dialog.show()
+}
+
+function avatarDialog(user: Me, saved: (url: string | null) => void) {
+  const selected = signal<File | null>(null)
+  const busy = signal(false)
+  const error = signal("")
+  const choose = async () => {
+    if (busy.peek()) return
+    error.value = ""
+    busy.value = true
+    try {
+      const file = await openFilePicker({ accept: "image/jpeg,image/png,image/webp" })
+      if (!file) return
+      if (file.size <= 0 || file.size > MAX_AVATAR_BYTES) { error.value = "Выберите фото до 4 МБ."; return }
+      selected.value = file
+    } catch { error.value = "Не удалось открыть фото. Попробуйте JPEG или PNG." }
+    finally { busy.value = false }
+  }
+  const save = async (image: File | null) => {
+    if (busy.peek() || account.peek()?.user_id !== user.user_id) return
+    error.value = ""
+    busy.value = true
+    try {
+      const result = await setProfileAvatar(image)
+      if (account.peek()?.user_id !== user.user_id) return
+      saved(result.avatar_url)
+      dialog.hide()
+    } catch (failure) {
+      handleSessionLoss(failure)
+      error.value = describeError(failure, "Не удалось изменить аватар.")
+    } finally { busy.value = false }
+  }
+  const dialog = Dialog("profile-avatar", "Аватар",
+    UIColumn(Avatar(user.nickname, 72, user.avatar_url),
+      caption(() => selected.value ? "Фото выбрано" : "").style({ display: () => selected.value ? "flex" : "none" }),
+    ).style({ alignItems: "center", gap: 4 }),
+    caption("Аватар виден другим пользователям в публичном профиле и комментариях."),
+    SecondaryButton("Выбрать фото", "profile-avatar-pick", () => { void choose() }, "photos", () => busy.value),
+    ErrorState(() => error.value),
+    UIColumn(
+      PrimaryButton(() => busy.value ? "Обрабатываем…" : "Сохранить", "profile-avatar-save", () => {
+        const image = selected.peek()
+        if (image) void save(image)
+      }, "check", () => busy.value || !selected.value),
+      user.avatar_url ? TextButton("Удалить аватар", "profile-avatar-remove", () => { void save(null) }, undefined, () => busy.value) : null,
+      TextButton("Закрыть", "profile-avatar-close", () => dialog.hide(), undefined, () => busy.value),
+    ).style({ gap: 4 }),
+  )
   dialog.show()
 }
 
@@ -100,7 +149,7 @@ function openPrivacy() {
   void Router.push(DetailScreen("profile-privacy", ScreenHeader("Приватность", "profile-privacy-back", () => Router.pop()), Content(680,
       Notice(privacyText, "shield"),
       card(SectionHeader("Что видно в галерее"),
-        caption("Никнейм, описание профиля и опубликованные копии планов. Почта и личные проекты видны только вам.")),
+        caption("Никнейм, аватар, описание профиля и опубликованные копии планов. Почта и личные проекты видны только вам.")),
       card(SectionHeader("Как снять публикацию"),
         caption("Откройте свою публикацию и выберите «Снять с публикации». Исходное пространство сохранится в профиле.")),
   ), true))
@@ -201,9 +250,14 @@ function memberView(user: Me, leave: () => void, register: (refresh: () => void,
     if (current) account.value = { ...current, nickname: profile.nickname, bio: profile.bio }
     stats.value = profile
   })
+  const editAvatar = () => avatarDialog(account.peek() ?? user, avatar_url => {
+    const current = account.peek()
+    if (current?.user_id === user.user_id) account.value = { ...current, avatar_url }
+  })
   register(refresh, () => {
     const menu = Dialog("profile-menu", "Профиль",
       ActionRow("Изменить профиль", "Никнейм и описание", "edit", "profile-edit", () => { menu.hide(); edit() }),
+      ActionRow("Изменить аватар", "Выбрать фото", "photos", "profile-edit-avatar", () => { menu.hide(); editAvatar() }),
       ActionRow("Публичная страница", "Как вас видят в галерее", "globe", "profile-public", () => {
         menu.hide(); void Router.push(authorScreen(user.user_id))
       }))
@@ -214,7 +268,8 @@ function memberView(user: Me, leave: () => void, register: (refresh: () => void,
   ).style({ flex: 1, alignItems: "center", gap: 2 })
 
   return [
-    UIRow(UIColumn(() => [Avatar(account.value?.nickname || user.email || "?", 76)]), UIColumn(
+    UIRow(UIButton(UIColumn(() => [Avatar(account.value?.nickname || "?", 76, account.value?.avatar_url)])
+      .style({ pointerEvents: "none" })).named("profile-avatar-open").onClick(editAvatar), UIColumn(
       label(() => account.value?.nickname || "Без никнейма", 27).style({ lineClamp: 1, fontWeight: "700" }),
       caption(() => {
         const nickname = account.value?.nickname?.trim()

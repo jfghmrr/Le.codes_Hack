@@ -266,3 +266,9 @@ Everything below ran from a fresh `git archive HEAD` export at `adbcb8d` outside
 
 - Defaulted the gallery to newest first, moved known areas onto all covers, and separated comments with larger spacing and a shared action row.
 - App build and TypeScript passed. 10 app flows, 2 unit suites, and both 24-step headless layout runs passed.
+
+### Gallery reopening and profile images (2026-11-29)
+
+- Unified gallery rendering and included publication ID in the pagination order. Verified both feed modes after a full restart with published records in the local database.
+- Added optional public avatars with owner-only writes, a 4 MiB input limit, metadata stripping and a 192 px maximum derivative in the LeCodes project backend. The view can render initials without waiting for images.
+- TypeScript and build passed. 11 app flows and 2 unit suites passed. The avatar and gallery flows also passed at 1024×768, and the avatar rendered with the expected image color at phone dimensions.

@@ -1,4 +1,5 @@
 /** Public gallery: sanitized snapshots only (no photos, EXIF, scan ids or observation ids). */
+import { MAX_AVATAR_BYTES } from "./types"
 import type { CommentItem, PlanPreview, Profile, PublicationDetail, PublicationPage, PublicationQuery, PublicationSummary, PublishInput, RoomType } from "./types"
 import { db, HIDE_AFTER_REPORTS, ROOM_TYPES } from "./db.server"
 import { caller, fail, PUBLIC_USER_ID, refusedWrite, requireAccount, rowId, spaceOwner, textOf, throttle, type Account, type Caller } from "./access.server"
@@ -18,14 +19,14 @@ const NO_PROFILE = "Профиль не найден"
 const roomTypeOf = (raw: unknown): RoomType =>
   (ROOM_TYPES as readonly unknown[]).includes(raw) ? (raw as RoomType) : fail(400, "Неизвестный тип комнаты")
 
-const authorShape = { id: true, publicId: true, nickname: true } as const
+const authorShape = { id: true, publicId: true, nickname: true, avatar: true } as const
 
 const pubShape = () => ({
   id: true, title: true, roomType: true, areaM2: true, rooms: true, likes: true, favorites: true, comments: true,
   createdAt: true, preview: true, author: authorShape,
 } as const)
 
-type AuthorRow = { id: number; publicId: string | null; nickname: string }
+type AuthorRow = { id: number; publicId: string | null; nickname: string; avatar: { url: string } | null }
 type PubRow = {
   id: string; title: string; roomType: RoomType; areaM2: number | null; rooms: number; likes: number; favorites: number
   comments: number; createdAt: number; preview: PlanPreview; author: AuthorRow
@@ -36,7 +37,7 @@ const visibleTo = (account: Account | null) => account
   ? db.publication.where({ $or: [{ reports: { $lt: HIDE_AFTER_REPORTS } }, { author: { id: account.id } }] })
   : db.publication.where({ reports: { $lt: HIDE_AFTER_REPORTS } })
 
-const authorOf = (row: AuthorRow) => ({ user_id: row.publicId ?? "", nickname: row.nickname })
+const authorOf = (row: AuthorRow) => ({ user_id: row.publicId ?? "", nickname: row.nickname, avatar_url: row.avatar?.url ?? null })
 
 /** Summaries with the caller's own marks (liked, favorited, own): two reads for the whole page. */
 async function summaries(rows: PubRow[], who: Caller): Promise<PublicationSummary[]> {
@@ -110,19 +111,20 @@ export async function unpublish(publication_id: string): Promise<void> {
   if (!await db.publication.where({ id, author: { id: account.id } }).deleteMany()) fail(404, NO_PUBLICATION)
 }
 
-type PubCursor = { likes: number; createdAt: number }
+type PubCursor = { likes: number; createdAt: number; id?: string }
 
-/** Keyset cursor by value (`n~<createdAt>`, `p~<likes>~<createdAt>`): a deleted last row does not break it. */
+/** Order and cursor share all keys so equal timestamps do not drop a publication at a page boundary. */
 const cursorOf = (sort: PublicationQuery["sort"], row: PubRow): string =>
-  sort === "new" ? `n~${row.createdAt}` : `p~${row.likes}~${row.createdAt}`
+  sort === "new" ? `n~${row.createdAt}~${row.id}` : `p~${row.likes}~${row.createdAt}~${row.id}`
 
 function parseCursor(sort: PublicationQuery["sort"], raw: string): PubCursor {
-  const parts = raw.split("~")
-  const numbers = parts.slice(1).map(Number)
-  const ok = numbers.every((n) => Number.isInteger(n) && n >= 0)
-    && (sort === "new" ? parts[0] === "n" && parts.length === 2 : parts[0] === "p" && parts.length === 3)
-  if (!ok) fail(400, "Некорректная страница списка")
-  return sort === "new" ? { likes: 0, createdAt: numbers[0] } : { likes: numbers[0], createdAt: numbers[1] }
+  const [prefix, ...parts] = raw.split("~")
+  const count = sort === "new" ? 1 : 2
+  const numbers = parts.slice(0, count).map(Number)
+  if (prefix !== (sort === "new" ? "n" : "p") || parts.length < count || parts.length > count + 1 ||
+    !numbers.every((n, i) => /^\d+$/.test(parts[i]) && Number.isSafeInteger(n))) fail(400, "Некорректная страница списка")
+  const id = parts.length > count ? rowId(parts[count], "Некорректная страница списка") : undefined
+  return { likes: count === 2 ? numbers[0] : 0, createdAt: numbers[count - 1], id }
 }
 
 export async function listPublications(query: PublicationQuery): Promise<PublicationPage> {
@@ -154,10 +156,16 @@ export async function listPublications(query: PublicationQuery): Promise<Publica
     rows = rows.where({ author: { publicId: query.author_id } })
   }
   if (cursor) {
-    rows = rows.where(sort === "new" ? { createdAt: { $lt: cursor.createdAt } }
-      : { $or: [{ likes: { $lt: cursor.likes } }, { likes: cursor.likes, createdAt: { $lt: cursor.createdAt } }] })
+    const older = { createdAt: { $lt: cursor.createdAt } }
+    const tied = cursor.id ? await rows.where(sort === "new" ? { createdAt: cursor.createdAt }
+      : { createdAt: cursor.createdAt, likes: cursor.likes }).select({ id: true }) : []
+    const boundary = cursor.id ?? ""
+    const before = tied.map(row => row.id).filter(id => id < boundary)
+    const byTime = before.length ? { $or: [older, { createdAt: cursor.createdAt, id: { $in: before } }] } : older
+    rows = rows.where(sort === "new" ? byTime
+      : { $or: [{ likes: { $lt: cursor.likes } }, { $and: [{ likes: cursor.likes }, byTime] }] })
   }
-  const sorted = sort === "new" ? rows.order("createdAt", "desc") : rows.order("likes", "desc").order("createdAt", "desc")
+  const sorted = (sort === "new" ? rows : rows.order("likes", "desc")).order("createdAt", "desc").order("id", "desc")
   const found = await sorted.limit(PAGE + 1).select(pubShape())
   const page = found.slice(0, PAGE)
   return { items: await summaries(page, who), next: found.length > PAGE ? cursorOf(sort, page[PAGE - 1]) : null }
@@ -299,10 +307,10 @@ export async function similarTo(space_id: string): Promise<PublicationSummary[]>
   return summaries(ranked.map((entry) => entry.row), who)
 }
 
-async function profileOf(target: { id: number; publicId: string; nickname: string; bio: string }, own: boolean): Promise<Profile> {
+async function profileOf(target: { id: number; publicId: string; nickname: string; bio: string; avatar_url: string | null }, own: boolean): Promise<Profile> {
   const mine = db.publication.where({ author: { id: target.id } })
   const totals = await (own ? mine : mine.where({ reports: { $lt: HIDE_AFTER_REPORTS } })).aggregate({ $count: true, $sum: "likes" })
-  return { user_id: target.publicId, nickname: target.nickname, bio: target.bio, publications: totals.count, likes_received: Math.max(0, totals.sum ?? 0), own }
+  return { user_id: target.publicId, nickname: target.nickname, bio: target.bio, avatar_url: target.avatar_url, publications: totals.count, likes_received: Math.max(0, totals.sum ?? 0), own }
 }
 
 /** Public profile; null user_id = own profile (signed-in only). Never exposes the email. */
@@ -311,9 +319,9 @@ export async function getProfile(user_id: string | null): Promise<Profile> {
   if (user_id === null) return profileOf(who.account ?? fail(401, "Войдите в аккаунт"), true)
   if (typeof user_id !== "string" || !PUBLIC_USER_ID.test(user_id)) fail(404, NO_PROFILE)
   if (who.account?.publicId === user_id) return profileOf(who.account, true)
-  const row = await db.user.where({ publicId: user_id }).select({ id: true, publicId: true, nickname: true, bio: true }).first()
+  const row = await db.user.where({ publicId: user_id }).select({ id: true, publicId: true, nickname: true, bio: true, avatar: true }).first()
   if (!row || !row.publicId) fail(404, NO_PROFILE)
-  return profileOf({ id: row.id, publicId: row.publicId, nickname: row.nickname, bio: row.bio }, false)
+  return profileOf({ id: row.id, publicId: row.publicId, nickname: row.nickname, bio: row.bio, avatar_url: row.avatar?.url ?? null }, false)
 }
 
 export async function updateProfile(input: { nickname: string; bio: string }): Promise<Profile> {
@@ -323,4 +331,27 @@ export async function updateProfile(input: { nickname: string; bio: string }): P
   await throttle("profile")
   await db.user.update(account.id, { nickname, bio })
   return profileOf({ ...account, nickname, bio }, true)
+}
+
+/** Only the signed-in owner may replace the public profile image. */
+export async function setProfileAvatar(avatar: File | null): Promise<{ avatar_url: string | null }> {
+  const account = await requireAccount()
+  if (avatar !== null && (!avatar || typeof avatar.size !== "number" || avatar.size <= 0 ||
+    avatar.size > MAX_AVATAR_BYTES || !["image/jpeg", "image/png", "image/webp"].includes(avatar.type ?? ""))) {
+    fail(400, "Выберите изображение JPEG, PNG или WebP до 4 МБ")
+  }
+  await throttle("profile")
+  return ordered(`avatar:${account.id}`, async () => {
+    try {
+      await db.user.update(account.id, { avatar })
+    } catch (error) {
+      if (error instanceof Error && /decode|unsupported image|invalid image/i.test(error.message)) {
+        fail(400, "Не удалось прочитать изображение")
+      }
+      throw error
+    }
+    const row = await db.user.where({ id: account.id }).select({ avatar: true }).first()
+    if (!row) fail(404, NO_PROFILE)
+    return { avatar_url: row.avatar?.url ?? null }
+  })
 }

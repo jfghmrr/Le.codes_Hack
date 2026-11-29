@@ -8,7 +8,7 @@ import { db } from "./db.server"
 import { sha256Hex } from "./crypto"
 import { cleanLine, cleanText, lengthOf } from "./scene"
 
-export type Account = { id: number; publicId: string; nickname: string; bio: string; createdAt: number }
+export type Account = { id: number; publicId: string; nickname: string; bio: string; avatar_url: string | null; createdAt: number }
 export type Caller = { sessionId: number; account: Account | null }
 
 export function fail(status: number, message: string): never {
@@ -35,14 +35,15 @@ export const PUBLIC_USER_ID = /^u[0-9a-f]{32}$/
 
 /** The signed-in account; its public id and a starting nickname are written the first time it is seen. */
 async function loadAccount(): Promise<Account | null> {
-  const row = await db.auth.user().select({ id: true, publicId: true, nickname: true, bio: true, createdAt: true })
+  const row = await db.auth.user().select({ id: true, publicId: true, nickname: true, bio: true, avatar: true, createdAt: true })
   if (!row) return null
-  if (row.publicId && row.nickname) return { id: row.id, publicId: row.publicId, nickname: row.nickname, bio: row.bio, createdAt: row.createdAt }
+  const avatar_url = row.avatar?.url ?? null
+  if (row.publicId && row.nickname) return { id: row.id, publicId: row.publicId, nickname: row.nickname, bio: row.bio, avatar_url, createdAt: row.createdAt }
   const createdAt = row.createdAt ?? Date.now()
   const publicId = row.publicId || publicIdOf("u", row.id, createdAt)
   const nickname = row.nickname || `Участник ${publicId.slice(1, 5).toUpperCase()}`
   await db.user.update(row.id, { publicId, nickname, createdAt })
-  return { id: row.id, publicId, nickname, bio: row.bio ?? "", createdAt }
+  return { id: row.id, publicId, nickname, bio: row.bio ?? "", avatar_url, createdAt }
 }
 
 export const currentAccount = (): Promise<Account | null> => loadAccount()

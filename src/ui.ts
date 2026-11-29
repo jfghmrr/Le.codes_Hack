@@ -334,11 +334,16 @@ export function StatusBadge(status: GeometryStatus) {
   return Badge(text, tone, tone === "warning" ? "warning" : tone === "accent" ? "check" : "info")
 }
 
-export function Avatar(name: string, size = 40) {
+export function Avatar(name: string, size = 40, image?: string | File | null) {
   const initial = (name.trim()[0] ?? "?").toUpperCase()
-  return UIColumn(label(initial, Math.round(size * 0.42), color.accentPressed).style({ fontWeight: "700" }))
-    .style({ width: size, height: size, borderRadius: size / 2, backgroundColor: color.accentSoft,
-      alignItems: "center", justifyContent: "center", flexShrink: 0 })
+  const failed = signal(false)
+  const photo = image ? UIImage(image).cache("force-cache").named("avatar-image")
+    .onError(() => { failed.value = true })
+    .style({ position: "absolute", top: 0, left: 0, width: size, height: size, objectFit: "cover",
+      display: () => failed.value ? "none" : "flex" }) : null
+  return UIColumn(label(initial, Math.round(size * 0.42), color.accentPressed).style({ fontWeight: "700" }), photo)
+    .style({ position: "relative", width: size, height: size, borderRadius: size / 2, overflow: "hidden",
+      backgroundColor: color.accentSoft, alignItems: "center", justifyContent: "center", flexShrink: 0 })
 }
 
 export const Brand = () => label("MoveLogic", 30).style({ fontWeight: "700", letterSpacing: -0.8 })

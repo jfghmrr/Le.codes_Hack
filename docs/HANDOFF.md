@@ -1,5 +1,9 @@
 # MoveLogic handoff
 
+## Gallery reopening and profile images, 2026-11-29
+
+Gallery publications now share one grid, and both ordered feed modes use a unique final pagination key. A test against the local LeCodes database created two publications and found both after a full client restart in New and For You. Signed-in users can upload or remove their public avatar. The project retains a 192 px maximum derivative and displays initials if the image is unavailable. Build, TypeScript, eleven flows and two unit suites passed. Avatar upload, removal and gallery reopening were also checked at tablet dimensions. The native iPhone Viewer and older hosted releases remain unverified.
+
 ## Gallery ordering and comment spacing, 2026-11-29
 
 The gallery opens on the New tab and shows known floor area on every cover. Comments have separate surfaces, a taller input, and a shared row for discussion and send. TypeScript, the app build, ten flows and two unit suites passed. The headless gallery and comments scenario passed 24 steps at 390×844 and 1024×768. Native Viewer rendering remains unverified for this change.

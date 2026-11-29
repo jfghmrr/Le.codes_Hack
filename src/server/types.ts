@@ -1,9 +1,11 @@
+export const MAX_AVATAR_BYTES = 4 * 1024 * 1024
+
 /** DTOs of the LeCodes server functions (src/server/*.server.ts). JSON only, explicit nulls, no generics. */
 import type { PointXZ, SceneDocument } from "../scene/types"
 
 export type RoomType = "living" | "bedroom" | "kitchen" | "office" | "kids" | "other"
 
-export type Me = { user_id: string; email: string | null; nickname: string; bio: string; created_at: number }
+export type Me = { user_id: string; email: string | null; nickname: string; bio: string; avatar_url?: string | null; created_at: number }
 export type ApiTokenGrant = { token: string; expires_at: number; api_base: string }
 
 /** Compact plan for list previews: floor outline and object footprints in world coordinates. */
@@ -31,7 +33,7 @@ export type RoomScan = { capture_id: string; room_key: string; title: string; cr
 export type RoomScanDetail = RoomScan & { scene: SceneDocument }
 export type AppendRoomScanInput = { target: ScanDestination; scan_id: string; title: string; scene: SceneDocument }
 
-export type Author = { user_id: string; nickname: string }
+export type Author = { user_id: string; nickname: string; avatar_url?: string | null }
 export type PublicationSummary = {
   publication_id: string
   title: string
@@ -56,4 +58,4 @@ export type PublicationQuery = { search: string | null; room_type: RoomType | nu
 export type PublishInput = { space_id: string; variant_id: string | null; title: string; description: string; room_type: RoomType }
 export type CommentItem = { comment_id: string; author: Author; text: string; created_at: number; own: boolean; reply_to_id?: string }
 export type PublicationDetail = { publication: PublicationSummary; description: string; scene: SceneDocument; comments: CommentItem[] }
-export type Profile = { user_id: string; nickname: string; bio: string; publications: number; likes_received: number; own: boolean }
+export type Profile = Author & { bio: string; publications: number; likes_received: number; own: boolean }

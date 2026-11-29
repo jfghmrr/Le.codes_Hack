@@ -119,6 +119,13 @@
     { "client": "guest", "tap": "space-publish", "expect": { "screen": "publish", "node": "publish-signin", "notNode": "publish-confirm" } },
     { "client": "guest", "tap": "publish-back", "expect": { "screen": "space-detail", "node": "tabbar" } },
 
+    { "restart": "guest" },
+    { "client": "guest", "expect": { "screen": "spaces" } },
+    { "client": "guest", "tap": "tab-gallery", "expect": { "node": "publication-p1" } },
+    { "client": "guest", "expect": { "node": "publication-p2" } },
+    { "client": "guest", "expect": { "node": "publication-p3" } },
+    { "client": "guest", "tap": "gallery-sort-popular", "expect": { "node": "publication-p3" } },
+
     { "client": "member", "tap": "welcome-email", "expect": { "screen": "sign-in" } },
     { "client": "member", "type": "signin-email", "text": "user@movelogic.test" },
     { "client": "member", "tap": "signin-send-code", "expect": { "node": "signin-code" } },

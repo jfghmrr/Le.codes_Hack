@@ -16,7 +16,7 @@ function emailOf(raw: unknown): string {
 async function meOf(account: Account): Promise<Me> {
   const identities = await db.auth.identities.select({ provider: true, subject: true })
   const email = identities.find((identity) => identity.provider === "email")?.subject ?? null
-  return { user_id: account.publicId, email, nickname: account.nickname, bio: account.bio, created_at: account.createdAt }
+  return { user_id: account.publicId, email, nickname: account.nickname, bio: account.bio, avatar_url: account.avatar_url, created_at: account.createdAt }
 }
 
 async function afterSignIn(): Promise<Me> {

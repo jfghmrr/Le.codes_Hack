@@ -18,6 +18,7 @@ export const ROOM_TYPES = ["living", "bedroom", "kitchen", "office", "kids", "ot
 const User = model({
   nickname: t.string().default(""),
   bio: t.string().default(""),
+  avatar: t.image({ max: 192 }).optional(),
   /** `user_id` in every DTO and `uid` in API tokens. Derived once (access.server.ts): the numeric row id is
    *  given again after a deletion, so it never leaves the server. */
   publicId: t.string().optional().unique(),

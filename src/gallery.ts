@@ -159,8 +159,7 @@ export function galleryPage() {
       .named("gallery-no-results")]
     return [
       ErrorState(() => list.error.value),
-      ...list.items.value.slice(0, 1).map(item => GalleryCard(item, true, reactionActions(item))),
-      CardGrid(list.items.value.slice(1).map(item => GalleryCard(item, false, reactionActions(item)))),
+      CardGrid(list.items.value.map(item => GalleryCard(item, reactionActions(item)))),
       MoreButton(list, "gallery-more"),
     ]
   }).style({ gap: 24 })
@@ -190,8 +189,8 @@ export function galleryPage() {
   return screen
 }
 
-function GalleryCard(post: PublicationSummary, featured: boolean, actions: UINode) {
-  const height = featured ? 230 : 172
+function GalleryCard(post: PublicationSummary, actions: UINode) {
+  const height = 190
   const failed = signal(false)
   const area = formatArea(post.area_m2)
   const open = () => openPublication(post.publication_id)
@@ -208,8 +207,8 @@ function GalleryCard(post: PublicationSummary, featured: boolean, actions: UINod
     UIButton(cover).named(`publication-${post.publication_id}`).onClick(open).style({ width: "100%" }),
     UIRow(
       UIButton(UIColumn(
-        label(post.title, featured ? 21 : 14).style({ fontWeight: featured ? "700" : "600", lineClamp: 1 }),
-        label(`${post.author.nickname} · ${roomTypeTitle[post.room_type]}`, featured ? 12 : 11, muted)
+        label(post.title, 16).style({ fontWeight: "600", lineClamp: 2 }),
+        label(`${post.author.nickname} · ${roomTypeTitle[post.room_type]}`, 12, muted)
           .style({ lineClamp: 1 }),
       ).style({ gap: 2, width: "100%", pointerEvents: "none" })).onClick(open).style({ flex: 1, minWidth: 0, alignItems: "stretch" }),
       actions,
@@ -264,7 +263,7 @@ function reportDialog(publicationId: string) {
 
 function commentRow(comment: CommentItem, remove: (comment: CommentItem) => void, parent?: CommentItem, reply?: () => void) {
   return UIRow(
-    Avatar(comment.author.nickname, 28),
+    Avatar(comment.author.nickname, 28, comment.author.avatar_url),
     UIColumn(
       UIRow(label(comment.author.nickname, 14).style({ fontWeight: "600", flexShrink: 1, lineClamp: 1 }),
         caption(formatDate(comment.created_at))).style({ gap: 4, alignItems: "center", flexWrap: "wrap" }),
@@ -457,7 +456,7 @@ export function publicationScreen(publicationId: string) {
             caption(`Опубликовано ${formatDate(publication.created_at)}`)).style({ gap: space.xs, alignItems: "center", flexWrap: "wrap" }),
           label(publication.title, 24).style({ lineClamp: 3 }),
           label([formatArea(publication.area_m2), count(publication.rooms, ["комната", "комнаты", "комнат"])].join(" · "), 15, muted),
-          UIButton(UIRow(Avatar(publication.author.nickname, 36),
+          UIButton(UIRow(Avatar(publication.author.nickname, 36, publication.author.avatar_url),
             UIColumn(label(publication.author.nickname, 15).style({ fontWeight: "600", lineClamp: 1 }), caption("Автор"))
               .style({ flex: 1, flexShrink: 1 }),
             icon("chevronRight", muted, 20)).style({ gap: space.sm, alignItems: "center", pointerEvents: "none", width: "100%" }))
@@ -501,7 +500,7 @@ export function authorScreen(userId: string) {
       const value = profile.value
       if (profileError.value && !value) return [LoadFailed(profileError.value, "author-retry", () => { void load() })]
       if (!value) return [InlineLoading("Загружаем профиль…")]
-      return [UIRow(Avatar(value.nickname, 64), UIColumn(
+      return [UIRow(Avatar(value.nickname, 64, value.avatar_url), UIColumn(
         label(value.nickname, 22).style({ lineClamp: 2 }),
         caption([count(value.publications, ["публикация", "публикации", "публикаций"]),
           `${count(value.likes_received, ["отметка", "отметки", "отметок"])} «нравится»`].join(" · ")),
