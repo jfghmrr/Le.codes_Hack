@@ -53,11 +53,14 @@ async function summaries(rows: PubRow[], who: Caller): Promise<PublicationSummar
     for (const row of liked) likedIds.add(row.publication.id)
     for (const row of favorited) favoriteIds.add(row.publication.id)
   }
+  const legacyIds = rows.filter(row => row.preview.room_height_m === undefined).map(row => row.id)
+  const legacy = legacyIds.length ? await visibleTo(who.account).where({ id: { $in: legacyIds } }).select({ id: true, scene: true }) : []
+  const previews = new Map(legacy.map(row => [row.id, planPreview(row.scene)]))
   return rows.map((row) => ({
     publication_id: row.id, title: row.title, room_type: row.roomType, area_m2: row.areaM2 ?? null, rooms: row.rooms,
     author: authorOf(row.author), likes: Math.max(0, row.likes), favorites: Math.max(0, row.favorites),
     comments: Math.max(0, row.comments), liked: likedIds.has(row.id), favorited: favoriteIds.has(row.id),
-    own: row.author.id === uid, created_at: row.createdAt, cover_url: null, preview: row.preview,
+    own: row.author.id === uid, created_at: row.createdAt, cover_url: null, preview: previews.get(row.id) ?? row.preview,
   }))
 }
 

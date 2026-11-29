@@ -1,7 +1,7 @@
 export const MAX_AVATAR_BYTES = 4 * 1024 * 1024
 
 /** DTOs of the LeCodes server functions (src/server/*.server.ts). JSON only, explicit nulls, no generics. */
-import type { PointXZ, SceneDocument } from "../scene/types"
+import type { Opening, PointXZ, SceneDocument } from "../scene/types"
 
 export type RoomType = "living" | "bedroom" | "kitchen" | "office" | "kids" | "other"
 
@@ -9,7 +9,12 @@ export type Me = { user_id: string; email: string | null; nickname: string; bio:
 export type ApiTokenGrant = { token: string; expires_at: number; api_base: string }
 
 /** Compact plan for list previews: floor outline and object footprints in world coordinates. */
-export type PlanPreview = { polygon: PointXZ[]; items: { x: number; z: number; width_m: number; depth_m: number; yaw_deg: number; category: string }[] }
+export type PlanPreview = {
+  polygon: PointXZ[]
+  room_height_m?: number
+  openings?: Opening[]
+  items: { x: number; y?: number; z: number; width_m: number; depth_m: number; height_m?: number; yaw_deg: number; category: string }[]
+}
 
 export type SpaceSummary = {
   space_id: string

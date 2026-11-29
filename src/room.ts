@@ -19,7 +19,7 @@ export type WallSegment = {
   nz: number
 }
 
-export function wallSegments(room: SceneRoom): WallSegment[] {
+export function wallSegments(room: Pick<SceneRoom, "floor_polygon_xz">): WallSegment[] {
   const points = room.floor_polygon_xz
   return points.map((a, index) => {
     const b = points[(index + 1) % points.length]
@@ -45,7 +45,7 @@ export const pointOnWall = (wall: WallSegment, along: number, inward = 0): Point
 export type OpeningSpan = { opening: Opening; wall: WallSegment; start: number; end: number }
 
 /** The part of the wall an opening takes, clamped to the wall; null for a wall that does not exist. */
-export function openingSpan(room: SceneRoom, opening: Opening, walls = wallSegments(room)): OpeningSpan | null {
+export function openingSpan(room: Pick<SceneRoom, "floor_polygon_xz">, opening: Opening, walls = wallSegments(room)): OpeningSpan | null {
   const wall = walls[opening.wall_index]
   if (!wall) return null
   const start = Math.max(0, Math.min(opening.offset_m, wall.length))

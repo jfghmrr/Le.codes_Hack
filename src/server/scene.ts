@@ -122,9 +122,11 @@ export function planPreview(scene: SceneDocument): PlanPreview {
   const room = largestRoom(scene)
   return {
     polygon: room.floor_polygon_xz.map((p) => ({ x: round(p.x, 3), z: round(p.z, 3) })),
+    room_height_m: round(room.height_m, 3),
+    openings: room.openings,
     items: room.objects.map((o) => ({
-      x: round(o.position.x, 3), z: round(o.position.z, 3), width_m: round(o.dimensions.width_m, 3),
-      depth_m: round(o.dimensions.depth_m, 3), yaw_deg: round(o.yaw_deg, 2), category: o.category,
+      x: round(o.position.x, 3), y: round(o.position.y, 3), z: round(o.position.z, 3), width_m: round(o.dimensions.width_m, 3),
+      depth_m: round(o.dimensions.depth_m, 3), height_m: round(o.dimensions.height_m, 3), yaw_deg: round(o.yaw_deg, 2), category: o.category,
     })),
   }
 }

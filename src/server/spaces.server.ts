@@ -138,7 +138,11 @@ export async function listSpaces(query: SpaceQuery): Promise<SpacePage> {
   const next = start >= 0 && start + PAGE < rows.length ? cursorOf(sort, page[page.length - 1]) : null
   if (!page.length) return { items: [], next: null }
   const full = await db.space.where({ id: { $in: page.map((row) => row.id) } }).select(summaryShape())
-  const byId = new Map(full.map((row) => [row.id, row]))
+  const legacyIds = full.filter(row => row.preview.room_height_m === undefined).map(row => row.id)
+  const legacy = legacyIds.length ? await db.space.where({ id: { $in: legacyIds }, ...spaceOwner(who) })
+    .select({ id: true, source: true, variants: db.variant.order("updatedAt", "desc").order("createdAt", "desc").limit(1).select({ scene: true }) }) : []
+  const previews = new Map(legacy.map(row => [row.id, planPreview(row.variants[0]?.scene ?? row.source)]))
+  const byId = new Map(full.map(row => [row.id, { ...row, preview: previews.get(row.id) ?? row.preview }]))
   return { items: page.flatMap((row) => { const found = byId.get(row.id); return found ? [toSummary(found)] : [] }), next }
 }
 
@@ -151,7 +155,11 @@ export async function getSpace(space_id: string, geometryReview = false): Promis
   }).first()
   if (!row) fail(404, NO_SPACE)
   return {
-    space: toSummary({ ...row, variants: { count: row.variants.length } }),
+    space: toSummary({ ...row,
+      preview: row.preview.room_height_m !== undefined ? row.preview : planPreview(
+        row.variants.reduce<typeof row.variants[number] | null>((latest, variant) =>
+          !latest || variant.updatedAt >= latest.updatedAt ? variant : latest, null)?.scene ?? row.source),
+      variants: { count: row.variants.length } }),
     source: sceneView(row.source, geometryReview), scan_id: row.scanId ?? null,
     variants: row.variants.map(variant => toVariant({ ...variant, scene: sceneView(variant.scene, geometryReview) })),
   }
@@ -243,7 +251,7 @@ export async function saveVariant(input: SaveVariantInput): Promise<VariantSumma
       try {
         const [created] = await db.$transaction([
           db.variant.insert({ space: { id: spaceId }, title, revision: 1, scene, captureId, createdAt: now, updatedAt: now }),
-          db.space.update(spaceId, { updatedAt: now }),
+          db.space.update(spaceId, { updatedAt: now, preview: planPreview(scene) }),
         ])
         return variantOf(created.id)
       } catch (e) {
@@ -257,7 +265,7 @@ export async function saveVariant(input: SaveVariantInput): Promise<VariantSumma
       const exists = await db.variant.where({ id: variantId, space: { id: spaceId } }).select({ id: true }).first()
       fail(exists ? 409 : 404, exists ? "Вариант уже изменён на другом устройстве. Откройте его заново" : NO_VARIANT)
     }
-    await db.space.where({ id: spaceId }).updateMany({ updatedAt: now })
+    await db.space.where({ id: spaceId }).updateMany({ updatedAt: now, preview: planPreview(scene) })
     return variantOf(variantId)
   })
 }
@@ -274,6 +282,12 @@ export async function deleteVariant(variant_id: string): Promise<void> {
   const row = await db.variant.where({ id, space: spaceOwner(who) }).select({ id: true, space: { id: true } }).first()
   if (!row) fail(404, NO_VARIANT)
   await ordered(`space:${row.space.id}`, async () => {
-    if (await db.variant.where({ id }).deleteMany()) await db.space.where({ id: row.space.id }).updateMany({ updatedAt: Date.now() })
+    if (!await db.variant.where({ id }).deleteMany()) return
+    const current = await db.space.where({ id: row.space.id }).select({
+      source: true, variants: db.variant.order("updatedAt", "desc").order("createdAt", "desc").limit(1).select({ scene: true }),
+    }).first()
+    if (current) await db.space.where({ id: row.space.id }).updateMany({
+      updatedAt: Date.now(), preview: planPreview(current.variants[0]?.scene ?? current.source),
+    })
   })
 }
