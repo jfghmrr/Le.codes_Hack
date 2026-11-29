@@ -1,5 +1,7 @@
 # MoveLogic handoff
 
+The [README](../README.md) links to the public submission materials.
+
 ## Assistant and shared previews, 2026-11-29
 
 The Git and LeCodes changes are integrated. Both assistant entry points select the most recently edited variant. Optional model wording leaves route cards immediately actionable. Isometric gallery and space thumbnails use the editor furniture parts and stored transforms. The saved variant refreshes the private thumbnail, and old publications continue using their immutable published snapshots. Thumbnail and assistant checks used LeCodes headless and a local database. Production model identity, permanent CPU host, the hosted test account and the physical iPhone remain unverified.

@@ -316,3 +316,7 @@ Everything below ran from a fresh `git archive HEAD` export at `adbcb8d` outside
 
 - Standardized tab headers, responsive buttons and gallery controls. Scan disclosures remove closed input nodes and retain measurement drafts. Added a startup API health probe, a production default and contextual network and sign-in messages.
 - TypeScript and build passed. 11 app flows and 2 unit suites passed. Three headless viewport runs passed 22 steps each, and Chromium sign-in passed at phone and tablet sizes. Public health, readiness and the planner CORS preflight returned HTTP 200.
+
+## 2026-11-29 — Submission materials
+
+Added the presentation PDF, public app code and QR, demo stand, and video folder to the README. The LeStore listing and demo stand returned HTTP 200. The Yandex Disk public API listed both video files. Application code is unchanged.
