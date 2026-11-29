@@ -145,7 +145,7 @@ class Editor implements EditorController {
     const room = start.rooms[0]
     let shellRoom = room
     this.stage = new Stage({
-      select: id => this.select(id),
+      select: id => this.toggleSelection(id),
       canDrag: id => this.canMove(id),
       dragMove: (id, x, z) => this.dragMove(id, x, z),
       dragEnd: (id, x, z) => this.dragEnd(id, x, z),
@@ -309,18 +309,29 @@ class Editor implements EditorController {
     this.notice.value = { text: `${object.name}. ${hint}`, tone: "info" }
   }
 
+  toggleSelection(id: string | null) {
+    if (id === null || this.mode.peek() !== "edit") return
+    if (this.selected.peek() !== id) {
+      this.select(id)
+    } else {
+      this.selected.value = null
+      this.tool.value = "none"
+      this.notice.value = { text: "Выберите предмет на сцене.", tone: "info" }
+    }
+  }
+
   /** `screenX` / `screenY` are -1, 0 or 1: the arrow's direction on screen, mapped to the nearest room axis. */
   nudge(screenX: number, screenY: number) {
     const object = this.current
-    if (!object || !this.editable()) return
+    if (!object || !this.editable()) return false
     const axis = this.stage.floorAxis(screenX, screenY)
-    this.commit(nudge(this.room, object.object_id, axis.x * NUDGE_M, axis.z * NUDGE_M), "Сдвинуто на 10 см")
+    return this.commit(nudge(this.room, object.object_id, axis.x * NUDGE_M, axis.z * NUDGE_M), "Сдвинуто на 10 см")
   }
 
   rotate(degrees: number) {
     const object = this.current
-    if (!object || !this.editable()) return
-    this.commit(rotateBy(this.room, object.object_id, degrees), `Повёрнуто на ${Math.abs(degrees)}°`)
+    if (!object || !this.editable()) return false
+    return this.commit(rotateBy(this.room, object.object_id, degrees), `Повёрнуто на ${Math.abs(degrees)}°`)
   }
 
   toggleLock() {

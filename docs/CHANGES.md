@@ -272,3 +272,8 @@ Everything below ran from a fresh `git archive HEAD` export at `adbcb8d` outside
 - Unified gallery rendering and included publication ID in the pagination order. Verified both feed modes after a full restart with published records in the local database.
 - Added optional public avatars with owner-only writes, a 4 MiB input limit, metadata stripping and a 192 px maximum derivative in the LeCodes project backend. The view can render initials without waiting for images.
 - TypeScript and build passed. 11 app flows and 2 unit suites passed. The avatar and gallery flows also passed at 1024×768, and the avatar rendered with the expected image color at phone dimensions.
+
+### Editor controls and responsive text (2026-11-29)
+
+- Added repeating movement and rotation during a hold and tap-to-deselect. Reduced the plan button and kept the welcome title, editor toolbar and assistant content within the available width.
+- Build and TypeScript passed, with 11 app flows and 2 unit suites passing. Four headless screen sizes passed the 16-step editor layout and gesture scenario.

@@ -1,5 +1,9 @@
 # MoveLogic handoff
 
+## Editor controls and responsive text, 2026-11-29
+
+The editor repeats directional movement and rotation during a hold. Each step uses the existing collision check. Release, cancellation or a refused step ends the repeat. Tapping the selected object again closes its controls. The editor toolbar wraps on narrow screens, the plan action is smaller, and welcome and assistant labels stay within their containers. TypeScript, the app build, eleven app flows and two unit suites passed. Headless layout and gesture checks passed at 320×640, 390×844, 768×1024 and 1024×768. Native iPhone gesture verification remains pending.
+
 ## Gallery reopening and profile images, 2026-11-29
 
 Gallery publications now share one grid, and both ordered feed modes use a unique final pagination key. A test against the local LeCodes database created two publications and found both after a full client restart in New and For You. Signed-in users can upload or remove their public avatar. The project retains a 192 px maximum derivative and displays initials if the image is unavailable. Build, TypeScript, eleven flows and two unit suites passed. Avatar upload, removal and gallery reopening were also checked at tablet dimensions. The native iPhone Viewer and older hosted releases remain unverified.

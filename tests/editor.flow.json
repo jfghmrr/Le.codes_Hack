@@ -66,6 +66,12 @@
     {"tap": "opening-wall-2"},
     {"tap": "opening-save", "expect": {"text": "Дверь · стена 3"}},
     {"tap": "openings-apply", "expect": {"node": "editor-panel", "text": "Проёмы обновлены"}},
-    {"tap": "editor-back", "expect": {"screen": "spaces"}}
+    {"tap": "editor-back", "expect": {"screen": "spaces"}},
+    {"tap": "open-editor", "expect": {"node": "editor-panel"}},
+    {"tap": "object-sofa", "expect": {"text": "1,50 × 0,75 м · 0°"}},
+    {"hold": "nudge-right", "ms": 800, "expect": {"text": "1,80 × 0,75 м · 0°"}},
+    {"wait": 400, "expect": {"text": "1,80 × 0,75 м · 0°"}},
+    {"tap": "object-sofa", "expect": {"notNode": "nudge-right"}},
+    {"tap": "object-sofa", "expect": {"node": "nudge-right"}}
   ]
 }

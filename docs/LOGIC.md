@@ -10,6 +10,8 @@ The Home tab also opens the assistant and the new-space chooser. A new space can
 
 ## Scan lifecycle
 
+In the editor, a tap on an arrow or a rotation button applies one step. Holding it repeats validated steps until release, a cancelled gesture, or a blocked placement. Tapping the selected furniture again clears the selection.
+
 The capture screen preserves selected photos and entered dimensions when information rows are collapsed or when a photo preview is opened. Non-empty dimensions are validated and included in the upload even when the size row is collapsed.
 
 The gallery opens with newest publications first, offers a separate popular feed and compares against the most recently updated space for its Similar tab. Room filters and favorites are available from the header menu. Signed-in users can like or save each publication directly from the feed. Only the selected card receives the confirmed count and selected state. A repeated tap is ignored while that action is pending. In the favorites filter, removing a bookmark also removes that card. Publication forms start with both privacy sections collapsed and require a separate confirmation.

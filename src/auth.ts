@@ -102,7 +102,7 @@ export function welcomeScreen(enter: () => void) {
     UIColumn(label("MoveLogic", 29).style({ fontWeight: "700", lineHeight: 35 }),
       label("ПРОСТРАНСТВО / 01", 11, color.accent).style({ fontWeight: "600", lineHeight: 14 })).style({ gap: space.xs }),
     UIImage(asset("../assets/v64/welcome-room.svg")).style({ width: "100%", height: 190, objectFit: "contain", flexShrink: 0 }),
-    label("Примерьте новый интерьер", 27).style({ fontWeight: "700", lineHeight: 34 }),
+    label("Примерьте новый интерьер", 27).style({ fontSize: "clamp(16px, 5.3vw, 23px)", fontWeight: "700", lineHeight: 34 }),
   ).style({ gap: space.lg, flex: () => isWide() ? 1 : undefined, width: () => isWide() ? undefined : "100%" })
   const accountField = (title: string, control: UINodeChild) => UIColumn(
     label(title, 12, color.textSecondary).style({ fontWeight: "600" }), control,

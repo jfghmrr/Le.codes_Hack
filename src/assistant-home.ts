@@ -43,9 +43,10 @@ export function assistantHome() {
   }
   const page = DetailScreen("assistant-home", CenteredScreenHeader("AI-ассистент", "assistant-home-back", () => Router.pop(),
     HeaderIconButton("Действия ассистента", "more", "assistant-home-more-actions", actions)), Content(760,
-    card(UIRow(icon("ideas", color.accentPressed, 27), label("Подобрать расстановку", 21)).style({ gap: space.sm, alignItems: "center" }),
+    card(UIRow(icon("ideas", color.accentPressed, 24), label("Подобрать расстановку", 19)
+      .named("assistant-arrangement-title").style({ flex: 1, minWidth: 0 })).style({ gap: space.xs, alignItems: "center" }),
       caption("Выберите комнату и опишите задачу. Ассистент покажет варианты с проверенными маршрутами."),
-      SecondaryButton("Попробовать в демо-комнате", "assistant-demo", demo, "cube")),
+      SecondaryButton("Открыть демо-комнату", "assistant-demo", demo, "cube")),
     label("Ваши пространства", 20), ErrorState(() => error.value),
     UIColumn(InlineLoading("Открываем планировку…")).style({ display: () => opening.value ? "flex" : "none" }),
     UIColumn(() => {

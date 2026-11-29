@@ -60,9 +60,9 @@ export type EditorController = {
   saveAsk: Signal<boolean>
   conflictAsk: Signal<boolean>
   leaveAsk: Signal<boolean>
-  select(id: string | null): void
-  nudge(screenX: number, screenY: number): void
-  rotate(degrees: number): void
+  toggleSelection(id: string | null): void
+  nudge(screenX: number, screenY: number): boolean
+  rotate(degrees: number): boolean
   toggleLock(): void
   toggleTool(tool: "size"): void
   adjustSize(delta: number): void
@@ -126,15 +126,32 @@ const shown = (condition: () => boolean) => () => condition() ? "flex" as const 
 
 /** Square 44 px tool; the long press says what it does. `alternate` swaps the icon while its condition holds. */
 function tool(name: string, icon: Glyph, title: string, action: () => void, active: () => boolean = () => false,
-  alternate: { icon: Glyph; when: () => boolean } | null = null) {
+  alternate: { icon: Glyph; when: () => boolean } | null = null, hold?: (event: LongPressEvent<UIButton>) => void) {
   const tint = () => active() ? color.accentPressed : color.textPrimary
   const iconNode = alternate
     ? UIRow(glyph(icon, tint).style({ display: shown(() => !alternate.when()) }), glyph(alternate.icon, tint).style({ display: shown(alternate.when) }))
     : UIRow(glyph(icon, tint))
-  return UIButton(iconNode.style({ pointerEvents: "none" })).named(name).onClick(action).onLongPress(() => toast(title))
+  return UIButton(iconNode.style({ pointerEvents: "none" })).named(name).onClick(action).onLongPress(hold ?? (() => toast(title)))
     .style({ width: 44, height: 44, borderRadius: radius.control, borderWidth: 1, alignItems: "center", justifyContent: "center",
       borderColor: () => active() ? color.accent : color.border, backgroundColor: () => active() ? color.accentSoft : color.surface,
       $pressed: { backgroundColor: color.accentSoft }, $focused: { borderColor: color.accentPressed, borderWidth: 2 } })
+}
+
+/** A tap edits once; a long press repeats until the gesture ends or the placement is blocked. */
+function movementTool(ctl: EditorController, name: string, icon: Glyph, title: string, step: () => boolean) {
+  return tool(name, icon, title, step, undefined, null, event => {
+    const selected = ctl.selected.peek()
+    let timer: number | undefined
+    const stop = () => { clearInterval(timer); timer = undefined }
+    event.track({
+      onEnd: stop, onCancel: stop,
+      onMove: ({ deltaX, deltaY }) => { if (Math.hypot(deltaX, deltaY) > 16) stop() },
+    })
+    if (selected === null || !step()) return
+    timer = setInterval(() => {
+      if (ctl.selected.peek() !== selected || !step()) stop()
+    }, 130)
+  })
 }
 
 /** 44 px high button with an icon and a short label. */
@@ -205,15 +222,15 @@ export function topBar(ctl: EditorController) {
       UIColumn(action("editor-publish", "share", "Опубликовать", () => ctl.publish(), "secondary", () => !ctl.wide.value))
         .style({ display: shown(canPublish) }),
     ).style({ gap: space.xs, alignItems: "center", flex: () => ctl.wide.value ? 1 : undefined, minWidth: 0 }),
-    strip(
+    UIRow(
       views,
       tool("view-turn", "turn", "Повернуть вид", () => ctl.turn()),
       tool("view-zoom-out", "zoomOut", "Отдалить", () => ctl.zoom(1.25)),
       tool("view-zoom-in", "zoomIn", "Приблизить", () => ctl.zoom(0.8)),
-      UIColumn(action("view-compare", null, "До / После", () => ctl.toggleCompare()))
+      UIColumn(action("view-compare", null, "До / После", () => ctl.toggleCompare(), "secondary", () => !ctl.wide.value).style({ minHeight: 44 }))
         .style({ display: shown(() => ctl.mode.value !== "plan") }),
-    ).style({ width: () => ctl.wide.value ? 365 : "100%" }),
-  ).style({ ...surfaceStyle, borderRadius: () => ctl.wide.value ? radius.card : 0, padding: space.xs, px: space.xl, gap: space.xs,
+    ).style({ width: () => ctl.wide.value ? 365 : "100%", gap: 4, flexWrap: "wrap", alignItems: "center", flexShrink: 0 }),
+  ).style({ ...surfaceStyle, borderRadius: () => ctl.wide.value ? radius.card : 0, padding: space.xs, px: () => ctl.wide.value ? space.xl : space.sm, gap: space.xs,
     flexDirection: () => ctl.wide.value ? "row" : "column", alignItems: () => ctl.wide.value ? "center" : "stretch" }))
     .style({ backgroundColor: () => ctl.wide.value ? "transparent" : color.surface, pt: () => ctl.wide.value ? 0 : "safe-top" })
 }
@@ -264,12 +281,12 @@ function selectedCard(ctl: EditorController) {
     ).style({ gap: space.xs, display: shown(() => estimate() && editable()) }),
     UIColumn(
       UIRow(
-        tool("nudge-left", "left", "Сдвинуть влево на 10 см", () => ctl.nudge(-1, 0)),
-        tool("nudge-up", "up", "Сдвинуть вверх на 10 см", () => ctl.nudge(0, -1)),
-        tool("nudge-down", "down", "Сдвинуть вниз на 10 см", () => ctl.nudge(0, 1)),
-        tool("nudge-right", "right", "Сдвинуть вправо на 10 см", () => ctl.nudge(1, 0)),
-        tool("rotate-ccw", "ccw", "Повернуть на 15° против часовой стрелки", () => ctl.rotate(15)),
-        tool("rotate-cw", "cw", "Повернуть на 15° по часовой стрелке", () => ctl.rotate(-15)),
+        movementTool(ctl, "nudge-left", "left", "Сдвинуть влево на 10 см", () => ctl.nudge(-1, 0)),
+        movementTool(ctl, "nudge-up", "up", "Сдвинуть вверх на 10 см", () => ctl.nudge(0, -1)),
+        movementTool(ctl, "nudge-down", "down", "Сдвинуть вниз на 10 см", () => ctl.nudge(0, 1)),
+        movementTool(ctl, "nudge-right", "right", "Сдвинуть вправо на 10 см", () => ctl.nudge(1, 0)),
+        movementTool(ctl, "rotate-ccw", "ccw", "Повернуть на 15° против часовой стрелки", () => ctl.rotate(15)),
+        movementTool(ctl, "rotate-cw", "cw", "Повернуть на 15° по часовой стрелке", () => ctl.rotate(-15)),
       ).style({ gap: 6, flexWrap: "wrap" }),
       UIRow(
         action("rotate-90", "cw", "90°", () => ctl.rotate(-90)),
@@ -344,7 +361,7 @@ function editPanel(ctl: EditorController, openVersions: () => void) {
     text(() => `Оценённых предметов: ${estimates()}. Они отмечены жёлтой точкой.`, 13, color.warning)
       .style({ display: shown(() => estimates() > 0) }),
     UIRow(() => room().objects.map(object => chip(`object-${object.object_id}`, () => object.name,
-      () => ctl.selected.value === object.object_id, () => ctl.select(object.object_id), () => marker(object))))
+      () => ctl.selected.value === object.object_id, () => ctl.toggleSelection(object.object_id), () => marker(object))))
       .style({ gap: space.xs, flexWrap: "wrap" }),
     editable() ? action("open-openings", null, "Двери и окна", () => ctl.openOpenings()).style({ alignSelf: "flex-start" }) : null,
     UIColumn(
@@ -364,8 +381,8 @@ function editFooter(ctl: EditorController) {
         tool("undo", "undo", "Отменить", () => ctl.undo()).style({ opacity: () => ctl.history.value.undo ? 1 : 0.4 }),
         tool("redo", "redo", "Вернуть", () => ctl.redo()).style({ opacity: () => ctl.history.value.redo ? 1 : 0.4 }),
       ).style({ gap: space.xs, flexShrink: 0 }),
-      UIColumn(action("plan", "right", "Рассчитать перестановку", () => ctl.requestPlan(), "primary").style({ minHeight: 52 }))
-        .style({ flex: () => ctl.wide.value ? undefined : 1, width: () => ctl.wide.value ? "100%" : undefined }),
+      UIColumn(action("plan", null, "Рассчитать перестановку", () => ctl.requestPlan(), "primary", () => !ctl.wide.value).style({ minHeight: 44 }))
+        .style({ flex: () => ctl.wide.value ? undefined : 1, width: () => ctl.wide.value ? "100%" : undefined, minWidth: 0 }),
     ).style({ gap: space.xs, alignItems: () => ctl.wide.value ? "stretch" : "center",
       flexDirection: () => ctl.wide.value ? "column" : "row", px: space.md, pb: space.md, display: shown(() => !ctl.readOnly) }),
   ).style({ gap: space.xs, flexShrink: 0, borderTopWidth: 1, borderColor: color.border, display: shown(() => ctl.mode.value === "edit") })
@@ -396,7 +413,7 @@ function planPanel(ctl: EditorController) {
   const current = () => { const p = plan(); return p && p.phase === "ready" ? p.instructions[p.current] ?? null : null }
   return UIColumn(
     UIRow(
-      text(() => plan()?.title ?? "", 17, color.textPrimary, "600").named("plan-title").style({ flex: 1 }),
+      text(() => plan()?.title ?? "", 17, color.textPrimary, "600").named("plan-title").style({ flex: 1, minWidth: 0 }),
       tool("plan-close", "close", "К редактору", () => ctl.closePlan()),
     ).style({ alignItems: "center", gap: space.xs }),
     text(() => { const p = plan(); return p && p.phase !== "ready" ? p.message : "" }, 14, () => plan()?.phase === "failed" ? color.error : color.textSecondary)
