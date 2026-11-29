@@ -1,4 +1,4 @@
-import { normalizeApiBase } from "../api/address"
+import { DEFAULT_API_BASE, normalizeApiBase } from "../api/address"
 import { fail } from "./access.server"
 import { utf8 } from "./crypto"
 
@@ -7,8 +7,7 @@ export async function planInPreview(operation: "move" | "sequence", body: string
   if (operation !== "move" && operation !== "sequence") fail(400, "Неизвестная операция планировщика")
   if (typeof body !== "string" || utf8(body).length > 16 * 1024) fail(400, "Некорректные данные планировщика")
   if (typeof token !== "string" || !/^mlt1\.[A-Za-z0-9_.-]{1,4090}$/.test(token)) fail(401, "Проверьте доступ к планировщику")
-  const base = "PUBLIC_MOVELOGIC_API" in env ? normalizeApiBase(env.PUBLIC_MOVELOGIC_API) : null
-  if (!base) fail(503, "Адрес сервера MoveLogic не настроен")
+  const base = ("PUBLIC_MOVELOGIC_API" in env ? normalizeApiBase(env.PUBLIC_MOVELOGIC_API) : null) ?? DEFAULT_API_BASE
   const path = operation === "move" ? "plan" : "sequence"
   try {
     const response = await fetch(`${base}/api/v2/planner/${path}`, {

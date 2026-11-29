@@ -238,7 +238,7 @@ export function spacesPage() {
     ).style({ gap: space.sm, display: () => showSearch.value || query.value ? "flex" : "none" }),
     body,
   )).named("spaces-scroll").style({ flexGrow: 1 }).onRefresh(refresh))
-    .named("spaces").style({ backgroundColor: color.background, pt: "safe-top" })
+    .named("spaces").style({ backgroundColor: color.background })
 
   let imported = false
   screen.onOpen(() => {

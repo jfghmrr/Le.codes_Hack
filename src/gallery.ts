@@ -164,10 +164,10 @@ export function galleryPage() {
     ]
   }).style({ gap: 24 })
 
-  const choose = (value: "popular" | "similar" | "new", title: string, width: number) =>
+  const choose = (value: "popular" | "similar" | "new", title: string) =>
     UIButton(label(title, 12, () => sort.value === value ? color.surface : muted).style({ fontWeight: "600" }))
       .named(`gallery-sort-${value}`).onClick(() => change(() => { sort.value = value; favoritesOnly.value = false }))
-      .style({ width, minHeight: 34, borderRadius: 17, alignItems: "center", justifyContent: "center",
+      .style({ minWidth: 65, px: space.sm, minHeight: 34, borderRadius: 17, alignItems: "center", justifyContent: "center",
         borderWidth: 1, borderColor: () => sort.value === value ? color.primary : color.border,
         backgroundColor: () => sort.value === value ? color.primary : color.surface })
   const screen = UIScreen(TabHeader("Галерея", "galleryFilters", "open-gallery-filters", () => {
@@ -181,10 +181,10 @@ export function galleryPage() {
   }), UIScrollable(Content(960,
     UIColumn(search, UIColumn(icon("gallerySearch", muted, 24)).style({ position: "absolute", left: 12, top: 10, pointerEvents: "none" }))
       .style({ position: "relative", width: "100%" }),
-    UIRow(choose("new", "Новые", 67), choose("popular", "Для вас", 75), choose("similar", "Похожие", 81)).style({ gap: 8 }),
+    UIRow(choose("popular", "Для вас"), choose("similar", "Похожие"), choose("new", "Новые")).style({ gap: space.xs, flexWrap: "wrap" }),
     body,
   ).style({ pt: 12, gap: 14 })).named("gallery-scroll").style({ flexGrow: 1 }).onRefresh(() => list.reload(true)))
-    .named("gallery").style({ backgroundColor: color.background, pt: "safe-top" })
+    .named("gallery").style({ backgroundColor: color.background })
   screen.onOpen(() => { void list.reload(true) })
   return screen
 }

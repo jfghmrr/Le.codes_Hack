@@ -59,7 +59,7 @@ const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const passwordOfferKey = (user: Me) => `movelogic.password-offer.${user.user_id}`
 
 /** Russian copy for the platform's sign-in refusals (docs: sign-in, email codes, passwords). */
-function signInError(error: unknown) {
+function signInError(error: unknown, password = false) {
   const message = error instanceof RpcError ? error.message : ""
   if (/try again in 30/i.test(message)) return "Новый код можно запросить через 30 секунд."
   if (/too many codes/i.test(message)) return "Слишком много кодов подряд. Попробуйте позже."
@@ -70,7 +70,8 @@ function signInError(error: unknown) {
   if (/invalid login or password/i.test(message)) return "Неверная почта или пароль."
   if (/invalid email/i.test(message)) return "Проверьте адрес почты."
   if (/password must be/i.test(message)) return "Пароль должен быть не короче 8 символов."
-  if (error instanceof RpcError && error.status === 401) return "Неверная почта или пароль."
+  if (error instanceof RpcError && error.status === 401) return password ? "Неверная почта или пароль." : "Проверьте код или запросите новый."
+  if (error instanceof RpcError && error.status === 0) return online.value ? "Сервис входа не ответил. Повторите попытку." : "Подключитесь к интернету и попробуйте войти снова."
   return describeError(error)
 }
 
@@ -94,7 +95,7 @@ export function welcomeScreen(enter: () => void) {
     try {
       signedIn(await signInPassword(address, password.value))
       enter()
-    } catch (failure) { error.value = signInError(failure) }
+    } catch (failure) { error.value = signInError(failure, true) }
     finally { busy.value = false }
   }
   password.onSubmit(() => { void signIn() })
@@ -158,7 +159,7 @@ export function signInScreen(mode: SignInMode, done: (user: Me) => void) {
     if (busy.value) return
     busy.value = true
     error.value = ""
-    try { await work() } catch (failure) { error.value = signInError(failure) } finally { busy.value = false }
+    try { await work() } catch (failure) { error.value = signInError(failure, mode === "password") } finally { busy.value = false }
   }
   const startTicker = () => {
     clearInterval(ticker)
@@ -232,7 +233,7 @@ export function signInScreen(mode: SignInMode, done: (user: Me) => void) {
           borderColor: () => current() ? color.accentPressed : color.border,
           backgroundColor: color.surface, alignItems: "center", justifyContent: "center", pointerEvents: "none" })
       })).style({ gap: space.xs, pointerEvents: "none" })).style({ position: "relative" }),
-      caption(() => `Код отправлен на ${sentTo.value}. Он действует 10 минут.`),
+      caption(() => `Код отправлен на ${sentTo.value} и действует 10 минут. Если письма нет, проверьте папку «Спам».`),
       PrimaryButton(busyLabel("Войти", "Проверяем…"), "signin-verify", () => { void verify() }, "check", () => busy.value),
       TextButton(() => secondsLeft() > 0 ? `Новый код через ${secondsLeft()} с` : "Отправить код ещё раз", "signin-resend",
         () => { void sendCode() }, "refresh", () => busy.value || secondsLeft() > 0),

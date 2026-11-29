@@ -5,7 +5,7 @@ import { apiToken } from "../server/auth.server"
 import { planInPreview } from "../server/planner.server"
 import { EXTENDED_PROPOSALS_ENABLED, problemsOf, validatePlanResult, validateScanStatus, type Validated } from "../scene/validate"
 import { UUID_PATTERN, isObject } from "../scene/check"
-import { normalizeApiBase } from "./address"
+import { DEFAULT_API_BASE, normalizeApiBase } from "./address"
 
 export { normalizeApiBase } from "./address"
 
@@ -17,7 +17,6 @@ export class ApiError extends Error {
 /*
  * Codes beyond contracts/README.md, all with status 0 unless the server answered:
  *   OFFLINE         no answer: no connection, unreachable host, request timeout
- *   NOT_CONFIGURED  no API address (PUBLIC_MOVELOGIC_API unset, no device override, none in the token grant)
  *   BAD_RESPONSE    the answer is not JSON or does not match the contract
  *   CANCELLED       scan error code of contracts/scan-status.schema.json; also waitForScan stopped before any status
  */
@@ -107,7 +106,7 @@ const COPY: Record<string, string> = {
   TIMEOUT: "Сервер не успел обработать запрос. Повторите попытку.",
   INTERNAL: "Сервер не смог выполнить запрос. Повторите позже.",
   CANCELLED: "Обработка отменена.",
-  OFFLINE: "Нет связи с сервером. Проверьте интернет и повторите.",
+  OFFLINE: "Сервер MoveLogic недоступен. Повторите попытку чуть позже.",
   NOT_CONFIGURED: "Адрес сервера не настроен.",
   BAD_RESPONSE: "Сервер прислал неожиданный ответ. Повторите позже.",
 }
@@ -115,7 +114,11 @@ const UNKNOWN_FAILURE = "Что-то пошло не так. Повторите 
 
 /** Short Russian message for any error thrown by this module or the network. */
 export function errorMessage(error: unknown): string {
-  if (error instanceof ApiError || error instanceof RpcError) return COPY[toApiError(error).code] ?? UNKNOWN_FAILURE
+  if (error instanceof ApiError || error instanceof RpcError) {
+    const code = toApiError(error).code
+    if (code === "OFFLINE" && !online.value) return "Нет подключения к интернету. Подключитесь и повторите."
+    return COPY[code] ?? UNKNOWN_FAILURE
+  }
   return UNKNOWN_FAILURE
 }
 
@@ -184,8 +187,21 @@ async function resolveBase(): Promise<string> {
   const known = apiBase()
   if (known) return known
   const grant = await tokens.get()
-  if (grant.api_base) return grant.api_base
-  throw new ApiError("NOT_CONFIGURED", false, 0, "PUBLIC_MOVELOGIC_API is not set")
+  return grant.api_base ?? DEFAULT_API_BASE
+}
+
+export const apiHealth = signal<"checking" | "ready" | "unavailable">("checking")
+let healthCheck = 0
+/** Public startup health check. It never sends an auth token or blocks navigation. */
+export async function refreshApiHealth() {
+  const id = ++healthCheck
+  apiHealth.value = "checking"
+  let ready = false
+  try {
+    const response = await fetch(`${apiBase() || DEFAULT_API_BASE}/health`, { timeout: 5_000 })
+    ready = response.status === 200
+  } catch { /* a failed probe stays separate from account and routing state */ }
+  if (id === healthCheck) apiHealth.value = ready ? "ready" : "unavailable"
 }
 
 const bodyText = (response: FetchResponse) => {

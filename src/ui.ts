@@ -94,9 +94,9 @@ function makeButton(title: Title, id: string, action: () => void, tone: Tone, gl
   return UIButton(UIRow(
     primary && glyph ? UIColumn().style({ width: 20, flexShrink: 0 }) : null,
     !primary && glyph ? icon(glyph, fg, 20) : null,
-    label(title, 14, fg).style({ fontWeight: "600", lineHeight: 20, flex: primary ? 1 : undefined, flexShrink: 1, textAlign: "center" }),
+    label(title, 14, fg).style({ fontWeight: "600", lineHeight: 20, flex: primary ? 1 : undefined, flexShrink: 1, minWidth: 0, textAlign: "center" }),
     primary && glyph ? icon(glyph, fg, 20) : null,
-  ).style({ width: primary ? "100%" : undefined, justifyContent: "center", alignItems: "center", gap: space.xs, pointerEvents: "none" }))
+  ).style({ width: primary ? "100%" : undefined, maxWidth: "100%", minWidth: 0, justifyContent: "center", alignItems: "center", gap: space.xs, pointerEvents: "none" }))
     .named(id).onClick(() => { if (!off()) action() })
     .style({ minHeight: tone === "ghost" ? 44 : 52, px: space.md, py: space.xs, borderRadius: radius.control, alignItems: "center", justifyContent: "center",
       borderWidth: tone === "ghost" ? 0 : 1,
@@ -513,8 +513,8 @@ export const TabHeader = (title: string, glyph: IconName, id: string, action: ()
   UIColumn(UIRow(heading(title).style({ flex: 1, flexShrink: 1 }),
     UIButton(icon(glyph, ink, 36)).named(id).onClick(action)
       .style({ width: 44, height: 48, alignItems: "center", justifyContent: "center", $pressed: { opacity: 0.6 } }),
-  ).style({ width: "100%", maxWidth: 960, px: 24, alignSelf: "center", alignItems: "center", justifyContent: "space-between", minHeight: 68 }))
-    .style({ width: "100%", borderBottomWidth: 1, borderColor: line, backgroundColor: paper, flexShrink: 0 })
+  ).style({ width: "100%", maxWidth: 960, px: 24, alignSelf: "center", alignItems: "center", justifyContent: "space-between", height: 68 }))
+    .named("tab-header").style({ width: "100%", pt: "safe-top", borderBottomWidth: 1, borderColor: line, backgroundColor: paper, flexShrink: 0 })
 
 export const ScreenHeader = (title: string | (() => string), backId: string, back: () => void = goBack, ...trailing: UINodeChild[]) =>
   UIRow(HeaderIconButton("Назад", "left", backId, back),
@@ -587,7 +587,9 @@ const cyrillic = /[А-Яа-яЁё]/
 export function describeError(error: unknown, fallback = "Не получилось. Повторите попытку.") {
   const failure = error as { status?: number; message?: string; offline?: boolean } | null
   if (!failure || typeof failure !== "object") return fallback
-  if (failure.offline || (error instanceof RpcError && error.status === 0)) return "Нет связи с сервером. Проверьте интернет и повторите."
+  if (failure.offline || (error instanceof RpcError && error.status === 0)) {
+    return online.value ? "Сервис не ответил. Повторите чуть позже." : "Нет подключения к интернету. Подключитесь и повторите."
+  }
   if (typeof failure.message === "string" && cyrillic.test(failure.message)) return failure.message
   switch (failure.status) {
     case 401: return "Войдите, чтобы продолжить."

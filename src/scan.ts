@@ -54,19 +54,40 @@ export function scanScreen(target?: ScanDestination, fromGallery = false) {
   const cameraHint = signal("")
   const wide = signal(device.width >= 768)
 
-  const measurement = (id: string, placeholder: string) => TextField(id, placeholder)
-    .style({ type: "decimal", minHeight: 51, borderRadius: 10, fontSize: 15, px: 14 })
-  const widthField = measurement("hint-width", "4,6")
-  const depthField = measurement("hint-depth", "3,8")
-  const heightField = measurement("hint-height", "2,7")
+  const sizeDraft = ["", "", ""]
   const sizeSummary = signal("Необязательно")
+  let sizeFields: UIInput[] = []
   const refreshSize = () => {
-    const parts = [widthField, depthField, heightField].map(field => parseMetres(field.value))
+    const parts = sizeDraft.map(value => parseMetres(value))
     sizeSummary.value = parts[0] && parts[1]
       ? `${metres(parts[0], 1)} × ${metres(parts[1], 1)} м${parts[2] ? ` · высота ${metres(parts[2])} м` : ""}`
       : parts.map((value, index) => value ? `${["Ширина", "Длина", "Высота"][index]} ${metres(value)} м` : "").filter(Boolean).join(" · ") || "Необязательно"
   }
-  for (const field of [widthField, depthField, heightField]) field.onChange(refreshSize)
+  const closeSize = () => {
+    sizeFields.forEach((field, index) => { sizeDraft[index] = field.value; field.blur() })
+    sizeFields = []
+    refreshSize()
+  }
+  const measurements = () => {
+    const fieldFor = (id: string, example: string, index: number) => TextField(id, example, { value: sizeDraft[index] })
+      .style({ type: "decimal", minHeight: 51, borderRadius: 10, fontSize: 15, px: 14 })
+      .onChange(value => { sizeDraft[index] = value; refreshSize() })
+    const width = fieldFor("hint-width", "4,6", 0)
+    const depth = fieldFor("hint-depth", "3,8", 1)
+    const height = fieldFor("hint-height", "2,7", 2)
+    sizeFields = [width, depth, height]
+    width.style({ enterKey: "next" }).onSubmit(() => depth.focus())
+    depth.style({ enterKey: "next" }).onSubmit(() => height.focus())
+    height.style({ enterKey: "done" })
+    return UIColumn(
+      label("Размер поможет точнее задать масштаб. Заполните то, что знаете.", 14, color.textSecondary),
+      UIRow(
+        UIColumn(label("Ширина, м", 13, color.textSecondary), width).style({ flex: 1, gap: space.xxs }),
+        UIColumn(label("Длина, м", 13, color.textSecondary), depth).style({ flex: 1, gap: space.xxs }),
+      ).style({ gap: space.xs }),
+      UIColumn(label("Высота, м", 13, color.textSecondary), height).style({ gap: space.xxs }),
+    ).style({ gap: space.xs })
+  }
 
   const totalBytes = (list = photos.peek()) => list.reduce((sum, photo) => sum + photo.file.size, 0)
 
@@ -244,8 +265,8 @@ export function scanScreen(target?: ScanDestination, fromGallery = false) {
   // ---- known room size, sending -------------------------------------------------------------------------------
   type Hint = { ok: true; hint: ScanCapture["room_hint"] | null } | { ok: false; error: string }
   const roomHint = (): Hint => {
-    const read = (input: UIInput) => input.value.trim() ? parseMetres(input.value) : undefined
-    const width = read(widthField), depth = read(depthField), height = read(heightField)
+    const [width, depth, height] = sizeDraft.map((value, i) => sizeFields[i]?.value ?? value)
+      .map(value => value.trim() ? parseMetres(value) : undefined)
     if (width === null || depth === null || height === null) return { ok: false, error: "Введите размеры числами, например 4,6." }
     if ([width, depth].some(v => v !== undefined && (v < 1 || v > 30))) return { ok: false, error: "Ширина и длина — от 1 до 30 м." }
     if (height !== undefined && (height < 1.8 || height > 6)) return { ok: false, error: "Высота — от 1,8 до 6 м." }
@@ -368,8 +389,8 @@ export function scanScreen(target?: ScanDestination, fromGallery = false) {
       .style({ display: () => cameraDenied.value ? "flex" : "none" }),
   ).style({ gap: space.md, width: () => wide.value ? "54%" : "100%" })
 
-  const accordion = (title: string, id: string, glyph: IconName, open: Signal<boolean>, body: UINode,
-    subtitle?: () => string) => UIColumn(
+  const accordion = (title: string, id: string, glyph: IconName, open: Signal<boolean>, body: () => UINode,
+    subtitle?: () => string, beforeClose?: () => void) => UIColumn(
     UIButton(UIRow(
       icon(glyph, color.accent, 18),
       UIColumn(label(title, 14).style({ fontWeight: "600" }), subtitle ? label(subtitle, 12, color.textSecondary) : null)
@@ -378,31 +399,20 @@ export function scanScreen(target?: ScanDestination, fromGallery = false) {
       UIColumn(icon("chevronUp", color.textSecondary, 12)).style({ display: () => open.value ? "flex" : "none" }),
     ).style({ width: "100%", gap: space.sm, alignItems: "center" })).named(id)
       .onClick(() => {
-        if (open === hintOn && open.peek()) {
-          widthField.blur()
-          depthField.blur()
-          heightField.blur()
-        }
+        if (open.peek()) beforeClose?.()
         open.value = !open.peek()
       })
       .style({ minHeight: 48, alignItems: "center", justifyContent: "center", $pressed: { opacity: 0.66 } }),
-    UIColumn(body).style({ display: () => open.value ? "flex" : "none", pb: space.sm }),
+    UIColumn(() => open.value ? [UIColumn(body()).style({ pb: space.sm })] : []),
   ).style({ borderBottomWidth: 1, borderColor: color.borderSubtle })
 
   const details = UIColumn(
-    accordion("Как правильно снимать", "scan-tips", "lightbulb", tipsOn, UIColumn(
+    accordion("Как правильно снимать", "scan-tips", "lightbulb", tipsOn, () => UIColumn(
       ...captureTips.map(tip => label(tip, 14, color.textSecondary)),
       SecondaryButton("Подробная инструкция", "open-scan-guide", openGuide, "right"),
     ).style({ gap: space.xs })),
-    accordion("Размеры комнаты", "room-hint-toggle", "ruler", hintOn, UIColumn(
-        label("Размер поможет точнее задать масштаб. Заполните то, что знаете.", 14, color.textSecondary),
-        UIRow(
-          UIColumn(label("Ширина, м", 13, color.textSecondary), widthField).style({ flex: 1, gap: space.xxs }),
-          UIColumn(label("Длина, м", 13, color.textSecondary), depthField).style({ flex: 1, gap: space.xxs }),
-        ).style({ gap: space.xs }),
-        UIColumn(label("Высота, м", 13, color.textSecondary), heightField).style({ gap: space.xxs }),
-      ).style({ gap: space.xs }), () => sizeSummary.value),
-    accordion("Что будет со снимками", "scan-privacy-toggle", "shield", privacyOn,
+    accordion("Размеры комнаты", "room-hint-toggle", "ruler", hintOn, measurements, () => sizeSummary.value, closeSize),
+    accordion("Что будет со снимками", "scan-privacy-toggle", "shield", privacyOn, () =>
       label("Снимки уйдут на сервер MoveLogic только для обработки. Оригиналы удаляются после неё, уменьшенные превью хранятся до 7 дней. "
         + "Фотографии и результат сканирования приватны. В галерею можно опубликовать только выбранный вариант расстановки без исходных снимков.",
       14, color.textSecondary).named("scan-privacy")),
@@ -424,7 +434,7 @@ export function scanScreen(target?: ScanDestination, fromGallery = false) {
       UIColumn(capture, details).style({ gap: space.md, alignItems: "flex-start", justifyContent: "space-between",
         flexDirection: () => wide.value ? "row" : "column" }),
     ).style({ width: "100%", maxWidth: 1040, alignSelf: "center", padding: space.xl, gap: space.md, pb: space.lg }))
-      .style({ flex: 1, keyboardDismissMode: "interactive" }),
+      .named("scan-scroll").style({ flex: 1, minHeight: 0, keyboardDismissMode: "interactive" }),
     footer,
   ).named("scan").style({ backgroundColor: color.background, pb: "safe-bottom" })
     .onOpen(() => {

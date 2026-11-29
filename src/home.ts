@@ -2,6 +2,7 @@
  * App shell: the first screen, the bottom tabs (Дом / Галерея / Профиль) and the way between the welcome
  * screen and the app. Each tab keeps its own stack; Router.push opens over the bar (editor, camera, sign-in, publishing).
  */
+import { refreshApiHealth } from "./api/rust"
 import { refreshAccount, welcomeScreen } from "./auth"
 import { galleryPage } from "./gallery"
 import { profilePage } from "./profile"
@@ -20,6 +21,7 @@ const tabs: { key: Tab; title: string; glyph: IconName }[] = [
 /** The welcome screen until the person chose how to enter (guest or account), then the tabs. */
 export function startScreen() {
   void refreshAccount()
+  void refreshApiHealth()
   return localStorage.getItem(onboardedKey) ? appShell() : welcomeScreen(enterApp)
 }
 

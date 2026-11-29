@@ -281,3 +281,8 @@ Everything below ran from a fresh `git archive HEAD` export at `adbcb8d` outside
 ### Profile editor photo picker (2026-11-29)
 
 - Moved avatar changes into the profile form with one save action. Used the platform photo-library filter and retained the existing image storage limits. Confirmed avatar and account flows after the layout adjustment, with 14 scripted steps passing at both phone and tablet sizes.
+
+### Defect table D1–D7 (2026-11-29)
+
+- Standardized tab headers, responsive buttons and gallery controls. Scan disclosures remove closed input nodes and retain measurement drafts. Added a startup API health probe, a production default and contextual network and sign-in messages.
+- TypeScript and build passed. 11 app flows and 2 unit suites passed. Three headless viewport runs passed 22 steps each, and Chromium sign-in passed at phone and tablet sizes. Public health, readiness and the planner CORS preflight returned HTTP 200.

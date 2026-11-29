@@ -2,7 +2,8 @@
  * "Профиль": guest or account, nickname and bio, own publications and favorites, the account's email (shown only to
  * its owner), password, sign-out, account deletion, and the device's API server override under "Для разработчиков".
  */
-import { apiBase, setApiBaseOverride } from "./api/rust"
+import { apiBase, apiHealth, refreshApiHealth, setApiBaseOverride } from "./api/rust"
+import { DEFAULT_API_BASE } from "./api/address"
 import { account, accountError, handleSessionLoss, openSignIn, privacyText, refreshAccount, signedOut } from "./auth"
 import { authorScreen, publicationScreen } from "./gallery"
 import { deleteAccount, setPassword, signOut } from "./server/auth.server"
@@ -118,7 +119,7 @@ function developerSection() {
   const open = signal(false)
   const note = signal("")
   const failure = signal("")
-  const current = () => { try { return apiBase() } catch { return "" } }
+  const current = () => apiBase() || DEFAULT_API_BASE
   const base = signal(current())
   const field = TextField("api-base", "https://адрес-сервера", { type: "url", maxLength: 200 })
   const apply = (url: string | null) => {
@@ -127,6 +128,7 @@ function developerSection() {
     try {
       if (!setApiBaseOverride(url)) { failure.value = "Адрес не принят. Проверьте формат адреса."; return }
       base.value = current()
+      void refreshApiHealth()
       note.value = url ? "Адрес сохранён. Новые запросы пойдут на него." : "Используется адрес по умолчанию."
     } catch {
       failure.value = "Настройка адреса недоступна в этой сборке."
@@ -137,6 +139,7 @@ function developerSection() {
       () => { open.value = !open.peek() }, "code"),
     UIColumn(
       caption("Адрес сервера обработки фото на этом устройстве. Нужен только для локального запуска."),
+      caption(() => apiHealth.value === "ready" ? "Сервер отвечает." : apiHealth.value === "checking" ? "Проверяем сервер…" : "Сервер не ответил на проверку."),
       label(() => base.value ? `Сейчас: ${base.value}` : "Адрес по умолчанию не задан", 14, muted),
       field,
       PrimaryButton("Сохранить адрес", "api-save", () => apply(field.value.trim() || null), "check"),
@@ -317,7 +320,7 @@ export function profilePage(options: { signedOut: () => void }) {
     else void Router.push(settingsScreen())
   }), UIScrollable(Content(960,
     body,
-  )).named("profile-scroll").style({ flexGrow: 1 })).named("profile").style({ backgroundColor: color.background, pt: "safe-top" })
+  )).named("profile-scroll").style({ flexGrow: 1 })).named("profile").style({ backgroundColor: color.background })
     .onOpen(() => { shown = true; refreshMember?.() })
     .onClose(() => { shown = false })
 }

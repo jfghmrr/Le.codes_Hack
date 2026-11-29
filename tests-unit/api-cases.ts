@@ -44,6 +44,7 @@ export function runErrorCases(s: Suite) {
 
   s.equal("https base", normalizeApiBase(" https://api.movelogic.app/ "), "https://api.movelogic.app")
   s.equal("https base with port and path", normalizeApiBase("https://api.example.com:8443/movelogic/"), "https://api.example.com:8443/movelogic")
+  s.equal("deployed API root removes a duplicate v2 prefix", normalizeApiBase("https://lecodes.lumnex.ru/api/v2/"), "https://lecodes.lumnex.ru")
   s.equal("localhost over http", normalizeApiBase("http://localhost:7318"), "http://localhost:7318")
   s.equal("loopback over http", normalizeApiBase("http://127.0.0.1"), "http://127.0.0.1")
   for (const bad of ["http://example.com", "ftp://example.com", "https://user@example.com", "https://example.com/?q=1",

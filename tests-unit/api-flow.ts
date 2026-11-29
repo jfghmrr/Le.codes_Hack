@@ -79,7 +79,7 @@ export async function runApiFlow(s: Suite, photo: File | null): Promise<void> {
   let failure: unknown = null
   try { await getScan(READY) } catch (error) { failure = error }
   s.check("unreachable host is OFFLINE", failsWith("OFFLINE", 0)(failure))
-  s.equal("offline copy", errorMessage(failure), "Нет связи с сервером. Проверьте интернет и повторите.")
+  s.equal("offline copy", errorMessage(failure), "Сервер MoveLogic недоступен. Повторите попытку чуть позже.")
   let checks = 0
   await s.rejects("polling stops when the screen is gone", () => waitForScan(READY, { onUpdate: () => undefined, isCurrent: () => checks++ < 1 }),
     failsWith("CANCELLED", 0))
