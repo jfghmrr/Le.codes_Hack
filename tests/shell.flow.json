@@ -20,7 +20,7 @@
     "gallery.server.ts#getProfile": { "json": { "ok": true, "result": { "user_id": "u_member", "nickname": "Анна", "bio": "", "publications": 0, "likes_received": 0, "own": true } } }
   },
   "steps": [
-    { "client": "guest", "expect": { "screen": "welcome", "text": "Дома – по-вашему", "notNode": "welcome-privacy" } },
+    { "client": "guest", "expect": { "screen": "welcome", "text": "Примерьте новый интерьер", "notText": "Измените интерьер, не двигая мебель вслепую", "notNode": "welcome-privacy" } },
     { "client": "guest", "tap": "welcome-continue", "expect": { "screen": "spaces", "node": "spaces-empty" } },
     { "client": "guest", "expect": { "node": "open-editor", "text": "Посмотреть демо-комнату" } },
     { "client": "guest", "expect": { "node": "open-scan", "notNode": "spaces-search" } },
